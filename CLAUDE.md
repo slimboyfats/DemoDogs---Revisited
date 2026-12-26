@@ -188,7 +188,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **Nothing in V3 flickers.** Where the side of one bit of the ground meets the corners of others there is a hair of a gap:
   each rectangle is drawn a `HAIR` wider for that, and the sky is the ground where one looks down (`UNDERFOOT`). What is
   smaller than a point is mixed, never picked: the ground from afar mixes up to four of its blocks, a crowd far off has calmer
-  colours (`MANY`). Three scripts in the tools tell: `w/q/shimmer.mjs` (what flickers as one drives by, by how much),
+  colours (`MANY`). Four scripts in the tools tell: `w/q/shimmer.mjs` (what flickers as one drives by, by how much),
+  `shimtruth.mjs` (the same beside the best picture there can be, so one sees which of it has to and which has not),
   `popin.mjs` (what comes late: the live picture against the finished one), `blink.mjs` (what is there for one picture only).
 - **No shadow in V3 ends in a line, and one's own vehicle is never a blob** (Joel: "The shadows gets som strange cut offs"). The map
   of the shadows of what moves begins where the picture does, whichever way one looks (engine/stirs.ts: an evening's shadow is
@@ -208,10 +209,13 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **Who sits in V3's stands are dogs, never specks.** One list says who sits where on a grandstand (`SEATS` in
   models/crowd.ts; `onTier` in models/stadium.ts for the tiers), and both ways to draw them go by it: near by each is a
   model of its own (`fan`), from afar all of one stand are one mesh beside the stand's (`joined`, engine/joined.ts; the
-  thing's `Model.crowd`), dogs of a few boxes made for that, simpler the further off (`DOES`). In such a mesh the fourth
-  number of a rectangle says whose it is, so each still hops by itself: `Cheers` (engine/cheers.ts) here and `CROWD` in
-  the shaders are one and the same sum, the wave that goes round an arena included. Behind a home they are of its
-  colour, on seats and walls darker than a vehicle of that side (`Place.home`, `ENDS`, `HOLDS`; from afar the material `jersey`),
+  thing's `Model.crowd`), dogs of a few boxes made for that, and further off one painted rectangle each (`DOES`, `picture`).
+  On that the seats beside a dog are painted too, up to the next dog: inside a rectangle a point has as much of each block in
+  it as it takes in (`FAR_FS` in shaders.ts, up to four each way), while at the edge of a box it is one or the other, and a
+  whole stand of those flickers. In such a mesh the fourth number of a rectangle says whose it is, so each still hops by
+  itself: `Cheers` (engine/cheers.ts) here and `CROWD` in the shaders are one and the same sum, the wave that goes round an
+  arena included. Behind a home they are of its colour, on seats and walls darker than a vehicle of that side (`Place.home`,
+  `ENDS`, `HOLDS`, `BENCHES`; from afar the materials `jersey` and `bench`: seats of another colour need theirs there too),
   and along the sides teal, mint and white, nobody's colour (`SHIRTS`): one sees which way is home, and they never pull at the eye. So are the
   cloths the stadium's fans hold over their heads (models/tifo.ts: calm, bold and cheap, as whoever is under one is not drawn: `Spot.bare`). Other small things best seen from afar are made that way too:
   anew out of a few flat colours, light over dark (the firs of the lake), not cut out of the big ones.
@@ -856,8 +860,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   what breaks gives its blocks back (`Solid.free`). A big blow is shared out over steps (`NEXT` in game.ts, `BIG` in work/errands.ts).
   Judge by `moments.mjs`, `detv.sh`, `gcs.py` and, that nothing goes another way, `prints.sh` (`tools/w/smooth` of the shared folder).
 - **In a V3 arena whoever wears my colour is with me** (models/liveries.ts, game/sides.ts; `?sides=none`: every car in its own). In teams all
-  that is a side's is blue with white or orange with black: cars (which make it is one sees by its shape; a new one needs a row in `LIVERIES`, a new
-  coat of paint one in `COATS`: its pattern in two tones), piles, planets, shots, fire, what is thrown or flies to somebody (`Sides.livery`, `look`, `tinted`). What whoever
+  that is a side's is blue with white or orange with black: cars (which make it is one sees by its shape and its pattern: `SCHEMES` in models/schemes.ts,
+  one bold one each, laid by where a block is in the vehicle, most of all on its tail, as that is what one sees; no stripe under four blocks. A new make needs
+  a row there and one in `LIVERIES`, a new coat of paint one in `COATS`: its pattern in two tones), piles, planets, shots, fire, what is thrown or flies to somebody (`Sides.livery`, `look`, `tinted`). What whoever
   plays here drives keeps the paint they picked, on their own screen alone (`Sides.coat`; Joel on one flat blue car on a white floor: "the visuals of the car in the start"), unless that
   looks like a side's by itself (`LIKE`: MULE, HAULER, the tiger coat); `?mine=side`: it has its side's too. Where the sun does
   not get to the light is blue, in which orange is brown: cubes of that give off a little of their own (`OWN` in engine/swarm.ts; `Swarm.lit` for more). Colour never says

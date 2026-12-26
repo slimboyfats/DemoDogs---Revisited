@@ -1,5 +1,6 @@
 import { Layout } from '../world/layout';
-import { lotsOf, stripsOf } from '../world/lots';
+import { inView, lotsOf, stripsOf } from '../world/lots';
+import { roughly } from '../world/vista';
 import { worldOf, type WorldName } from '../world/worlds';
 import type { Job } from './jobs';
 import type { Pool } from './pool';
@@ -24,6 +25,16 @@ export function jobsFor(world: WorldName): readonly Job[] {
     ...lotsOf(world).map((_, n): Job => ({ kind: 'lot', world, n })),
     // (of the one that is there they were put away as they were made, builder.ts)
     ...stripsOf(arena.whole).map((s): Job => ({ kind: 'plain', world, ...s, quick: false })),
+  ];
+}
+
+/** What one has to have of the ground to look at an arena at all, where a vehicle is picked. */
+export function grounds(world: WorldName): readonly Job[] {
+  const { arena } = worldOf(world);
+  if (!arena?.sees) return [];
+  return [
+    roughly(world, arena),
+    ...inView(world).map(([a, b]): Job => ({ kind: 'square', world, a, b, digs: [] })),
   ];
 }
 

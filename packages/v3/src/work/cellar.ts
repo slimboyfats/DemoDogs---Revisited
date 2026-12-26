@@ -10,7 +10,7 @@ const KEPT: ReadonlySet<Job['kind']> = new Set([
 /** Whether to look there first. A quick look at the ground from afar is not kept, but whoever is in a
  * hurry for one is given the finer one if that lies there. */
 export const isKept = (job: Job): boolean =>
-  KEPT.has(job.kind) || (job.kind === 'plain' && job.quick);
+  KEPT.has(job.kind) || (job.kind === 'plain' && job.quick && !job.rough);
 
 /** So long, in ms, one waits for something out of there: to make it anew takes less. */
 const PATIENCE = 1000;

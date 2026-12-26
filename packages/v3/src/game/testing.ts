@@ -120,6 +120,10 @@ export class Blank {
     // nor anything far off
   }
 
+  rises(): void {
+    // so there is nothing to come up either
+  }
+
   flash(): void {
     // nor does anything get white
   }

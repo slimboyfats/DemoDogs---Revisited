@@ -29,8 +29,16 @@ export type Job =
   | { kind: 'thing'; name: string; afar?: boolean }
   /** What a thing that lost blocks looks like from afar. */
   | { kind: 'distant'; cells: Uint8Array; size: Size; scale: number }
-  /** The ground of a big world as it looks from afar, a stretch of its rows; `quick`: about. */
-  | { kind: 'plain'; world: WorldName; from: number; rows: number; quick: boolean }
+  /** The ground of a big world as it looks from afar, a stretch of its rows; `quick`: about; `rough`: so
+   * that there is something to be seen. */
+  | {
+      kind: 'plain';
+      world: WorldName;
+      from: number;
+      rows: number;
+      quick: boolean;
+      rough?: boolean;
+    }
   /** The land that lies beyond it. */
   | { kind: 'beyond'; world: WorldName }
   | { kind: 'vehicle'; make: Kin }
@@ -134,7 +142,7 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
         return distant(volumeOf(job.cells, job.size), job.scale);
       case 'plain': {
         const { floor, arena } = worldOf(job.world);
-        return rowsOf(floor!, arena!.whole, job.from, job.rows, job.quick);
+        return rowsOf(floor!, arena!.whole, job.from, job.rows, job.quick, job.rough);
       }
       case 'beyond': {
         const { arena, day, hours } = worldOf(job.world);

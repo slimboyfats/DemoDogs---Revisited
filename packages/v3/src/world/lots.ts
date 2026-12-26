@@ -2,6 +2,7 @@ import { about, type Area } from '../engine/area';
 import { sq } from '../engine/exact';
 import { pointsOf } from '../engine/plain';
 import { SQUARE } from './ground';
+import { looksAt } from './pitch';
 import { worldOf, type WorldName } from './worlds';
 
 /**
@@ -56,4 +57,33 @@ export function lotsOf(world: WorldName): readonly (readonly Where[])[] {
   return Array.from({ length: Math.ceil(all.length / LOT) }, (_, k) =>
     all.slice(k * LOT, (k + 1) * LOT),
   );
+}
+
+/** How far off the eye is about there, and how much of it one takes in to either side, for each block
+ * further off, on a screen that is as wide as any. */
+const FROM = 130;
+const TAKES_IN = 1.45;
+const REACH = SQUARE * 0.71 + 30;
+
+/** Those of them one has in the picture where a vehicle is picked, the nearest first. */
+export function inView(world: WorldName): readonly Where[] {
+  const { arena } = worldOf(world);
+  if (!arena?.sees) return [];
+  const { x, y, a, round } = arena.poses;
+  const heading = looksAt(a, round);
+  const [dx, dy] = [Math.sin(heading), Math.cos(heading)];
+  const [ex, ey] = [x - dx * FROM, y - dy * FROM];
+  const middle = ([p, q]: Where): readonly [number, number] => [
+    (p + 0.5) * SQUARE,
+    (q + 0.5) * SQUARE,
+  ];
+  const far = (w: Where): number => Math.hypot(middle(w)[0] - x, middle(w)[1] - y);
+  return lotsOf(world)
+    .flat()
+    .filter((w) => {
+      const [u, v] = [middle(w)[0] - ex, middle(w)[1] - ey];
+      const off = u * dx + v * dy;
+      return off > -REACH && Math.abs(u * dy - v * dx) < Math.max(0, off) * TAKES_IN + REACH;
+    })
+    .sort((p, q) => far(p) - far(q));
 }
