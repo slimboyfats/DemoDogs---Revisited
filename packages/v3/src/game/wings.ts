@@ -1,6 +1,8 @@
+import { bang } from '../fx/arena';
 import { turn } from '../world/course';
 import type { Bout } from './bout';
 import type { Game } from './game';
+import { rim } from './leash';
 import type { Controls, Vehicle } from './vehicle';
 import type { Way } from './way';
 
@@ -89,6 +91,12 @@ const GUARDS = {
   nose: 0.5,
 } as const;
 
+/** Whoever of the others has the golden bone, no further than `from` off the one it keeps by, it goes after all by itself,
+ * if it gets to them in so many seconds and before they are home: `fast`, whatever it is, and as soon as it touches
+ * them (`grabs`) the bone flies to whoever it keeps by, as all it gets is for them. But who is that `near` and right
+ * before their nose is theirs. More of `from`: mates bring one more bones, and there is less of a leash. */
+const FETCHES = { from: 850, soon: 3, fast: 700, grabs: 16, near: 240, nose: 0.35 } as const;
+
 /** One that keeps by somebody. */
 interface Wing {
   /** Its place in the list, and that of whoever it keeps by. */
@@ -103,7 +111,11 @@ interface Wing {
   round: 1 | -1;
   /** Who is about to run into the one it keeps by. */
   comes: Vehicle | null;
+  /** From whom it fetches the golden bone. */
+  robs: Vehicle | null;
 }
+
+const NOBODY = { prey: null, comes: null, robs: null } as const;
 
 /**
  * Which of those whom nobody drives keep by somebody of their side who is driven, and how. One of them does at a time,
@@ -146,10 +158,19 @@ export class Wings {
   private drawn(w: Wing, dt: number): void {
     const { vehicles } = this.game;
     const [v, p] = [vehicles[w.who]!, vehicles[w.by]!];
-    const at = this.place(w.who);
-    if (!at?.on || v.flying || v.reels || v.taken || at.behind < DRAWN.from) return;
-    const a = this.ways.get(w.by) ?? p.a;
+    if (v.flying || v.reels || v.taken) return;
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    if (this.fetching(w)) {
+      this.fetches(v, w.robs!);
+      const to = Math.atan2(w.robs!.y - v.y, w.robs!.x - v.x);
+      if (v.speed > FETCHES.fast || Math.abs(turn(v.a, to)) > 0.7) return;
+      v.vx += c * DRAWN.most * dt;
+      v.vy += s * DRAWN.most * dt;
+      return;
+    }
+    const at = this.place(w.who);
+    if (!at?.on || at.behind < DRAWN.from) return;
+    const a = this.ways.get(w.by) ?? p.a;
     const along = c * Math.cos(a) + s * Math.sin(a);
     if (along < 0.4) return;
     const slower = p.vx * c + p.vy * s - (v.vx * c + v.vy * s);
@@ -190,7 +211,7 @@ export class Wings {
         if (who < 0) break;
         const other = all.find((w) => w.by === i);
         const side = other ? (-other.side as 1 | -1) : this.sideOf(vehicles[who]!, i);
-        all.push({ who, by: i, side, off: BESIDE.off, next: 0, prey: null, round: 1, comes: null });
+        all.push({ who, by: i, side, off: BESIDE.off, next: 0, round: 1, ...NOBODY });
       }
     }
   }
@@ -241,9 +262,14 @@ export class Wings {
       this.looks(w, p, c, s, beside);
       w.prey = this.preys(w, p, a);
       w.comes = this.threat(p, v);
+      w.robs = this.robber(p, v);
     }
     const meets = w.comes?.alive ? this.meets(w.comes, p, v) : null;
     if (meets) return { x: meets[0], y: meets[1], behind: 0, p, on: false, at: w.comes };
+    if (this.fetching(w)) {
+      const [x, y] = this.gets(w.robs!, v) ?? [w.robs!.x, w.robs!.y];
+      return { x, y, behind: 0, p, on: false, at: w.robs };
+    }
     if (!pulls && w.prey?.alive) return this.rounds(w, w.prey, p, v, c, s);
     const crosses = !pulls && beside * w.side < CROSSES.near / 2 && Math.abs(beside) < CROSSES.near;
     const on = pulls ? SLED.on : crosses ? CROSSES.on : BESIDE.on;
@@ -283,6 +309,46 @@ export class Wings {
       const [x, y] = [o.x + o.vx * t, o.y + o.vy * t];
       if (Math.hypot(x - p.x - p.vx * t, y - p.y - p.vy * t) < GUARDS.before) return null;
       if (Math.hypot(x - v.x, y - v.y) < GUARDS.fast * t + GUARDS.room) return [x, y];
+    }
+    return null;
+  }
+
+  /** Whether it is on its way to whoever has the golden bone. */
+  private fetching({ robs }: Wing): boolean {
+    return robs !== null && robs === this.bout.bone?.holder;
+  }
+
+  /** It has got to them: off it comes. */
+  private fetches(v: Vehicle, o: Vehicle): void {
+    const { game, bout } = this;
+    const [dx, dy] = [o.x - v.x, o.y - v.y];
+    const way = Math.atan2(dy, dx);
+    if (Math.hypot(dx, dy) > rim(v, way) + rim(o, way) + FETCHES.grabs) return;
+    if (Math.abs(o.z - v.z) > o.spec.hull.high) return;
+    bout.bone!.struck(o, v, 1);
+    if (bout.bone!.holder === o) return;
+    if (game.fx.seen(o.x, o.y)) bang(game.fx, o.x, o.y, o.z + 14, 0.7);
+    game.noise('punch', o.x, o.y, 0.6);
+  }
+
+  /** Who has the golden bone, if it can be fetched from them. */
+  private robber(p: Vehicle, v: Vehicle): Vehicle | null {
+    const o = this.bout.bone?.holder;
+    if (!o || !this.bout.foes(p, o) || o.away) return null;
+    const [dx, dy] = [o.x - p.x, o.y - p.y];
+    const off = Math.hypot(dx, dy);
+    if (off > FETCHES.from || !this.gets(o, v)) return null;
+    const before = Math.abs(turn(p.a, Math.atan2(dy, dx))) < FETCHES.nose;
+    return off < FETCHES.near && before ? null : o;
+  }
+
+  /** Where one gets to somebody, if they are not at home before that. */
+  private gets(o: Vehicle, v: Vehicle): readonly [number, number] | null {
+    const home = this.bout.home(o);
+    for (let t = 0.05; t <= FETCHES.soon; t += 0.1) {
+      const [x, y] = [o.x + o.vx * t, o.y + o.vy * t];
+      if (home && Math.hypot(x - home.x, y - home.y) < home.r) return null;
+      if (Math.hypot(x - v.x, y - v.y) < FETCHES.fast * t + GUARDS.room) return [x, y];
     }
     return null;
   }

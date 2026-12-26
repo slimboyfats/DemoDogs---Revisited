@@ -69,6 +69,30 @@ describe('the leash between whoever drives and a mate', () => {
     expect(on()?.mate).toBe(mate);
   });
 
+  it('comes off for a mate that goes and fetches the golden bone, and that is for whoever drives', () => {
+    const mate = tied();
+    const { game, me } = stage;
+    const foe = foeOf(game);
+    const bone = game.bout!.bone!;
+    const has = (v: Vehicle): boolean => {
+      Object.assign(bone, { state: 'held', holder: v, t: 9, age: 1 });
+      return bone.holder === v;
+    };
+    Object.assign(foe, { x: me.x + 150, y: me.y + 640, a: 1.5, vx: 0, vy: 0, safe: 0 });
+    has(foe);
+    for (let i = 0; i < 4 * 120 && bone.holder !== me; i++) {
+      for (const [k, v] of game.vehicles.entries()) {
+        if (v !== me && v !== mate && v !== foe) aside(v, k);
+        if (v === me) Object.assign(v, { vx: 0, vy: 0 });
+        if (v === foe) Object.assign(v, { vx: 0, vy: 0, special: null });
+        game.bout!.tricks.gives(v, 0);
+      }
+      game.step(idle());
+    }
+    expect(bone.holder).toBe(me);
+    expect(on()).toBeNull();
+  });
+
   it('lets go of whoever drives up on a road of their own blocks', () => {
     tied();
     const { me, game } = stage;
