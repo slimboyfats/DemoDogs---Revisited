@@ -6,6 +6,7 @@ import { cord, frays } from '../fx/leash';
 import type { Solid } from '../world/solid';
 import type { Bout, Hit } from './bout';
 import type { Game } from './game';
+import { LINES } from './scrap';
 import type { Vehicle } from './vehicle';
 
 /** Two of a side, one of whom somebody drives, are on one leash as soon as they are no further from one another than
@@ -133,7 +134,7 @@ export class Leashes {
     for (; l.due >= 1 && load.on; l.due--) {
       const { m, own } = load.loses(load.on - 1);
       const on: Vec3 = [mate.vx + c * 200, mate.vy + s * 200, 40];
-      bout.scrap.throws(b, on, m, own, 0, -1, game.who(by));
+      bout.scrap.throws(b, on, m, own, 0, LINES, game.who(by));
     }
   }
 

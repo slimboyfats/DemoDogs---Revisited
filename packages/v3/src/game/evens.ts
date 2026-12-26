@@ -29,9 +29,12 @@ const FRIENDS = 0.5;
  * less, or more, they want what lies in the dome of the others; and how much more, or less, they are
  * after somebody who drives: with half of it whoever drives was struck four times a minute, and with
  * a third more they were alone too much. */
-const PACE = 0.2;
+const PACE = { teams: 0.2, solo: 0.2 } as const;
 const RAIDS = 0.8;
-const HUNTS = 0.75;
+/** No thumb holds on ice as they do, so there they go at so much of their speed: as fast as anywhere they won six
+ * rounds of ten on the lake, and three or four everywhere else. */
+const ICE = 0.9;
+const HUNTS = { teams: 0.75, solo: 0.75 } as const;
 /** How much longer those that are ahead wait until they let something go at somebody, and for the next
  * missile once they have nothing; or how much less, if they are behind. */
 const WAITS = 0.6;
@@ -40,11 +43,11 @@ const WAITS = 0.6;
  * that costs them is `leads` more: with `solo` more, whoever drove well had the most until the last half
  * minute and lost it then. */
 const SPARES = { teams: 1.1, solo: 0.7, least: 0.35, leads: 0.08 } as const;
-/** How many times as many cubes there are for those who are against people in what they smash: `as` for all of them, and
- * so much of that more, or less, the further their side is behind, or ahead. Nobody sees it, and it is what says how often
- * people win, as nothing else here does by much: more of `as`, and all of them win less; more of `more`, and those who
- * drive well win less and somebody new more. */
-const FINDS = { teams: { as: 1.1, more: 0.3 }, solo: { as: 1, more: 0 } } as const;
+/** How many times as many cubes there are for those who are against people in what they smash: `as` for all of
+ * them, and so much `more`, or less, the further their side is behind, or ahead. Nobody sees that, and it is what to
+ * turn when people win too often or too seldom, as nothing else here does much: with a tenth less of `as` their side
+ * ends one part in a hundred better off, which is three or four rounds won of a hundred. */
+const FINDS = { teams: { as: 1.1, more: 0.5 }, solo: { as: 1, more: 0 } } as const;
 /** How far from the middle of the pitch, towards whoever is behind, the golden bone comes down. */
 const BONE = 600;
 /** It is a wide pitch, and nobody can be shot at or run into where there is nobody: what those
@@ -128,8 +131,10 @@ export class Evens {
   /** What part of its speed one goes at: those who are against people as good as they are set to be. */
   pace(v: Vehicle): number {
     if (v.driven) return 1;
-    const skill = this.on && !this.theirs.has(v.team) ? this.game.skill : 1;
-    return skill * (1 - PACE * this.lead(v, GIVES.pace));
+    let skill = 1;
+    if (this.on && !this.theirs.has(v.team))
+      skill = this.game.skill * (this.game.world.ice ? ICE : 1);
+    return skill * (1 - PACE[this.bout.rules] * this.lead(v, GIVES.pace));
   }
 
   /** How much one wants what is in the dome of the others, 1 being as it is. */
@@ -141,7 +146,7 @@ export class Evens {
    * everybody after them. */
   hunts(v: Vehicle): number {
     if (this.bout.teams && !v.driven) return 1;
-    return 1 + HUNTS * this.lead(v, GIVES.minds);
+    return 1 + HUNTS[this.bout.rules] * this.lead(v, GIVES.minds);
   }
 
   /** How long one waits until it lets go of what it has, and for what it gets next, 1 being as it is.

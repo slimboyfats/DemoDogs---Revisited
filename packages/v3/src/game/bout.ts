@@ -26,7 +26,7 @@ import { Pads } from './pads';
 import { finds } from './arms';
 import { LIGHTS, type Planet } from './planet';
 import { Present } from './present';
-import { EDGE, PLANETS, Scrap } from './scrap';
+import { EDGE, LINES, PLANETS, Scrap } from './scrap';
 import { Drops } from './drops';
 import { Below } from './below';
 import { Chains } from './chains';
@@ -561,7 +561,8 @@ export class Bout {
     this.sums.add('got', 1, back ? 'back' : stolen ? 'stolen' : raided ? 'raided' : null);
     game.did(v, 'got');
     if (stolen || raided) game.did(v, 'stolen');
-    if (game.time < this.clicked + CLICKS) return;
+    // (what a mate sends comes all the while: one sees that, and hears what one gets oneself)
+    if (from === LINES || game.time < this.clicked + CLICKS) return;
     this.clicked = game.time;
     // the longer it goes on, the higher
     const high = Math.min(1, this.sums.now('got') / STREAK);

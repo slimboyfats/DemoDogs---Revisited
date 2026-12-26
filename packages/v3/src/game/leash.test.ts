@@ -42,6 +42,8 @@ function goes(
       [mate, y0 + off],
     ] as const) {
       Object.assign(v, { x, y, a: 0, vx: fast, vy: 0, spin: 0, ahead: fast, special: null });
+      // (one that gets nowhere hops, and the line holds only so high up)
+      if (v === mate) Object.assign(v, { z: game.world.surface(x, y), vz: 0 });
       game.bout!.tricks.gives(v, 0);
     }
     game.step(idle());
@@ -113,6 +115,20 @@ describe('the leash between whoever drives and a mate', () => {
     goes(4);
     expect(mate.load!.n).toBeLessThan(6);
     expect(me.load!.n + mate.load!.n).toBe(had + 90);
+  });
+
+  it('has no click for what a mate sends, only for what whoever drives gets hold of themselves', () => {
+    const mate = tied();
+    const { game, me } = stage;
+    const clicks = (): number => game.noises.filter(({ what }) => what === 'stick').length;
+    stage.loads(mate, 60);
+    const had = me.load!.n;
+    game.noises.length = 0;
+    goes(2);
+    expect(me.load!.n).toBeGreaterThan(had + 40);
+    expect(clicks()).toBe(0);
+    game.bout!.got(me, game.who(me), -1);
+    expect(clicks()).toBe(1);
   });
 
   it('has somebody of the others go head over heels who drives into it, and lose what flies to one', () => {
