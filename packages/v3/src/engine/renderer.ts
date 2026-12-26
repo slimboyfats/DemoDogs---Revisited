@@ -560,8 +560,14 @@ export class Renderer {
   /** The same for what is so far off that nothing is kept about it: lit by the sun and the sky, in
    * no shade at all, and with the air there is in between. */
   far(h: Handle, m: Mat4, lx = 0, ly = 0): void {
-    this.all.may = PASS.far;
+    this.all.may = PASS.far | PASS.glass;
     this.all.draw(h, m, lx, ly);
+  }
+
+  /** The glass alone of something that is drawn as one of the `sites`. */
+  glazes(h: Handle, m: Mat4): void {
+    this.all.may = PASS.glass;
+    this.all.draw(h, m);
   }
 
   private holes(): number {
