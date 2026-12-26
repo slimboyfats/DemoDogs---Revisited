@@ -1,5 +1,5 @@
 import { sq } from '../engine/exact';
-import { MATERIALS, materialOf } from '../engine/materials';
+import { M, MATERIALS, materialOf } from '../engine/materials';
 import { identity, type Mat4, type Vec3 } from '../engine/math';
 import type { Camera, Renderer } from '../engine/renderer';
 import { dice } from '../models/kit';
@@ -151,7 +151,9 @@ export class Stacks {
     this.rises = rises(has, teams ? [bout!.score(0), bout!.score(1)] : null);
     this.began = game.time;
     this.at = new Spot(game);
-    this.cast = vehicles.map(({ name }) => game.build(name, this.at.x, this.at.y, this.at.a));
+    this.cast = vehicles.map(({ name, team }) =>
+      game.build(name, this.at.x, this.at.y, this.at.a, team),
+    );
     const half = this.width / 2;
     let high = -Infinity;
     for (let w = -half; w <= half; w += 11)
@@ -215,9 +217,10 @@ export class Stacks {
     return v.high + (glad ? JOY.high : 0);
   }
 
-  /** What of it one has: those that were truly there, and enough of one's own colour among them. */
+  /** What of it one has: those that were truly there, in the colour of whoever has them; and if they are
+   * of what they were, enough of one's own colour among them. */
   private made(k: number): readonly number[] {
-    const { bout, vehicles } = this.game;
+    const { bout, vehicles, sides } = this.game;
     const v = vehicles[k]!;
     const all = bout!.teams ? bout!.planets[k]!['m'] : v.load!['m'];
     const many = Math.min(all.length, bout!.teams ? all.length : v.load!.n);
@@ -226,6 +229,8 @@ export class Stacks {
       const m = all[Math.floor(dice(i, k, 3) * many)]!;
       if (m) some.push(m);
     }
+    const dye = bout!.teams ? sides.home(k) : sides.of(v);
+    if (dye) return (some.length ? some : [M.stone]).map((m) => dye[m]!);
     const own = bout!.teams ? LIGHTS[k]! : near(GARAGE[v.name as Make].color);
     const more = Math.ceil(((some.length || 1) * OWN) / (1 - OWN));
     return [...some, ...Array.from({ length: more }, () => own)];

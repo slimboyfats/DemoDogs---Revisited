@@ -8,11 +8,12 @@ import { CATS } from './game/cats';
 import { GARAGE, MAKES, type Kin, type Make } from './game/garage';
 import { PAINTS, type Paint } from './game/prizes';
 import { cloud, dice, type Vehicle } from './models/kit';
+import { sided } from './models/liveries';
 import { coated } from './models/paints';
 import { stride } from './models/stride';
 import { Built, type Pose } from './models/place';
 import { sizeOf, THINGS } from './models/things';
-import { thing } from './work/shelf';
+import { assembled, painted, thing } from './work/shelf';
 
 /** A piece of road to stand models on and look at them as the game will show them. */
 export function stageGround(): Volume {
@@ -112,7 +113,7 @@ function whom(which: string): readonly Kin[] {
 }
 
 /** The vehicles on their piece of road: `show` picks some, `spin` turns them on the spot, `paint` has
- * them in a coat of it (`all`: one after another). */
+ * them in a coat of it (`all`: one after another), `side` has them in the colour of that one. */
 export function showModels(r: Renderer, query: URLSearchParams): (t: number) => void {
   const n = (k: string, d: number): number => Number(query.get(k) ?? d);
   const which = query.get('show') || 'all';
@@ -121,9 +122,15 @@ export function showModels(r: Renderer, query: URLSearchParams): (t: number) => 
   // four in a row, as deep as it takes, all alike askew
   const across = n('gap', 105);
   const coats = PAINTS.filter((p) => query.get('paint') === 'all' || query.get('paint') === p);
+  const side = query.get('side');
   const model = (name: Kin, i: number): Vehicle => {
     const paint: Paint | undefined = coats[i % coats.length];
-    return paint ? coated(GARAGE[name].model(), name as Make, paint) : GARAGE[name].model();
+    const make = name as Make;
+    if (side) {
+      const all = paint ? painted(make, paint) : assembled(make);
+      return sided(all, make, paint ?? null, Number(side)).vehicle;
+    }
+    return paint ? coated(GARAGE[name].model(), make, paint) : GARAGE[name].model();
   };
   const shown = them.map((name, i) => ({
     name,

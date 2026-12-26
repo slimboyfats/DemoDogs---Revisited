@@ -240,6 +240,17 @@ const LIST = {
   codLight: { color: '#7f74c4', rough: 0.4, grain: 0.11, tough: 1.4 },
   codBelly: { color: '#efc3cf', rough: 0.5, grain: 0.08, tough: 1.4 },
   codSpot: { color: '#2ff0d2', rough: 0.4, glow: 0.7, grain: 0.05 },
+  /** What the vehicles of the two sides are painted in, and nothing else (models/liveries.ts). Some of
+   * it is light of its own, so that one tells it in the shade as well. */
+  sideBlue: { color: '#2f7df0', rough: 0.34, glow: 0.16, grain: 0.07 },
+  sideBlueDark: { color: '#1b46a8', rough: 0.42, glow: 0.12, grain: 0.08 },
+  sideBlueLight: { color: '#7db6ff', rough: 0.34, glow: 0.12, grain: 0.06 },
+  sideOrange: { color: '#ff8a1c', rough: 0.34, glow: 0.12, grain: 0.07 },
+  sideOrangeDark: { color: '#c2560a', rough: 0.42, glow: 0.1, grain: 0.08 },
+  sideOrangeLight: { color: '#ffb766', rough: 0.34, glow: 0.1, grain: 0.06 },
+  /** Stripes: black ones and white ones, which a side has in a colour of its own. */
+  stripe: { color: '#25262b', rough: 0.45, grain: 0.2 },
+  stripeLight: { color: '#f1f0ea', rough: 0.4, grain: 0.06 },
 } satisfies Record<string, Material>;
 
 export type MaterialName = keyof typeof LIST;

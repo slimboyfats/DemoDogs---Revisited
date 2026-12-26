@@ -104,6 +104,8 @@ const weights = new WeakMap<Volume, Weight>();
  */
 export class Solid {
   vol: Volume;
+  /** The same without its coat of paint, if it has one (`Model.under`). */
+  under: Volume | undefined;
   h: Handle;
   rough: Handle | null;
   /** Its middle in the world, and how far it reaches from there. */
@@ -164,6 +166,7 @@ export class Solid {
     public m: Mat4,
   ) {
     ({ vol: this.vol, h: this.h, rough: this.rough, count: this.left } = model);
+    this.under = model.under;
     this.reach = model.h.reach * model.scale;
     this.floor = { x0: 0, y0: 0, x1: 0, y1: 0 };
     this.moved();
@@ -269,7 +272,7 @@ export class Solid {
         stuff,
       );
     };
-    const n = bite(this.vol, a, b, c, r, told, this.model.under);
+    const n = bite(this.vol, a, b, c, r, told, this.under);
     this.left -= n;
     return n;
   }
@@ -279,6 +282,14 @@ export class Solid {
     if (this.own) return;
     this.own = true;
     this.vol = this.vol.clone();
+  }
+
+  /** One of its blocks is made of something else now, and that is no paint: so it is one under that, too. */
+  private becomes(at: number, m: number): void {
+    const { under, model } = this;
+    if (!under) return;
+    if (under === model.under) this.under = under.clone();
+    this.under!.cells[at] = m;
   }
 
   /**
@@ -328,6 +339,7 @@ export class Solid {
           this.split();
           this.vol.cells[at] = now;
           if (!now) n++;
+          else this.becomes(at, now);
         }
       }
     }
@@ -391,6 +403,7 @@ export class Solid {
     this.free(r);
     const { model } = this;
     ({ vol: this.vol, h: this.h, rough: this.rough, count: this.left } = model);
+    this.under = model.under;
     this.own = this.gone = this.busy = this.stale = false;
     this.since = -1;
     this.prop = this.weak = this.strain = 0;

@@ -579,7 +579,7 @@ export class Throws {
       // on its way back it comes to where that one is shown
       const [ox, oy] =
         t.back < 0 ? [t.offX, t.offY] : [(v.x - t.by.x) * t.back, (v.y - t.by.y) * t.back];
-      great(r, t, ox, oy, Math.min(1, t.t / GATHERS), light);
+      great(r, t, ox, oy, Math.min(1, t.t / GATHERS), light, game.sides.of(t.by));
       const roof = v.z + v.spec.hull.high * 0.7;
       line(r, [v.x, v.y, roof], [t.x + ox, t.y + oy, t.z], t.r, game.time, light);
       const floor = game.world.surface(t.x, t.y) + 0.15;

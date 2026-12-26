@@ -318,7 +318,7 @@ export class Bout {
   // ---- who is there
 
   /** Which side the one is on that has this place in the list. */
-  private side(i: number): number {
+  side(i: number): number {
     return this.teams ? sideOf(i, this.all, this.people) : i;
   }
 

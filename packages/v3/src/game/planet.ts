@@ -6,6 +6,7 @@ import { cloud, dice } from '../models/kit';
 import type { Home } from '../world/pitch';
 import type { Game } from './game';
 import { EDGE, sizeOf } from './scrap';
+import type { Dye } from './sides';
 import type { Prey } from './vehicle';
 
 /** The colour of each side's light: in the middle of its planet, about it, and of all that those of
@@ -381,6 +382,7 @@ export class Planet implements Prey {
     // as a rule none of it is so near to the eye that it has to be smaller for that
     const off = Math.hypot(mx - eye[0], my - eye[1], mz - eye[2]) - this.r * BELT.out - BELT.more;
     const clear = off > SEEN.near + SEEN.more + COMES.out;
+    const dye = this.game.sides.home(this.k);
     const put: Put = (x, y, z, size, turn, tip, m, glow, tone) => {
       const far = clear ? Infinity : Math.hypot(x - eye[0], y - eye[1], z - eye[2]);
       const big = size * Math.min(1, (far - SEEN.near) / SEEN.more);
@@ -405,11 +407,12 @@ export class Planet implements Prey {
         // no two of them lie quite the same
         const turn = a + ((own & 7) - 3.5) * 0.03;
         const size = Math.max(EDGE * 1.02, sizeOf(own)) * thin * swells;
-        put(wx, wy, mz + z, size, turn, 0, this.m[k]!, 0, own & 3);
+        const m = dye ? dye[this.m[k]!]! : this.m[k]!;
+        put(wx, wy, mz + z, size, turn, 0, m, 0, own & 3);
       }
     }
-    this.arrives(put, mz);
-    this.belt(put, mz);
+    this.arrives(put, mz, dye);
+    this.belt(put, mz, dye);
     r.halos.add(mx, my, mz, this.r * 2.5 + 34, 0, 0, this.light, 0.2 + 0.05 * beats);
   }
 
@@ -433,7 +436,7 @@ export class Planet implements Prey {
   }
 
   /** Those on their way: up, round it, and down on to their place. */
-  private arrives(put: Put, mz: number): void {
+  private arrives(put: Put, mz: number, dye: Dye | null): void {
     const { coming, game } = this;
     const { at } = this.globe;
     const { time } = game;
@@ -463,12 +466,13 @@ export class Planet implements Prey {
       const z = mix(mix(fz, this.tilts(b) * far, up), sz, down);
       const x = this.x + Math.cos(b) * wide;
       const y = this.y + Math.sin(b) * wide;
-      put(x, y, mz + z, sizeOf(own), own + time * 6, own + time * 5, this.m[k]!, 0, own & 3);
+      const m = dye ? dye[this.m[k]!]! : this.m[k]!;
+      put(x, y, mz + z, sizeOf(own), own + time * 6, own + time * 5, m, 0, own & 3);
     }
   }
 
   /** What goes round it for good. */
-  private belt(put: Put, mz: number): void {
+  private belt(put: Put, mz: number, dye: Dye | null): void {
     const { time } = this.game;
     const n = Math.min(BELT.most, Math.floor(Math.sqrt(this.n) * BELT.each));
     const way = this.k ? -1 : 1;
@@ -481,7 +485,8 @@ export class Planet implements Prey {
       const b = i * 2.39996 + time * BELT.turns * way * (1.1 - p * 0.2);
       const z = mz + this.tilts(b) * far + (q - 0.5) * 2 * BELT.high;
       const lit = i % BELT.stones > 0;
-      const m = lit ? this.light : this.m[Math.floor(w * this.top)]! || M.stone;
+      const is = this.m[Math.floor(w * this.top)]! || M.stone;
+      const m = lit ? this.light : dye ? dye[is]! : is;
       const x = this.x + Math.cos(b) * far;
       const y = this.y + Math.sin(b) * far;
       const size = lit ? 2.4 + w * 1.4 : 2 + sq(w) * 4;

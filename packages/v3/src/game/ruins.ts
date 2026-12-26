@@ -178,7 +178,7 @@ export class Ruins {
         // the biggest go on as pieces, the rest in blocks
         const order = [...bits].sort((a, b) => b.count - a.count);
         for (const [i, b] of order.entries()) {
-          const q = pieces.fromBit(b, p.m, scale, p.model.kind);
+          const q = pieces.fromBit(b, p.m, scale, p.model.kind, p.under);
           [q.per, q.by] = [p.per, p.by];
           const [rx, ry, rz] = [q.px - p.px, q.py - p.py, q.pz - p.pz];
           const out = 14 + game.roll() * 46;

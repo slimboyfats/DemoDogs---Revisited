@@ -2,6 +2,7 @@ import { sq } from '../engine/exact';
 import { identity, type Mat4 } from '../engine/math';
 import { Swarm } from '../engine/swarm';
 import { sizeOf } from './scrap';
+import type { Dye } from './sides';
 import type { Vehicle } from './vehicle';
 
 /**
@@ -27,8 +28,10 @@ const FLASH = { lasts: 0.13, rests: 0.7 } as const;
  * once it is there. */
 export const SNAPS = { takes: 0.15, lands: 0.13, size: 0.6, glow: 0.4 } as const;
 export const SNAPPED = SNAPS.takes + SNAPS.lands;
-/** How much of the light there is gets to one, from its foot to its top: one sees that it is a heap. */
+/** How much of the light there is gets to one, from its foot to its top: one sees that it is a heap. Of
+ * one that is all in one colour it is more, or that would be another one down there. */
 const LIT = [0.5, 0.64, 0.77, 0.88, 0.96, 1.03, 1.09, 1.14].map((k) => Swarm.shades(k));
+const DYED = [0.78, 0.88, 0.97, 1.05, 1.12, 1.18, 1.24, 1.3].map((k) => Swarm.shades(k));
 /** From so far apart on one sees in between them. */
 const GAPS = 0.09;
 
@@ -66,6 +69,8 @@ export interface Piled {
   /** Where each was, beside its place, when it came, and how many seconds ago that is. */
   readonly was?: ArrayLike<number>;
   readonly age?: ArrayLike<number>;
+  /** What each is made of from when it is there on, as it is somebody's by then. */
+  readonly dye?: Dye | null;
 }
 
 /**
@@ -157,13 +162,14 @@ export class Heap {
   /** Any cubes, moved as this is, where `m` puts them: each turned and tipped so, those higher than
    * `foot` going up as it comes apart. */
   puts(cubes: Swarm, c: Piled, m: Mat4, turn: number, tip: number, foot: number): void {
-    const { n, at, hides, was, age } = c;
+    const { n, at, hides, was, age, dye } = c;
     if (!n) return;
     const { up, out, flash, on } = this;
     const wide = 1 + this.puff.after(on);
     const [lx, ly] = [this.ahead.after(on) * 14, this.aside.after(on) * 14];
     const round = this.twist.after(on) / 40;
     const open = up > GAPS || out > GAPS;
+    const lit = dye ? DYED : LIT;
     const level = (LIT.length - 0.01) / Math.max(c.top, 1);
     const [m0, m1, m2, m4, m5, m6] = [m[0]!, m[1]!, m[2]!, m[4]!, m[5]!, m[6]!];
     const [m8, m9, m10, m12, m13, m14] = [m[8]!, m[9]!, m[10]!, m[12]!, m[13]!, m[14]!];
@@ -185,7 +191,8 @@ export class Heap {
       if (z > foot) z += (z - foot) * (up > 0 ? up * loose : up);
       let size = sizeOf(own) * wide;
       let spin = (own - 128) * (0.0016 + (out > 0 ? out * 0.02 : 0));
-      let paint = LIT[(at[o + 2]! * level) | 0]![c.m[k]! * 4 + (own & 3)]!;
+      const m = dye && since >= SNAPS.takes ? dye[c.m[k]!]! : c.m[k]!;
+      let paint = lit[(at[o + 2]! * level) | 0]![m * 4 + (own & 3)]!;
       let shines = 0;
       if (since < SNAPS.takes) {
         const q = since / SNAPS.takes;

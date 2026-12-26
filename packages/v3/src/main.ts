@@ -57,6 +57,7 @@ import { pictured } from './ui/where';
 import { until, Wipe } from './ui/wipe';
 import { podiumOf } from './game/podium';
 import { Pool } from './work/pool';
+import { liveries } from './game/sides';
 import { Stocks } from './game/stocks';
 import { clears, fill, inPaint, needs, soon } from './work/shelf';
 import { Stocker } from './work/stock';
@@ -238,12 +239,15 @@ async function play(open: Site): Promise<void> {
   const server = serverOf(location);
   if (server && (roomOf(location) ?? set.room)) wakes(server);
   const stocks = new Stocks(r);
+  stocks.sides = query.get('sides') !== 'none';
   /** A world, once everything there is in it is made. */
   const lay = async ({ layout, made }: Site): Promise<Scene> => {
     const world = new Scene(r, pool, layout);
     const far = world.sees !== undefined;
     // the page does meanwhile what it can
-    if (pool.many) for (const make of MAKES) void soon(make, far).then(() => stocks.readies(make));
+    const side = stocks.sides ? liveries(layout.name)[0] : null;
+    if (pool.many)
+      for (const make of MAKES) void soon(make, far).then(() => stocks.readies(make, side));
     let there = false;
     void made.then(() => (there = true));
     while (!there && !r.built) await shown();

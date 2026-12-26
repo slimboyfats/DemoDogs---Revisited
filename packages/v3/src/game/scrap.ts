@@ -9,6 +9,7 @@ import type { Solid, Told } from '../world/solid';
 import type { Game } from './game';
 import { LIGHTS, Planet } from './planet';
 import { EDGE } from './seats';
+import type { Dye } from './sides';
 import type { Vehicle } from './vehicle';
 
 export { EDGE };
@@ -961,8 +962,9 @@ export class Scrap {
   // ---- the picture
 
   draw(r: Renderer, { at, heading = 0, away, tilt }: Camera): void {
-    const { time, bout, vehicles } = this.game;
+    const { time, bout, vehicles, sides } = this.game;
     const hues = vehicles.map((v) => bout?.colour(v) ?? 0);
+    const dyes = vehicles.map((v) => sides.of(v));
     const { cubes } = r;
     const fx = Math.sin(heading);
     const fy = Math.cos(heading);
@@ -976,19 +978,34 @@ export class Scrap {
       const far = (x - at[0]) * fx + (y - at[1]) * fy - back;
       if (far < 0) continue;
       const own = this.own[i]!;
+      const lies = is === Is.Lying;
+      const dye = this.dyed(i, is, dyes);
+      const m = dye ? dye[this.m[i]!]! : this.m[i]!;
       if (is === Is.Pulled) {
-        const [m, hue] = [this.m[i]!, hues[this.by[i]!]!];
         const [vx, vy, vz] = [this.vx[i]!, this.vy[i]!, this.vz[i]!];
-        pulled(cubes, x, y, this.z[i]!, vx, vy, vz, sizeOf(own), m, own, hue, far);
+        pulled(cubes, x, y, this.z[i]!, vx, vy, vz, sizeOf(own), m, own, hues[this.by[i]!]!, far);
         continue;
       }
-      const lies = is === Is.Lying;
       const turn = lies ? (own - 128) * 0.0022 : own + time * (3 + (own & 3));
       const tip = lies ? 0 : own + time * (4 + ((own >> 2) & 3));
       const stays = lies ? this.since[i]! + STAYS.for - time : STAYS.fades;
       const big = sizeOf(own) * Math.max(0.1, Math.min(1, stays / STAYS.fades));
-      cubes.add(x, y, this.z[i]!, big, turn, tip, this.m[i]!, 0, own & 3);
+      cubes.add(x, y, this.z[i]!, big, turn, tip, m, 0, own & 3);
     }
+  }
+
+  /** In whose colour one is: of whoever pulls it, of the side in whose dome it is, or yet of whoever
+   * has just lost it, as long as it flies. What lies about is nobody's. */
+  private dyed(i: number, is: Is, dyes: readonly (Dye | null)[]): Dye | null {
+    if (is === Is.Pulled) return dyes[this.by[i]!]!;
+    const { game } = this;
+    if (this.home[i]! >= 0) return game.sides.home(this.home[i]!);
+    if (is === Is.Lying || this.until[i]! < game.time) return null;
+    const whose = this.whose[i]!;
+    if (whose >= 0) return dyes[whose] ?? null;
+    // out of a planet it was the other side's than whoever's it is now
+    const by = game.vehicles[this.owed[i]!];
+    return whose === PLANETS && by ? game.sides.home(1 - by.team) : null;
   }
 }
 

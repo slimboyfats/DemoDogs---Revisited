@@ -166,11 +166,11 @@ export class Magnets {
 
   /** While one picks, those that sit out are cut up too, as one of them may be the next to be picked. */
   private spares(): void {
-    const { pool, stocks, vehicles } = this.game;
+    const { pool, stocks, vehicles, sides, me } = this.game;
     if (!pool.many) return;
     for (const make of MAKES) {
       if (vehicles.some((v) => v.name === make)) continue;
-      const models = stocks.there(make)?.models;
+      const models = stocks.there(make, sides.livery(me.team))?.models;
       if (models && !this.cuts.has(models[0]!.vol)) this.asks(models.map((m) => m.vol));
     }
   }

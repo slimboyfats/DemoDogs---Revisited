@@ -4,6 +4,7 @@ import type { Renderer } from '../engine/renderer';
 import { Heap, SNAPPED } from './heap';
 import type { RigPart } from './rig';
 import { EDGE, FULL, seatsOf, type Seats } from './seats';
+import type { Dye } from './sides';
 import type { Spec } from './specs';
 import type { Vehicle } from './vehicle';
 
@@ -267,9 +268,10 @@ export class Load {
     }
   }
 
-  draw(r: Renderer, v: Vehicle): void {
+  /** `dye`: what they are made of as they are this one's (sides.ts). */
+  draw(r: Renderer, v: Vehicle, dye: Dye | null): void {
     const { sits: n, seats, m, own, was, age } = this;
     const { at, hides, high } = seats;
-    this.heap.draw(r.cubes, v, { n, at, hides, top: high[n]!, m, own, was, age });
+    this.heap.draw(r.cubes, v, { n, at, hides, top: high[n]!, m, own, was, age, dye });
   }
 }

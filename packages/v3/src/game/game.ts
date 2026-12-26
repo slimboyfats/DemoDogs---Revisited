@@ -45,6 +45,7 @@ import { Magnets } from './magnets';
 import { Podium } from './podium';
 import { Race, type Entry } from './race';
 import type { RigPart } from './rig';
+import { Sides } from './sides';
 import { CUTS, Stacks } from './stacks';
 import { Starts } from './starts';
 import { Stocks } from './stocks';
@@ -441,6 +442,8 @@ export class Game {
   private readonly owners = new WeakMap<Solid, Vehicle>();
   /** What everyone wears, and what the one here has done in this round to win more of it. */
   readonly finery = new Finery(this);
+  /** What is whose, for all to see. */
+  readonly sides = new Sides(this);
   readonly deeds = new Deeds();
   private readonly bullet: Handle;
   private readonly rocket: Handle;
@@ -507,7 +510,7 @@ export class Game {
       (bit, from) => {
         const v = this.owners.get(from);
         const { scale, kind } = from.model;
-        const p = this.pieces.fromBit(bit, from.m, scale, kind);
+        const p = this.pieces.fromBit(bit, from.m, scale, kind, from.under);
         [p.per, p.by] = [from.per, from.by];
         const whole = from as Partial<Piece>;
         // it goes on as what it was part of went, and over the way that was hit; half a tower goes
@@ -740,7 +743,7 @@ export class Game {
     makes.forEach((m, i) => {
       const e = this.race.entries[i]!;
       const p = this.bout?.starts(i) ?? this.world.course.stand(e.s, e.d);
-      const v = this.build(m, p.x, p.y, p.a);
+      const v = this.build(m, p.x, p.y, p.a, this.bout?.side(i));
       v.driven = i >= this.first;
       this.bout?.joins(v, i);
       this.vehicles.push(v);
@@ -894,8 +897,9 @@ export class Game {
     if (this.round[seat]) this.round[seat].length = 0;
   }
 
-  build(make: Kin, x: number, y: number, a: number): Vehicle {
-    const stock = this.stocks.of(make, this.finery.coat(make));
+  /** `team`: whose side it is on, if there are sides. */
+  build(make: Kin, x: number, y: number, a: number, team = 0): Vehicle {
+    const stock = this.stocks.of(make, this.finery.coat(make), this.sides.livery(team));
     const v = new Vehicle(make, GARAGE[make].spec, stock, x, y, a);
     for (const q of v.rig.parts) this.owners.set(q, v);
     v.z = this.world.height(x, y);
@@ -1812,7 +1816,7 @@ export class Game {
       ({ bits }) => {
         body.gone = true;
         for (const b of bits) {
-          const p = this.pieces.fromBit(b, at);
+          const p = this.pieces.fromBit(b, at, 1, {}, body.under);
           [p.per, p.by] = [body.per, body.by];
           const [ox, oy] = [p.px - x, p.py - y];
           const l = Math.hypot(ox, oy) || 1;
@@ -1875,7 +1879,7 @@ export class Game {
     }
     for (const s of v.rig.parts) s.free(this.r);
     const p = this.bout?.back(i) ?? this.spare(i);
-    const n = this.build(e.make, p.x, p.y, p.a);
+    const n = this.build(e.make, p.x, p.y, p.a, v.team);
     n.driven = v.driven;
     if (this.bout) {
       this.bout.joins(n, i);
@@ -2723,19 +2727,20 @@ export class Game {
     const [dx, dy] = [-Math.cos(a), -Math.sin(a)];
     const { trail } = this.finery.of(is);
     const from = tailOf(v, is.tick);
+    const flame = this.sides.flame(is);
     if (trail) leaves(fx, trail, from);
     // there is less fire to be seen where something else flies out
     if (!trail || is.tick % 3 === 0)
       for (const [px, py, pz] of pipes) {
         const [x, y] = at(px, py);
-        fx.jet(x, y, z + pz, dx * back, dy * back, vx, vy);
+        fx.jet(x, y, z + pz, dx * back, dy * back, vx, vy, flame);
       }
     // it goes off with a bang, unless it has only just let go
     if (this.time - (this.flared.get(is) ?? -9) > 0.5 && pipes.length) {
       const [px, , pz] = pipes[0]!;
       const [x, y] = at(px, 0);
       if (trail) ring(fx, trail, from);
-      else fx.kick(x, y, z + pz * 0.6, dx, dy, vx, vy);
+      else fx.kick(x, y, z + pz * 0.6, dx, dy, vx, vy, flame);
       this.noise('boost', x, y, is === this.me ? 1 : 0.7);
     }
     this.flared.set(is, this.time);
@@ -2856,7 +2861,7 @@ export class Game {
         rig.draw(r, v.running);
         r.flash(0);
       }
-      if (v.alive) load?.draw(r, is);
+      if (v.alive) load?.draw(r, is, this.sides.of(v));
       this.finery.draw(v, is);
       if (load) is.unsettle();
       this.under(is);
@@ -2910,11 +2915,12 @@ export class Game {
   /** The fire at its pipes glows. */
   private flares(v: Vehicle): void {
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+    const [, m] = this.sides.flame(v);
     for (const [i, [px, py, pz]] of v.spec.pipes.entries()) {
       const back = px - 7;
       const much = 0.42 + 0.1 * Math.sin(this.time * 47 + i * 2);
       const [x, y] = [v.x + c * back - s * py, v.y + s * back + c * py];
-      this.r.halos.add(x, y, v.z + pz, 21, 0, 0, M.fireGold, much);
+      this.r.halos.add(x, y, v.z + pz, 21, 0, 0, m, much);
     }
   }
 
