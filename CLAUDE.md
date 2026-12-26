@@ -169,8 +169,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   it is what a phone has least time for. The picture is drawn as
   sharp as the chip keeps up with (`r.scale`, 0.4 to 1, turned by `Pace`): that may change from one picture to the next
   and nothing is made anew for it. The fourth number of what a shader puts out is how much of that is light of its own: 0
-  is nothing, and only fire, lamps, the screens and the sun on chrome have any; what has runs over into what is about it.
-  A white wall in the sun does not. At great speed the edges of the picture stream (`r.rush`), a blast bends the air
+  is nothing, and only fire, lamps, the screens and the sun on chrome have any; what has runs over into what is about it
+  (at 120 a second that is worked out for every other picture). A white wall in the sun does not. At great speed the edges of the picture stream (`r.rush`), a blast bends the air
   (`r.bend`, four at once), and edges are made crisp, but a point brighter or darker than all about it is held back:
   that is what flickered.
 - **V3's light has deep shade, and shade has a colour** (`LIGHTS`, `SHOWN` in shaders.ts; what a world's `Light` says).
@@ -237,8 +237,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   do is worked out from the clock and `game.cheer` (world/flashes.ts). The painted ground is kept as the screen shows
   it, so whatever asks what colour it has compares colours as shown.
 - **What comes into V3's picture is there by then** (engine/kept.ts, world/land.ts). What is done by and by goes by time and
-  not by picture (`Kept.much`: so much a sixtieth of a second), or a phone that draws thirty a second has it twice as
-  late. What is missing comes before what only looks another way by now, and where one is all of a sudden (`ELSEWHERE`:
+  not by picture (`Kept.much`: so much a sixtieth of a second, half of it at 120), but in an arena no late picture does more
+  than one that is on time (`LONGEST`), or each late one makes the next one late too. What is missing comes before what only looks another way by now, and where one is all of a sudden (`ELSEWHERE`:
   from the first screen to the grid, a new round) all in the picture is painted in that one. Whoever knows where one
   will be says so (`Land.expects`). A thing whose ground is not known yet is drawn as from afar, so what is to be read
   on it is written two blocks wide, high and deep at an even place, and its `Kind` `reads`. The tables of the meshes
@@ -794,9 +794,17 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   looked up in every picture takes one below that.
 - **All that is new goes to V3's chip before the first stroke of a picture** (`Renderer.frame`). A phone puts a picture together tile by
   tile, and one that writes into a texture in the middle of that has to wait for all that reads it, or to make a copy. So what the
-  painter is told of the ground lies in small tables that are filled in turns, never one that was read a moment ago (engine/soils.ts), and
+  painter is told of all the new squares of a picture goes into one table, and five of those take turns (engine/soils.ts), what else
+  changes with each picture into one of three lists that stay on the chip (`Turns`), none is written to that was read a moment ago, and
   whatever else has something to send does it there too. `w/gpu/speed/mids.mjs` in the tools names whoever writes later than that: only the
   painted ground's own copies may.
+- **All new squares of V3's ground are painted together, step by step** (`Kept.stands`, `lot`). At full speed over a new lawn some five
+  of them come into each picture, and each takes about ten steps: the shade of what stands, how high all is, what stands about, its
+  light, what each block is like, its colours, and copies of those, each half as fine. A phone fetches and puts back what is drawn into
+  each time that changes, so one square after another was up to 70 changes a picture, just as a round begins; now each step is done
+  for all of them, side by side on one sheet (`LOT`, `Halves.lays`), and it is 23 however many there are, 13 of them the picture's own.
+  A sheet is told first that nothing on it is wanted any more (`onto` in gl.ts), and whoever draws on a small part of a big one or of a
+  table says which by a scissor. `gpu/start/count.mjs` in the tools counts all that, quarter second by quarter second from GO on.
 - **What stands far off in a V3 arena is worked out only now and then** (engine/sites.ts): where each thing stands is told to the chip once,
   what there is to draw of it holds until the eye has gone a sixteenth of the way to it, and a picture puts the lists of those it sees
   one after another, no more. They are rows of numbers in one long list and not objects, as going to see some hundreds of small objects

@@ -1,5 +1,6 @@
-import { corners, sets } from './gl';
+import { sets } from './gl';
 import { HEAD } from './shaders';
+import { Turns } from './turns';
 
 /** Numbers to one: where its middle is and how it is turned; half its sizes, how far beyond them it
  * fades out, and whether it is light; its colour. */
@@ -12,8 +13,7 @@ const SIZE = 11;
 export class Pools {
   n = 0;
   private data = new Float32Array(SIZE * 64);
-  private on: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer }[] | null = null;
-  private turn = 0;
+  private on: Turns | null = null;
 
   /** Shade over `long` by `wide` blocks (half of each) turned by `a`, gone `soft` blocks further
    * out; in the middle what is there is left `much` of its brightness. */
@@ -64,11 +64,7 @@ export class Pools {
   /** Hand them to the chip. */
   send(gl: WebGL2RenderingContext): void {
     if (!this.n) return;
-    this.on ??= [0, 1, 2].map(() => {
-      const vao = gl.createVertexArray();
-      const buffer = gl.createBuffer();
-      corners(gl, vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    this.on ??= new Turns(gl, () => {
       for (const [k, n, at] of [
         [0, 4, 0],
         [1, 4, 4],
@@ -78,11 +74,8 @@ export class Pools {
         gl.vertexAttribDivisor(k, 1);
         gl.vertexAttribPointer(k, n, gl.FLOAT, false, SIZE * 4, at * 4);
       }
-      return { vao, buffer };
     });
-    this.turn = (this.turn + 1) % 3;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.on[this.turn]!.buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, this.data, gl.DYNAMIC_DRAW, 0, this.n * SIZE);
+    this.on.send(this.data, this.n * SIZE);
   }
 
   /** Lay them over what has been drawn, with their own program at work, and forget them; no depth is written
@@ -94,7 +87,7 @@ export class Pools {
     gl.blendFuncSeparate(gl.DST_COLOR, gl.SRC_ALPHA, gl.ZERO, gl.ONE);
     sets(gl, gl.POLYGON_OFFSET_FILL, true);
     gl.polygonOffset(-1, -60);
-    corners(gl, this.on![this.turn]!.vao);
+    this.on!.shows();
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.n);
     sets(gl, gl.POLYGON_OFFSET_FILL, false);
     this.n = 0;
