@@ -13,9 +13,15 @@ export type Dye = Uint8Array;
 
 /** How light something is that is dark or light in the colour of whoever has it as well, 0 to 1. */
 const SHADES = { dark: 0.06, light: 0.5 } as const;
-/** One in so many is of the trim, white among blue ones and black among orange ones: a heap all of one
- * colour is a lump, and one tells the two of them apart by that as well. */
-const TRIMS = 9;
+
+/** Which cubes of a heap are of the trim, by where they are in it, in blocks from its middle. */
+type Trim = (x: number, y: number, z: number) => boolean;
+/** The blue have a white stripe over them from nose to tail, as on their paint, and the orange a tiger's
+ * black bands: so one tells them apart by that as well as by their colours, and which way they go. */
+export const TRIMS: readonly [Trim, Trim] = [
+  (_, y) => Math.abs(y) < 7,
+  (x, _, z) => (x * 0.75 + z + 240) % 24 < 7,
+];
 
 function dye(dark: number, main: number, light: number, trim = main): Dye {
   return Uint8Array.from({ length: 512 }, (_, m) => {
@@ -27,9 +33,9 @@ function dye(dark: number, main: number, light: number, trim = main): Dye {
   });
 }
 
-/** What one that is of `m` is made of to look at, whose own number is `own` (0 to 255). */
-export const tinted = (dye: Dye | null | undefined, m: number, own: number): number =>
-  dye ? dye[own % TRIMS ? m : 256 + m]! : m;
+/** What one that is of `m` is made of to look at, and one in a heap that is of its `trim`. */
+export const tinted = (dye: Dye | null | undefined, m: number, trim: unknown = false): number =>
+  dye ? dye[trim ? 256 + m : m]! : m;
 
 const TEAMS = SIDES.map(({ dark, main, light, trim }) => dye(dark, main, light, trim));
 

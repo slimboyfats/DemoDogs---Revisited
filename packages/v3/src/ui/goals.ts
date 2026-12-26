@@ -125,9 +125,12 @@ export class Goals {
       const down = Math.max(top * h, DOWN.least + under);
       // under what stands there, and not behind it
       const lies = this.tops.over(u * w, down, TAKES.wide, TAKES.high);
-      const y = lies ? lies.bottom + TAKES.high : down;
+      const free = lies ? lies.bottom + TAKES.high : down;
+      // over whoever is there already, as what they have is to be read, and so is what there is to be
+      // had: if there is no room for it, this one is there again a moment later
+      const y = bout ? this.tops.lifts(u * w, free, TAKES.wide, TAKES.high) : free;
       n++;
-      // what there is to be had is to be read: this one is there again a moment later
+      if (y < free && y < DOWN.least + under) continue;
       if (this.tops.signed(u * w, y, TAKES.wide, TAKES.high)) continue;
       this.ink.arrow(bout ? 'over' : 'goal', u * w, y + Math.sin(time * 6 + n - 1) * 4);
     }

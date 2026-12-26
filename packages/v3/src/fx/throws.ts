@@ -63,7 +63,7 @@ export function great(
       edge ? each * 1.06 : size,
       a,
       spin,
-      edge ? light : tinted(dye, m[i]!, own[i]!),
+      edge ? light : tinted(dye, m[i]!),
       edge ? EDGES : 0.12 * left,
       edge ? 3 : own[i]! & 3,
     );

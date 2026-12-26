@@ -58,6 +58,9 @@ export class Tag {
   /** Whether it is there in this picture, or was in the last one; and whether what they have was told. */
   seen = true;
   tells = false;
+  /** How much room it takes on the page, to both sides and up. */
+  wide = 0;
+  high = 0;
 
   constructor(
     private readonly ink: Ink,
@@ -82,13 +85,15 @@ export class Tag {
     const { signs } = ink;
     const bone = has === 'bone';
     const color = has === 'mine' ? pink : this.color;
-    signs.at(x, y, size * ink.big * (bone ? GOLDEN : 1));
+    const big = size * ink.big * (bone ? GOLDEN : 1);
+    signs.at(x, y, big);
     const mark = bone ? ink.bone : this.foe ? ink.horns : null;
     if (!mark && !name && !n) {
       if (friend) {
         const { r, edge } = ROUND;
         signs.box(-r, -r * 2 - edge, r * 2, r * 2, r, color, edge, white);
       } else this.fang(color);
+      this.takes(ROUND.r + ROUND.edge, (ROUND.r + ROUND.edge) * 2, big);
       return;
     }
     const { gap, side, over, under } = CHIP;
@@ -104,6 +109,7 @@ export class Tag {
     const top = foot - under - high;
     const base = top + (high - tall) / 2 + STANDS * tall;
     const all = high + over + under;
+    this.takes(wide / 2 + EDGES.all, over - top + EDGES.all, big);
     if (friend) {
       const [l, t] = [-wide / 2, top - over];
       if (bone) signs.box(l, t, wide, all, all / 2, color, EDGES.line, navy);
@@ -122,6 +128,10 @@ export class Tag {
       at += name.on + gap;
     }
     if (n) ink.number(n, 'load', at, base, this.letters);
+  }
+
+  private takes(wide: number, high: number, big: number): void {
+    [this.wide, this.high] = [wide * big, high * big];
   }
 
   /** What comes to a point down there, and the box over it if it is to be `wide`: its edges go round

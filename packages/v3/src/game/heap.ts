@@ -69,8 +69,10 @@ export interface Piled {
   /** Where each was, beside its place, when it came, and how many seconds ago that is. */
   readonly was?: ArrayLike<number>;
   readonly age?: ArrayLike<number>;
-  /** What each is made of from when it is there on, as it is somebody's by then. */
+  /** What each is made of from when it is there on, as it is somebody's by then, and which of them are
+   * of the trim of that. */
   readonly dye?: Dye | null;
+  readonly trims?: ArrayLike<number>;
 }
 
 /**
@@ -162,7 +164,7 @@ export class Heap {
   /** Any cubes, moved as this is, where `m` puts them: each turned and tipped so, those higher than
    * `foot` going up as it comes apart. */
   puts(cubes: Swarm, c: Piled, m: Mat4, turn: number, tip: number, foot: number): void {
-    const { n, at, hides, was, age, dye } = c;
+    const { n, at, hides, was, age, dye, trims } = c;
     if (!n) return;
     const { up, out, flash, on } = this;
     const wide = 1 + this.puff.after(on);
@@ -191,7 +193,7 @@ export class Heap {
       if (z > foot) z += (z - foot) * (up > 0 ? up * loose : up);
       let size = sizeOf(own) * wide;
       let spin = (own - 128) * (0.0016 + (out > 0 ? out * 0.02 : 0));
-      const m = since >= SNAPS.takes ? tinted(dye, c.m[k]!, own) : c.m[k]!;
+      const m = since >= SNAPS.takes ? tinted(dye, c.m[k]!, trims?.[k]) : c.m[k]!;
       let paint = lit[(at[o + 2]! * level) | 0]![m * 4 + (own & 3)]!;
       let shines = 0;
       if (since < SNAPS.takes) {

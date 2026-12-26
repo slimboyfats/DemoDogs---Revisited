@@ -181,9 +181,13 @@ export class Round {
       it.size = SIZES.far + (SIZES.near - SIZES.far) * Math.max(0, 1 - far / SIZES.by);
       there.push(x, y);
     }
+    const { marks } = this.tops;
+    marks.length = 0;
     for (let i = tags.length - 1; i >= 0; i--) {
       const { tag, x, y, size, n, has } = tags[i]!;
-      if (tag.seen) tag.put(x, y, size, n, has);
+      if (!tag.seen) continue;
+      tag.put(x, y, size, n, has);
+      marks.push(x, y, tag.wide, tag.high);
     }
   }
 

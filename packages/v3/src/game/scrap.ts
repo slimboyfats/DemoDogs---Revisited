@@ -979,7 +979,7 @@ export class Scrap {
       if (far < 0) continue;
       const own = this.own[i]!;
       const lies = is === Is.Lying;
-      const m = tinted(this.dyed(i, is, dyes), this.m[i]!, own);
+      const m = tinted(this.dyed(i, is, dyes), this.m[i]!);
       if (is === Is.Pulled) {
         const [vx, vy, vz] = [this.vx[i]!, this.vy[i]!, this.vz[i]!];
         pulled(cubes, x, y, this.z[i]!, vx, vy, vz, sizeOf(own), m, own, far);

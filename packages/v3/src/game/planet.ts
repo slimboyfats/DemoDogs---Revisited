@@ -6,7 +6,7 @@ import { cloud, dice } from '../models/kit';
 import type { Home } from '../world/pitch';
 import type { Game } from './game';
 import { EDGE, sizeOf } from './scrap';
-import { tinted, type Dye } from './sides';
+import { tinted, TRIMS, type Dye } from './sides';
 import type { Prey } from './vehicle';
 
 /** The colour of each side's light: in the middle of its planet, about it, and of all that those of
@@ -20,6 +20,8 @@ const HANGS = { over: 26, turns: 0.32, bobs: 2.6, beats: 1.1 } as const;
 /** It is not quite round: what lies about its middle is a little rough, and there are hills on it, in
  * cubes. */
 const ROUGH = { each: 0.8, hills: 2.2, wide: 0.42 } as const;
+/** The stripe and the bands on it are as on what one carries, broader by so much as it is bigger. */
+const BROADER = 1.7;
 /** What comes to it goes round it first: for so many seconds in all, on a way that lies aslant and so
  * far outside of it, once round if it would be less than `least` of a turn. */
 const COMES = { takes: 1.25, out: 20, least: 2.4 } as const;
@@ -166,6 +168,8 @@ export class Planet implements Prey {
   private readonly coming: { k: number; since: number }[] = [];
   private first = 0;
   private readonly globe = globe();
+  /** Which of its places are of the trim of whose it is. */
+  private readonly trims: Uint8Array;
 
   constructor(
     private readonly game: Game,
@@ -175,6 +179,13 @@ export class Planet implements Prey {
     /** What its core and the light about it are made of. */
     private readonly light: number,
   ) {
+    const { at } = this.globe;
+    const by = (o: number): number => (at[o]! * EDGE) / BROADER;
+    const is = TRIMS[k]!;
+    this.trims = Uint8Array.from(
+      { length: ROOM },
+      (_, i) => +is(by(i * 3), by(i * 3 + 1), by(i * 3 + 2)),
+    );
     this.clear();
   }
 
@@ -407,7 +418,7 @@ export class Planet implements Prey {
         // no two of them lie quite the same
         const turn = a + ((own & 7) - 3.5) * 0.03;
         const size = Math.max(EDGE * 1.02, sizeOf(own)) * thin * swells;
-        const m = tinted(dye, this.m[k]!, own);
+        const m = tinted(dye, this.m[k]!, this.trims[k]);
         put(wx, wy, mz + z, size, turn, 0, m, 0, own & 3);
       }
     }
@@ -466,7 +477,7 @@ export class Planet implements Prey {
       const z = mix(mix(fz, this.tilts(b) * far, up), sz, down);
       const x = this.x + Math.cos(b) * wide;
       const y = this.y + Math.sin(b) * wide;
-      const m = tinted(dye, this.m[k]!, own);
+      const m = tinted(dye, this.m[k]!);
       put(x, y, mz + z, sizeOf(own), own + time * 6, own + time * 5, m, 0, own & 3);
     }
   }
@@ -486,7 +497,7 @@ export class Planet implements Prey {
       const z = mz + this.tilts(b) * far + (q - 0.5) * 2 * BELT.high;
       const lit = i % BELT.stones > 0;
       const is = this.m[Math.floor(w * this.top)]! || M.stone;
-      const m = lit ? this.light : tinted(dye, is, i);
+      const m = lit ? this.light : tinted(dye, is);
       const x = this.x + Math.cos(b) * far;
       const y = this.y + Math.sin(b) * far;
       const size = lit ? 2.4 + w * 1.4 : 2 + sq(w) * 4;

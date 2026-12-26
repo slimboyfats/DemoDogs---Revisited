@@ -36,6 +36,8 @@ const LOOKS = { tilt: 0.13, lens: 0.66 } as const;
 const COMES = { takes: 0.44, near: 26, far: 150, bow: 46, under: 8, lag: 0.1 } as const;
 /** What part of a stack is in the colour of whose it is. The rest is what they truly had. */
 const OWN = 0.56;
+/** Where there are sides all of it is of that colour, but for one in so many that is of its trim. */
+const TRIMMED = 9;
 /** Where the sun does not get at their front one could not tell whose is whose: so much light they give
  * off there by themselves, and how much of the sun is enough to need none. */
 const SHADE = { most: 0.13, sun: 0.35 } as const;
@@ -231,7 +233,8 @@ export class Stacks {
       if (m) some.push(m);
     }
     const dye = bout!.teams ? sides.home(k) : sides.of(v);
-    if (dye) return (some.length ? some : [M.stone]).map((m, i) => tinted(dye, m, i));
+    if (dye)
+      return (some.length ? some : [M.stone]).map((m, i) => tinted(dye, m, i % TRIMMED === 0));
     const own = bout!.teams ? LIGHTS[k]! : near(GARAGE[v.name as Make].color);
     const more = Math.ceil(((some.length || 1) * OWN) / (1 - OWN));
     return [...some, ...Array.from({ length: more }, () => own)];
