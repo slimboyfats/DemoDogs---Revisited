@@ -1447,6 +1447,12 @@ export class Sound {
         puff(0.05, 2600, 1, 0.35 * v);
         break;
       }
+      case 'dodge':
+        // it goes by right under one: a whoosh, and two notes up
+        puff(0.24, 900, 1.1, 0.9 * v, 'bandpass', 2.2);
+        tone(659, 0.12, 0.2 * v, 'triangle', 1, 0.05);
+        tone(988, 0.22, 0.22 * v, 'triangle', 1, 0.13);
+        break;
       case 'spring':
         // it winds up in no time, and wobbles after
         tone(150, 0.12, 0.6 * v, 'square', 3.4);
