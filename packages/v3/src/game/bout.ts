@@ -785,8 +785,9 @@ export class Bout {
     this.stores(v, who, n, load.n);
   }
 
-  /** So many of what one has are home, the last of them first, out of so many at one go. */
-  stores(v: Vehicle, who: number, n: number, of: number): void {
+  /** So many of what one has are home, the last of them first, out of so many at one go: from where they
+   * are, and as fast along as whoever had them, unless they came by themselves. */
+  stores(v: Vehicle, who: number, n: number, of: number, vx = v.vx, vy = v.vy): void {
     const { game } = this;
     const load = v.load!;
     this.stakes.brings(who, of);
@@ -794,7 +795,7 @@ export class Bout {
     for (let k = 0; k < n; k++) {
       const at = load.place(v, load.n - 1);
       const { m, own } = load.loses(load.n - 1);
-      planet.takes(...at, m, own);
+      planet.takes(...at, m, own, vx, vy);
     }
     this.flared[v.team] = game.time;
     const counts = n * this.times;

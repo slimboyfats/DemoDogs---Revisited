@@ -28,8 +28,13 @@ const TRIMMED = [
   (x: number, _: number, z: number) => (x * 0.6 + z + 64) % 8 < 2.4,
 ] as const;
 /** What comes to it goes round it first: for so many seconds in all, on a way that lies aslant and so
- * far outside of it, once round if it would be less than `least` of a turn. */
-const COMES = { takes: 1.25, out: 20, least: 2.4 } as const;
+ * far outside of it, once round if it would be less than `least` of a turn. No more than so many do so at
+ * a time: a whole load of them was a cloud that hid the planet and whoever brought it. */
+const COMES = { takes: 1.25, out: 20, least: 2.4, most: 70 } as const;
+/** All others go up in one stream, in so many seconds, some of them so much later than the first: from the
+ * pile they were on, which drives on meanwhile, over a place so much of the way out and so much higher
+ * than the pile, on to where they stay. */
+const RISES = { takes: 0.85, late: 0.23, out: 0.45, up: 46 } as const;
 /** What goes round it does so aslant, by so much, lowest towards the middle of the pitch and a little
  * to the side of that: so it is seen from above by those who come from there. */
 const SLANT = { much: 0.24, aside: 0.7 } as const;
@@ -51,12 +56,19 @@ const BELT = {
 } as const;
 /** So far outside the picture it still throws a shadow into it. */
 const THROWS = 130;
-/** Where it is between the eye and the vehicle here one sees through it: its cubes draw together to so
- * much of their size, all of them alike, so that it stays the ball it is. It does so once the way from
- * the one to the other goes by as near as `from` of how far it reaches, and is itself again `over` of
- * that further off. Nothing of it is right before the eye: none as near as `near`, and all of it so
- * much further off. */
-const SEEN = { least: 0.27, from: 0.95, over: 0.6, near: 80, more: 80 } as const;
+/** Nobody's own vehicle is lost behind it. So far about that, and about the way from there to the eye, there
+ * is none of it: less and less towards the eye (`thins`), so that the opening looks as wide all the way, and
+ * what is at the rim of it is smaller, over so many blocks. What sets off from the vehicle is let go so
+ * much of the way first. */
+const OPENS = { wide: 46, rim: 13, thins: 0.7, lets: 0.16 } as const;
+/** All of it that is between the two goes once the middle of it does: from when that way goes by it as near
+ * as `in` of how far it reaches, in so many seconds, until it is `out` of that away again. */
+const GATE = { in: 0.74, out: 0.94, opens: 0.2, shuts: 0.4 } as const;
+/** Nothing of it is right before the eye: none as near as `near`, and all of it so much further off. */
+const NEARS = { near: 80, more: 80 } as const;
+/** The golden bone goes round it as a ring of gold, all of it, and lies on it as gold for so many seconds,
+ * until in so many more one after another is of the colour of its side. So much of 255 it shines. */
+const GILDS = { stays: 2.4, turns: 1.6, shines: 46 } as const;
 /** By how much it swells as somebody brings a lot home, and for how many seconds. */
 const SWELLS = { much: 0.2, for: 1.1 } as const;
 const TAU = Math.PI * 2;
@@ -65,12 +77,41 @@ const TAU = Math.PI * 2;
 interface Comer {
   readonly k: number;
   readonly since: number;
+  /** How fast it went along as it set off. */
+  readonly vx: number;
+  readonly vy: number;
   /** Which way from the middle it begins, how far round from there it goes, and how far out it is at
    * first and in the end. */
   readonly starts: number;
   readonly round: number;
   readonly from: number;
   readonly to: number;
+}
+
+/** All that go one way, in the order they set off, which is that in which they get there. */
+class Coming {
+  readonly all: Comer[] = [];
+  /** The first of them that is not there yet. */
+  first = 0;
+
+  constructor(
+    /** So many seconds each of them takes. */
+    readonly takes: number,
+  ) {}
+
+  get n(): number {
+    return this.all.length - this.first;
+  }
+
+  clear(): void {
+    this.first = this.all.length = 0;
+  }
+
+  /** Those that are there. */
+  forgets(): void {
+    this.all.splice(0, this.first);
+    this.first = 0;
+  }
 }
 
 /** The places on a planet, from its middle outwards. */
@@ -171,6 +212,9 @@ export class Planet implements Prey {
   n = 0;
   /** How many each one is that comes to it now. */
   times = 1;
+  /** How far it is open for whoever drives here, 0 to 1, whether it opens now, and when that was: to be
+   * looked at, too. */
+  private readonly gate = { open: 0, opens: false, at: 0 };
   /** When there last was a feast here, and how great: to be looked at. */
   private feasted = { at: -9, big: 0 };
   /** What is on each place: what it is made of, 0 for nothing, and a number of its own; and whether
@@ -178,6 +222,9 @@ export class Planet implements Prey {
   private readonly m = new Uint8Array(ROOM);
   private readonly own = new Uint8Array(ROOM);
   private readonly here = new Uint8Array(ROOM);
+  /** Which of them are of a golden bone, and when the last of those came. */
+  private readonly gold = new Uint8Array(ROOM);
+  private gilded = -9;
   /** How many of the six sides of each one can see. */
   private readonly open = new Uint8Array(ROOM);
   /** The innermost free place, and how far out there is something. */
@@ -186,8 +233,8 @@ export class Planet implements Prey {
   /** Those that are on their way: from where, seen from the middle, and since when. */
   private readonly from = new Float32Array(ROOM * 3);
   private readonly since = new Float32Array(ROOM);
-  private readonly coming: Comer[] = [];
-  private first = 0;
+  private readonly circling = new Coming(COMES.takes);
+  private readonly rising = new Coming(RISES.takes);
   private readonly globe = globe();
   /** Those of its cubes one can see, as they lie about its middle, for as long as they are the same:
    * where, how big and how it is turned, and its colour; and whose colours those are. */
@@ -211,11 +258,15 @@ export class Planet implements Prey {
 
   clear(): void {
     this.stale = true;
-    this.n = this.first = this.coming.length = 0;
+    this.n = 0;
+    this.circling.clear();
+    this.rising.clear();
     this.times = 1;
     this.free = this.top = CORE.n;
     this.m.fill(0);
     this.here.fill(0);
+    this.gold.fill(0);
+    this.gilded = -9;
     this.open.fill(6);
     for (let k = 0; k < CORE.n; k++) this.shows(k, -1);
   }
@@ -263,28 +314,47 @@ export class Planet implements Prey {
     return t < 0 || t > 1 ? 1 : 1 + SWELLS.much * big * Math.sin(t * Math.PI * 3) * sq(1 - t);
   }
 
-  /** One comes to it, from a place in the world: or as many as it counts for. */
-  takes(x: number, y: number, z: number, m: number, own: number): void {
-    for (let i = 0; i < this.times; i++) this.adds(x, y, z, m, own ^ i);
+  /** One comes to it, from a place in the world and maybe on the move: or as many as it counts for. */
+  takes(x: number, y: number, z: number, m: number, own: number, vx = 0, vy = 0): void {
+    for (let i = 0; i < this.times; i++) this.adds(x, y, z, m, own ^ i, vx, vy, 0);
   }
 
-  private adds(x: number, y: number, z: number, m: number, own: number): void {
+  /** A golden bone is home, and so many of it come. */
+  gilds(x: number, y: number, z: number, n: number): void {
+    this.gilded = this.game.time;
+    for (let i = 0; i < n; i++)
+      for (let k = 0; k < this.times; k++)
+        this.adds(x, y, z, i % 4 ? M.gold : M.goldLight, ((i * 37) & 255) ^ k, 0, 0, 1);
+  }
+
+  private adds(
+    x: number,
+    y: number,
+    z: number,
+    m: number,
+    own: number,
+    vx: number,
+    vy: number,
+    gold: number,
+  ): void {
     this.n++;
     const k = this.free;
     if (k >= ROOM) return;
     this.m[k] = m;
     this.own[k] = own;
+    this.gold[k] = gold;
     this.from[k * 3] = x - this.x;
     this.from[k * 3 + 1] = y - this.y;
     this.from[k * 3 + 2] = z - this.high;
     this.since[k] = this.game.time;
-    this.coming.push(this.comer(k));
+    const { circling, rising } = this;
+    (gold || circling.n < COMES.most ? circling : rising).all.push(this.comer(k, vx, vy));
     while (this.free < ROOM && this.m[this.free]) this.free++;
     this.top = Math.max(this.top, k + 1);
   }
 
   /** The way of one that sets off for a place now. */
-  private comer(k: number): Comer {
+  private comer(k: number, vx: number, vy: number): Comer {
     const { at } = this.globe;
     const since = this.since[k]!;
     const fx = this.from[k * 3]!;
@@ -297,24 +367,27 @@ export class Planet implements Prey {
     const ends = Math.atan2(sy, sx) + (since + COMES.takes) * HANGS.turns * way;
     let round = ((ends - starts) * way) % TAU;
     while (round < COMES.least) round += TAU;
-    return { k, since, starts, round, from: Math.hypot(fx, fy), to: Math.hypot(sx, sy) };
+    const [from, to] = [Math.hypot(fx, fy), Math.hypot(sx, sy)];
+    return { k, since, vx, vy, starts, round, from, to };
   }
 
   /** Those that have come hide what is under them. */
   step(): void {
-    const { coming, game } = this;
-    const before = game.time - COMES.takes;
-    for (; this.first < coming.length && coming[this.first]!.since <= before; this.first++) {
-      const { k } = coming[this.first]!;
-      if (!this.waits(coming[this.first]!)) continue;
-      this.here[k] = 1;
+    this.lands(this.circling);
+    this.lands(this.rising);
+  }
+
+  private lands(c: Coming): void {
+    const { all } = c;
+    const before = this.game.time - c.takes;
+    for (; c.first < all.length && all[c.first]!.since <= before; c.first++) {
+      const it = all[c.first]!;
+      if (!this.waits(it)) continue;
+      this.here[it.k] = 1;
       this.stale = true;
-      this.shows(k, -1);
+      this.shows(it.k, -1);
     }
-    if (this.first > 400) {
-      coming.splice(0, this.first);
-      this.first = 0;
-    }
+    if (c.first > 400) c.forgets();
   }
 
   /** Whether that one is still on its way: it may have been knocked off before it got there. */
@@ -332,7 +405,7 @@ export class Planet implements Prey {
   private goes(k: number): void {
     this.stale = true;
     if (this.here[k]) this.shows(k, 1);
-    this.m[k] = this.here[k] = 0;
+    this.m[k] = this.here[k] = this.gold[k] = 0;
     this.n--;
     this.free = Math.min(this.free, k);
     while (this.top > CORE.n && !this.m[this.top - 1]) this.top--;
@@ -427,17 +500,22 @@ export class Planet implements Prey {
     const mz = this.high + Math.sin(time * HANGS.beats + this.k * 2) * HANGS.bobs;
     if (!r.sees(mx, my, mz, this.r * BELT.out + BELT.more + THROWS)) return;
     const dye = this.game.sides.home(this.k);
-    if (this.stale || dye !== this.dyed) this.looks(dye);
+    const gilt = time - this.gilded - GILDS.stays;
+    if (this.stale || dye !== this.dyed || (gilt > 0 && gilt < GILDS.turns + 0.1)) this.looks(dye);
     const beats = 0.75 + 0.25 * Math.sin(time * 3.1);
     const { seen } = this;
-    ROWS.empties(CORE.n + seen.n + (this.coming.length - this.first) + BELT.most);
+    ROWS.empties(CORE.n + seen.n + this.circling.n + this.rising.n + BELT.most);
     this.core(mz, 0.8 * beats);
-    this.ball(mz, SEEN.least + (1 - SEEN.least) * this.clears(eye, me, mz));
-    this.arrives(mz, dye);
+    const { n: first } = ROWS;
+    this.ball(mz);
+    const { n: whole } = ROWS;
+    this.circles(mz, dye);
+    this.rises(mz, dye);
+    this.opens(eye, me, mz, first, whole);
     this.belt(mz, dye);
     // as a rule none of it is so near to the eye that it has to be smaller for that
     const off = Math.hypot(mx - eye[0], my - eye[1], mz - eye[2]) - this.r * BELT.out - BELT.more;
-    if (off <= SEEN.near + SEEN.more + COMES.out) shrinks(ROWS, eye);
+    if (off <= NEARS.near + NEARS.more + COMES.out) shrinks(ROWS, eye);
     r.cubes.takes(ROWS);
     r.halos.add(mx, my, mz, this.r * 2.5 + 34, 0, 0, this.light, 0.2 + 0.05 * beats);
   }
@@ -447,7 +525,9 @@ export class Planet implements Prey {
   private looks(dye: Dye | null): void {
     this.stale = false;
     this.dyed = dye;
-    const { m, own, here, open, top, seen, trims } = this;
+    const { m, own, here, open, top, seen, trims, gold } = this;
+    // all of a golden bone that has so big a number of its own is not of gold any more
+    const turns = ((this.game.time - this.gilded - GILDS.stays) / GILDS.turns) * 256;
     const { at } = this.globe;
     let n = 0;
     for (let k = CORE.n; k < top; k++) if (open[k] && here[k]) n++;
@@ -463,7 +543,10 @@ export class Planet implements Prey {
       // no two of them lie quite the same
       f[o + 4] = ((w & 7) - 3.5) * 0.03;
       f[o + 5] = f[o + 6] = 0;
-      b[o + 7] = Swarm.paint(tinted(dye, m[k]!, trims[k]), w & 3);
+      b[o + 7] =
+        gold[k] && w >= turns
+          ? Swarm.lit(Swarm.paint(m[k]!, w & 3), GILDS.shines)
+          : Swarm.paint(tinted(dye, m[k]!, trims[k]), w & 3);
       o += 8;
     }
   }
@@ -492,14 +575,11 @@ export class Planet implements Prey {
     }
   }
 
-  /** All that has come down on it: `thin`: how much of their size they are, or one would not see what is
-   * behind. */
-  private ball(mz: number, thin: number): void {
+  /** All that has come down on it. */
+  private ball(mz: number): void {
     const { x: mx, y: my, a, swells, seen } = this;
     const c = Math.cos(a) * swells;
     const s = Math.sin(a) * swells;
-    // its cubes swell with it, or one would see through between them
-    const wide = thin * swells;
     const { floats: from, bytes: raw } = seen;
     const { floats: f, bytes: b } = ROWS;
     const end = seen.n * 8;
@@ -509,7 +589,8 @@ export class Planet implements Prey {
       f[o] = mx + x * c - y * s;
       f[o + 1] = my + x * s + y * c;
       f[o + 2] = mz + from[i + 2]! * swells;
-      f[o + 3] = from[i + 3]! * wide;
+      // (they swell with it, or one would see through between them)
+      f[o + 3] = from[i + 3]! * swells;
       f[o + 4] = a + from[i + 4]!;
       f[o + 5] = f[o + 6] = 0;
       b[o + 7] = raw[i + 7]!;
@@ -517,18 +598,64 @@ export class Planet implements Prey {
     ROWS.n += seen.n;
   }
 
-  /** How far it is out of the way between an eye and what that is to see, 0 to 1. */
-  private clears(eye: Vec3, me: Vec3, mz: number): number {
-    const dx = me[0] - eye[0];
-    const dy = me[1] - eye[1];
-    const dz = me[2] - eye[2];
-    const ex = this.x - eye[0];
-    const ey = this.y - eye[1];
-    const ez = mz - eye[2];
-    const long = sq(dx) + sq(dy) + sq(dz) || 1;
-    const t = Math.max(0, Math.min(1, (ex * dx + ey * dy + ez * dz) / long));
-    const off = Math.hypot(ex - dx * t, ey - dy * t, ez - dz * t) / this.r;
-    return smooth((off - SEEN.from) / SEEN.over);
+  /** Takes out of what was laid down just now what is in the way of an eye that is to see something: of the
+   * ball itself, from `first` to `whole`, and of what is on its way there, which comes after that. */
+  private opens(
+    [ex, ey, ez]: Vec3,
+    [cx, cy, cz]: Vec3,
+    mz: number,
+    first: number,
+    whole: number,
+  ): void {
+    const { r } = this;
+    const { wide, rim, thins, lets } = OPENS;
+    const wx = ex - cx;
+    const wy = ey - cy;
+    const wz = ez - cz;
+    const part = 1 / (sq(wx) + sq(wy) + sq(wz) || 1);
+    // how near to its middle the way goes by
+    const bx = this.x - cx;
+    const by = this.y - cy;
+    const bz = mz - cz;
+    const u = Math.max(0, Math.min(1, (bx * wx + by * wy + bz * wz) * part));
+    const off = Math.hypot(bx - wx * u, by - wy * u, bz - wz * u);
+    const open = this.opened(off / r);
+    if (!open && off > r * 1.2 + wide + rim) return;
+    const more = r * 2 * smooth(open);
+    const { floats: f, bytes: b } = ROWS;
+    const end = ROWS.n * 8;
+    let to = first * 8;
+    for (let o = to; o < end; o += 8) {
+      const x = f[o]! - cx;
+      const y = f[o + 1]! - cy;
+      const z = f[o + 2]! - cz;
+      const t = (x * wx + y * wy + z * wz) * part;
+      // beyond the vehicle there is only room for that, and what comes off it is let go
+      const ball = o < whole * 8;
+      const free = t < (ball ? 0 : lets) ? (ball ? wide : -rim) : (wide + more) * (1 - thins * t);
+      const far = x * x + y * y + z * z - (t < 0 ? 0 : (t * t) / part);
+      let big = f[o + 3]!;
+      if (far < (free + rim) * (free + rim)) big *= (Math.sqrt(Math.max(0, far)) - free) / rim;
+      if (big < 0.3) continue;
+      for (let k = 0; k < 7; k++) f[to + k] = f[o + k]!;
+      f[to + 3] = big;
+      b[to + 7] = b[o + 7]!;
+      to += 8;
+    }
+    ROWS.n = to / 8;
+  }
+
+  /** How far it is open by now, if the way from the eye goes by so near to its middle. */
+  private opened(near: number): number {
+    const { gate } = this;
+    const { time } = this.game;
+    const past = time - gate.at;
+    gate.at = time;
+    if (gate.opens ? near > GATE.out : near < GATE.in) gate.opens = !gate.opens;
+    // (it is only drawn while it is in sight: whatever was before that is over)
+    const goes = past < 0 || past > 0.5 ? 1 : past / (gate.opens ? GATE.opens : GATE.shuts);
+    gate.open = Math.max(0, Math.min(1, gate.open + (gate.opens ? goes : -goes)));
+    return gate.open;
   }
 
   /** How high over its middle what goes round it is: so much for each block it is off along the pitch,
@@ -538,9 +665,48 @@ export class Planet implements Prey {
     return [Math.cos(low) * -SLANT.much, Math.sin(low) * -SLANT.much];
   }
 
-  /** Those on their way: up, round it, and down on to their place. */
-  private arrives(mz: number, dye: Dye | null): void {
-    const { coming, game } = this;
+  /** Those on their way in one stream. */
+  private rises(mz: number, dye: Dye | null): void {
+    const { rising, game } = this;
+    const { at } = this.globe;
+    const { time } = game;
+    const { x: mx, y: my, a, swells } = this;
+    const c = Math.cos(a) * swells;
+    const s = Math.sin(a) * swells;
+    const { floats: f, bytes: b } = ROWS;
+    for (let i = rising.first; i < rising.all.length; i++) {
+      const it = rising.all[i]!;
+      if (!this.waits(it)) continue;
+      const { k } = it;
+      const own = this.own[k]!;
+      const past = time - it.since;
+      const late = (own / 255) * RISES.late;
+      const u = Math.max(0, Math.min(1, (past - late) / (RISES.takes - RISES.late)));
+      const p = u * (0.45 + 0.55 * u);
+      // how much of where it was, of the place all of them go over, and of where it is to be
+      const was = sq(1 - p);
+      const over = 2 * p * (1 - p);
+      const is = p * p;
+      const fx = this.from[k * 3]!;
+      const fy = this.from[k * 3 + 1]!;
+      const fz = this.from[k * 3 + 2]!;
+      const x = at[k * 3]! * EDGE;
+      const y = at[k * 3 + 1]! * EDGE;
+      const o = ROWS.n++ * 8;
+      f[o] = mx + (fx + it.vx * past) * was + fx * RISES.out * over + (x * c - y * s) * is;
+      f[o + 1] = my + (fy + it.vy * past) * was + fy * RISES.out * over + (x * s + y * c) * is;
+      f[o + 2] = mz + fz * was + (fz + RISES.up) * over + at[k * 3 + 2]! * EDGE * swells * is;
+      f[o + 3] = sizeOf(own);
+      f[o + 4] = own + time * 6 * (1 - p);
+      f[o + 5] = own * (1 - p) + time * 5 * (1 - p);
+      f[o + 6] = 0;
+      b[o + 7] = Swarm.paint(tinted(dye, this.m[k]!), own & 3);
+    }
+  }
+
+  /** The others: up, round it, and down on to their place. */
+  private circles(mz: number, dye: Dye | null): void {
+    const { circling, game } = this;
     const { at } = this.globe;
     const { time } = game;
     const { x: mx, y: my } = this;
@@ -548,8 +714,8 @@ export class Planet implements Prey {
     const out = this.r + COMES.out;
     const [tx, ty] = this.tilts;
     const { floats: f, bytes: b } = ROWS;
-    for (let i = this.first; i < coming.length; i++) {
-      const it = coming[i]!;
+    for (let i = circling.first; i < circling.all.length; i++) {
+      const it = circling.all[i]!;
       if (!this.waits(it)) continue;
       const { k } = it;
       const own = this.own[k]!;
@@ -576,7 +742,9 @@ export class Planet implements Prey {
       f[o + 4] = own + time * 6;
       f[o + 5] = own + time * 5;
       f[o + 6] = 0;
-      b[o + 7] = Swarm.paint(tinted(dye, this.m[k]!), own & 3);
+      b[o + 7] = this.gold[k]
+        ? Swarm.lit(Swarm.paint(this.m[k]!, own & 3), GILDS.shines)
+        : Swarm.paint(tinted(dye, this.m[k]!), own & 3);
     }
   }
 
@@ -638,7 +806,7 @@ function shrinks({ n, floats: f }: List, [ex, ey, ez]: Vec3): void {
     const y = f[o + 1]! - ey;
     const z = f[o + 2]! - ez;
     const far = Math.sqrt(x * x + y * y + z * z);
-    const big = f[o + 3]! * Math.min(1, (far - SEEN.near) / SEEN.more);
+    const big = f[o + 3]! * Math.min(1, (far - NEARS.near) / NEARS.more);
     f[o + 3] = big > 0.3 ? big : 0;
   }
 }
