@@ -1,3 +1,5 @@
+import { ROUGHLY } from './digits';
+import { EDGED } from './edges';
 import { Program } from './gl';
 import { NEARER, type Tufts } from './kept';
 import { linear, materialOf } from './materials';
@@ -314,8 +316,8 @@ ${LIVING}
 ${CLOUDED}
 ${SHOWN}
 flat out mediump vec3 v_color;
-out mediump vec4 v_tone;
-flat out mediump float v_shade;
+out mediump vec3 v_tone;
+out mediump vec2 v_on;         // where on it: from its one side to the other, and up it
 // some of what is random about a blade, 0 to 1 each
 vec4 dice(inout uint n) {
   n = n * 747796405u + 2891336453u;
@@ -334,8 +336,8 @@ float unlike(vec3 a, vec3 b) { return distance(a / dot(a, vec3(1.0)), b / dot(b,
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   v_color = vec3(0.0);
-  v_tone = vec4(1.0);
-  v_shade = 0.0;
+  v_tone = vec3(1.0);
+  v_on = vec2(0.0);
   int cell = gl_VertexID >> 2, corner = gl_VertexID & 3, which = int(a_square.w);
   bool tufts = u_tufts > 0.0;
   ivec2 q = tufts ? ivec2(which % ${TUFTS}, which / ${TUFTS}) * ${TUFT} + ivec2(cell % ${TUFT}, cell / ${TUFT}) : ivec2(cell % ${SIDE}, cell / ${SIDE});
@@ -397,7 +399,8 @@ void main() {
   lean *= stands / sqrt(1.0 + 0.6 * dot(lean, lean));
   float tip = stands / sqrt(1.0 + 0.6 * dot(lean, lean) / (stands * stands + 0.01));
   float wide = max(1.25, far * u_blades.z * 1.5);
-  float side = (corner == 1 || corner == 2 ? 0.5 : -0.5) * wide * (1.0 - 0.3 * up);
+  v_on = vec2(corner == 1 || corner == 2 ? 1.0 : 0.0, up);
+  float side = (v_on.x - 0.5) * wide * (1.0 - 0.3 * up);
   vec3 p = vec3(foot + lean * up + u_blades.xy * side, tip * up);
   float sun = textureLod(u_shadow, moving(throws(vec3(foot, 1.5) + u_sun * 0.4)), 0.0);
   vec3 color = living(t.rgb * mix(t.a * u_dusk, vec3(1.0), sun), foot, vec3(foot, 0.0) - u_eye, 9.0);
@@ -409,15 +412,18 @@ void main() {
   v_color = hazed(color * clouded(foot), far) * (0.95 + 0.12 * more.w);
   // darker at the foot, where little light gets to, and paler at the tip: not what lies flat
   vec3 tone = mix(vec3(tufts ? 0.62 : 0.83), vec3(1.18, 1.15, 1.04), up);
-  v_tone = vec4(mix(vec3(1.0), tone, smoothstep(0.5, 3.5, stands)), tip * up);
-  v_shade = sun < 0.5 ? 1.0 : 0.0;
+  v_tone = mix(vec3(1.0), tone, smoothstep(0.5, 3.5, stands));
   gl_Position = u_vp * vec4(p, 1.0);
 }`;
 const BLADES_FS = `${HEAD}
+${EDGED}
 flat in mediump vec3 v_color;
-in mediump vec4 v_tone;
-flat in mediump float v_shade;
+in mediump vec3 v_tone;
+in mediump vec2 v_on;
 out vec4 o_color;
+${ROUGHLY}
 void main() {
-  o_color = vec4(v_color * v_tone.rgb, says(0.0, v_tone.a, v_shade > 0.5));
+  // (it ends to both sides and at its tip; its foot goes over into the ground)
+  float edge = u_tells ? edged(0x45u, clamp(v_on, 0.0, 1.0), dFdx(v_on), dFdy(v_on)) : 0.0;
+  o_color = vec4(v_color * v_tone, says(0.0, edge, gl_FragCoord.xy));
 }`;

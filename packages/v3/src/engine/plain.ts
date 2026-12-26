@@ -1,4 +1,5 @@
 import type { Area } from './area';
+import { ROUGHLY } from './digits';
 import { bind, Program, texture } from './gl';
 import { M, materialTable } from './materials';
 import type { Mat4 } from './math';
@@ -105,9 +106,10 @@ ${CLOUDED}
 ${ICE}
 in highp vec2 v_at;
 out vec4 o_color;
+${ROUGHLY}
 void main() {
   vec3 c = living(plainly(v_at), v_at, vec3(v_at, 0.0) - u_eye, 9.0);
-  float far = distance(vec3(v_at, 0.0), u_eye);
+  highp float far = distance(vec3(v_at, 0.0), u_eye);
   float a = u_ice.y > 0.0 ? clear(c, u_eye.z / far) * (1.0 - haze(far)) : 0.0;
   c *= clouded(v_at);
   o_color = vec4(hazed(c, far) * (1.0 - a), a);

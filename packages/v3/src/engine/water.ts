@@ -1,4 +1,4 @@
-import { FACE, HEAD, heads, LIGHTS, PLACED, SHADE, SHOWN } from './shaders';
+import { FACE, HEAD, LIGHTS, PLACED, SHADE, SHOWN } from './shaders';
 
 /**
  * Water: a sheet laid over its bed, see-through where it is shallow. It is made of blocks as all
@@ -28,14 +28,15 @@ export class Rings {
   }
 }
 
-export const waterVS = (many: boolean): string => `${heads(many)}
+export const WATER_VS = `${HEAD}
 ${LIGHTS}
 ${PLACED}
 flat out uvec2 v_face;
 out vec2 v_uv;
 out vec3 v_at;
 void main() {
-  Corner c = corner();
+  Corner c;
+  if (!corner(c)) { gl_Position = NOWHERE; return; }
   c.p.z -= ${UNDER.toFixed(2)};
   v_face = c.face;
   v_uv = c.uv;

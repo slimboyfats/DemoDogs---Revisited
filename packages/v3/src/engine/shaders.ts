@@ -1,4 +1,6 @@
 import { HOLDS, HOPS, LOOSE, OLA, SHIRTS } from './cheers';
+import { EXACTLY, ROUGHLY } from './digits';
+import { EDGED, EVEN, GIVES } from './edges';
 import { M } from './materials';
 import { LEVEL_WITH } from './mesher';
 
@@ -23,25 +25,16 @@ precision highp sampler2D;
 precision highp usampler2D;
 precision highp sampler2DShadow;
 precision highp sampler2DArray;
-// a picture of what stands has fewer points than the screen it is for (engine/weave.ts), and whatever goes
-// by how broad a point is goes by the screen's. How much less broad those are, that as a step from one copy
-// of a texture to the next, and whether this is such a picture
-uniform vec3 u_finer;
-#define FINER (1.0 - u_finer.x)
-// there the fourth number of a point that gives off no light says how far over the ground it is, and whether
-// the shadow of something that moves lies on it. Those are less than any light is, so there is a least of that
-float says(float shines, float high, bool shade) {
-  if (u_finer.z <= 0.0) return shines;
-  return shines > 0.002 ? max(shines, 0.063) : (min(floor(high * 0.5 + 0.5), 7.0) + (shade ? 8.0 : 0.0)) / 255.0;
+// whether the points of this picture tell of their edges (engine/edges.ts), or each is drawn several times over
+uniform bool u_tells;
+${ROUGHLY}
+${GIVES}
+// the fourth number of a point: how much light it gives off, and its edge
+float says(float shines, float edge, highp vec2 at) {
+  return u_tells ? (gives(shines, at) + edge) / 255.0 : shines;
 }
+${EXACTLY}
 `;
-
-/** Which of the draws of one call this is, where the browser can take many in one. */
-export const heads = (many: boolean): string =>
-  many
-    ? HEAD.replace('\n', '\n#extension GL_ANGLE_multi_draw : require\n') +
-      '#define DRAW gl_DrawID\n'
-    : `${HEAD}uniform int u_draw;\n#define DRAW u_draw\n`;
 
 /** The height above the road that is 1 in the picture from above. */
 export const TOP = 128;
@@ -51,7 +44,7 @@ export const HIGH = { middle: 144, half: 200 } as const;
 /** The light of the day (engine/light.ts): the sun on what lies square to it, and in what shines;
  * the sky straight up and low down; and what of it fills in a level roof. */
 export const LIGHTS = `
-uniform vec3 u_light[6];
+uniform mediump vec3 u_light[6];
 #define SUN u_light[0]
 #define GLINT u_light[1]
 #define ZENITH u_light[2]
@@ -63,6 +56,7 @@ const float TOP = ${TOP.toFixed(1)};
 
 /** From light to what the screen shows. */
 export const SHOWN = `
+${ROUGHLY}
 // how much light of the sky there is where one sees so much of it: under a roof some comes back from all that is about
 float filled(float sky) { return (0.42 + 0.58 * sky) * (0.7 + 0.3 * sky); }
 // keeps a colour's own hue as it gets bright, and only then lets it go white; a yellow car in the sun is to
@@ -83,12 +77,13 @@ vec3 shown(vec3 c) {
   vec3 s = min(sqrt(c), 1.0);
   return mix(s, s * s * (3.0 - 2.0 * s), 0.45);
 }
+${EXACTLY}
 `;
 
 /** What the ground throws back at what looks to the side: its colour, but not all of that, or a blue
  * board over red sand would be a purple one. */
 export const THROWN = `
-vec3 thrown(vec3 back) {
+mediump vec3 thrown(mediump vec3 back) {
   return mix(vec3(dot(back, vec3(0.3, 0.55, 0.15))), back, 0.5) * BACK;
 }
 `;
@@ -97,17 +92,19 @@ vec3 thrown(vec3 back) {
  * what the air has most of first. So a far hill is a blue one long before it is a pale one. */
 export const HAZE = `
 uniform vec3 u_haze;           // from how far off there is any, one over how far it takes, and over the most of its colour
-uniform vec3 u_air;            // what colour it has
-float haze(float far) {
+uniform mediump vec3 u_air;    // what colour it has
+${ROUGHLY}
+float haze(highp float far) {
   return 1.0 - exp(-max(far - u_haze.x, 0.0) * u_haze.y);
 }
 vec3 aired(vec3 c, float much) {
   vec3 most = u_air * u_haze.z;
   return mix(c, u_air, much * most * most);
 }
-vec3 hazed(vec3 c, float far) {
+vec3 hazed(vec3 c, highp float far) {
   return aired(c, haze(far));
 }
+${EXACTLY}
 `;
 
 /** The ground from afar at a place, for whoever has its picture: `at` that place, `dx` and `dy` how
@@ -115,27 +112,29 @@ vec3 hazed(vec3 c, float far) {
 export const PLAINLY = `
 uniform mediump sampler2D u_plain;
 uniform vec4 u_whole;          // the corner of the world, and one over its size
-vec3 plainly(vec4 t, vec2 at, vec2 dx, vec2 dy) {
+${ROUGHLY}
+vec3 plainly(vec4 t, highp vec2 at, highp vec2 dx, highp vec2 dy) {
   // its blocks, for as long as one can be told from the next
-  vec2 wide = abs(dx) + abs(dy);
-  float roll = fract(sin(dot(floor(at), vec2(12.9898, 78.233))) * 43758.547) - 0.5;
-  vec3 color = t.rgb * t.rgb * (1.0 + 0.3 * roll * clamp(1.6 - max(wide.x, wide.y), 0.0, 1.0));
-  vec3 fill = (color + 0.035) * SKY;
-  return shown((color + 0.022) * SUN * u_sun.z * t.a + fill);
+  highp vec2 wide = abs(dx) + abs(dy);
+  highp float roll = fract(sin(dot(floor(at), vec2(12.9898, 78.233))) * 43758.547) - 0.5;
+  float tone = 1.0 + 0.3 * roll * clamp(1.6 - max(wide.x, wide.y), 0.0, 1.0), sun = u_sun.z * t.a;
+  vec3 color = t.rgb * t.rgb * tone;
+  return shown((color + 0.022) * SUN * sun + (color + 0.035) * SKY);
 }
 // (whoever asks for it at every point need not say how far apart those are: that way it is read faster)
-vec3 plainly(vec2 at) {
-  return plainly(texture(u_plain, (at - u_whole.xy) * u_whole.zw, u_finer.y), at, dFdx(at) * FINER, dFdy(at) * FINER);
+vec3 plainly(highp vec2 at) {
+  return plainly(texture(u_plain, (at - u_whole.xy) * u_whole.zw), at, dFdx(at), dFdy(at));
 }
-vec3 plainly(vec2 at, vec2 dx, vec2 dy) {
+vec3 plainly(highp vec2 at, highp vec2 dx, highp vec2 dy) {
   return plainly(textureGrad(u_plain, (at - u_whole.xy) * u_whole.zw, dx * u_whole.zw, dy * u_whole.zw), at, dx, dy);
 }
 // (not so far off its points are hardly smaller than the screen's: one look does, where the one above
 // takes a chip as long as all else there is about the ground)
-vec3 closely(vec2 at, vec2 dx, vec2 dy) {
-  float lod = max(0.5 * log2(max(dot(dx, dx), dot(dy, dy))) - 3.0, 0.0);
+vec3 closely(highp vec2 at, highp vec2 dx, highp vec2 dy) {
+  highp float lod = max(0.5 * log2(max(dot(dx, dx), dot(dy, dy))) - 3.0, 0.0);
   return plainly(textureLod(u_plain, (at - u_whole.xy) * u_whole.zw, lod), at, dx, dy);
 }
+${EXACTLY}
 `;
 
 /** What one sees where one looks down and nothing is drawn. That is where the side of one bit of the
@@ -146,10 +145,10 @@ ${LIGHTS}
 ${SHOWN}
 ${PLAINLY}
 ${HAZE}
-bool underfoot(vec3 eye, vec3 way, out vec3 c) {
+bool underfoot(vec3 eye, vec3 way, out mediump vec3 c) {
   float far = eye.z / max(-way.z, 0.004);
   vec2 at = eye.xy + way.xy * far;
-  vec2 dx = dFdx(at) * FINER, dy = dFdy(at) * FINER, k = (at - u_whole.xy) * u_whole.zw;
+  vec2 dx = dFdx(at), dy = dFdy(at), k = (at - u_whole.xy) * u_whole.zw;
   if (way.z > -0.004 || u_whole.z <= 0.0 || min(k.x, k.y) < 0.0 || max(k.x, k.y) > 1.0) return false;
   c = hazed(plainly(at, dx, dy), far);
   return true;
@@ -163,49 +162,52 @@ bool underfoot(vec3 eye, vec3 way, out vec3 c) {
  * point of the screen. */
 export const LIVING = `
 uniform vec3 u_living;         // the clock; how much the wind shows, and how much it glitters
-vec3 living(vec3 c, vec2 at, vec3 way, float wide) {
+${ROUGHLY}
+vec3 living(vec3 c, highp vec2 at, highp vec3 way, highp float wide) {
   if (u_living.y > 0.0) {
-    float grass = clamp((c.g - max(c.r, c.b * 1.25)) * 6.0, 0.0, 1.0);
+    float grass = clamp((c.g - max(c.r, c.b * 1.25)) * 6.0, 0.0, 1.0) * u_living.y;
     float bent = sin(dot(at, vec2(0.0125, 0.018)) + 1.6 * sin(dot(at, vec2(-0.0091, 0.0067))) - u_living.x * 1.25);
     float torn = 0.7 + 0.3 * sin(dot(at, vec2(0.061, -0.043)) + 2.0 * sin(at.x * 0.021));
-    float light = smoothstep(0.35, 1.0, bent) * torn + 0.7 * dot(way.xy, u_sun.xy) * inversesqrt(dot(way.xy, way.xy));
-    c += c * vec3(1.25, 1.0, 0.5) * (u_living.y * grass * light);
+    float towards = 0.7 * dot(way.xy, u_sun.xy) * inversesqrt(dot(way.xy, way.xy));
+    c += c * vec3(1.25, 1.0, 0.5) * (grass * (smoothstep(0.35, 1.0, bent) * torn + towards));
   }
   if (u_living.z > 0.0 && wide < 1.4) {
-    vec2 cell = floor(at);
+    highp vec2 cell = floor(at);
     if (fract(sin(dot(cell, vec2(73.156, 52.235))) * 43758.547) > 0.97) {
-      vec2 roll = fract(sin(vec2(dot(cell, vec2(12.9898, 78.233)), dot(cell, vec2(39.346, 11.135)))) * 43758.547);
-      vec3 n = normalize(vec3((roll - 0.5) * 1.5, 1.0));
-      float k = dot(n, normalize(u_sun - normalize(way)));
-      c += (vec3(1.0) - c) * u_living.z * smoothstep(0.985, 0.996, k) * smoothstep(1.4, 0.7, wide);
+      highp vec2 roll = fract(sin(vec2(dot(cell, vec2(12.9898, 78.233)), dot(cell, vec2(39.346, 11.135)))) * 43758.547);
+      highp vec3 n = normalize(vec3((roll - 0.5) * 1.5, 1.0));
+      highp float k = dot(n, normalize(u_sun - normalize(way)));
+      float much = u_living.z * smoothstep(0.985, 0.996, k) * smoothstep(1.4, 0.7, wide);
+      c += (vec3(1.0) - c) * much;
     }
   }
   return c;
 }
+${EXACTLY}
 `;
 
 /** The shade of the clouds, that wanders over the world. `c` is what the screen shows of a place. */
 export const CLOUDED = `
 uniform mediump sampler2D u_clouds;
 uniform vec4 u_drift;          // how far they have come, one over how far on they begin anew, and whether there are any
-vec3 clouded(vec2 at) {
-  float k = u_drift.w * smoothstep(0.42, 0.78, textureLod(u_clouds, at * u_drift.z + u_drift.xy, 0.0).r);
+mediump vec3 clouded(vec2 at) {
+  mediump float k = u_drift.w * smoothstep(0.42, 0.78, textureLod(u_clouds, at * u_drift.z + u_drift.xy, 0.0).r);
   return mix(vec3(1.0), vec3(0.78, 0.82, 0.89), k);
 }
 `;
 /** What a cloud takes away is the sun, and next to nothing of the light of the sky: what lies in the
  * shade as it is hardly gets darker by it. `stays`: how bright that is without the sun. */
 const UNDER = `
-vec3 under(vec3 cloud, float stays) { return mix(cloud, vec3(1.0), 0.65 * smoothstep(0.55, 1.0, stays)); }
+mediump vec3 under(mediump vec3 cloud, mediump float stays) { return mix(cloud, vec3(1.0), 0.65 * smoothstep(0.55, 1.0, stays)); }
 `;
 
 /** Ice: how much of what lies under a place of the ground shows through it, be that what stands on it
  * upside down or what swims there. It is ice where it is blue, and more of a mirror the flatter one
  * looks at it. `c` is what the screen shows of the ground itself, `down` how steeply one looks. */
 export const ICE = `
-uniform vec2 u_ice;            // looked at from right above, and along it; nothing where there is none
-float clear(vec3 c, float down) {
-  float up = 1.0 - down;
+uniform mediump vec2 u_ice;    // looked at from right above, and along it; nothing where there is none
+mediump float clear(mediump vec3 c, mediump float down) {
+  mediump float up = 1.0 - down;
   return mix(u_ice.x, u_ice.y, up * up * up) * (1.0 - smoothstep(0.56, 0.72, c.r / max(c.b, 0.02)));
 }
 `;
@@ -237,12 +239,31 @@ float hairOf(vec3 p) {
 }
 `;
 
+/** Which rectangle a corner is one of, and whose: engine/batch.ts has them cut up into runs, and one
+ * call draws many of those. */
+export const TAKEN = `
+uniform usampler2D u_quads;
+uniform sampler2D u_things;    // four rows for each thing; then the runs, two to a point: the first of its rectangles, how many and whose
+uniform int u_runs;            // where the runs of this call begin
+const vec4 NOWHERE = vec4(2.0, 2.0, 2.0, 1.0);
+// Q: what the table says of the rectangle; at: where that has the thing's first row. A run may be shorter than
+// others of its call: then there is none, and its corners go where nobody sees them
+bool taken(out uvec4 Q, out ivec2 at) {
+  int r = u_runs + gl_InstanceID, k = gl_VertexID >> 2;
+  vec4 two = texelFetch(u_things, ivec2((r >> 1) & 1023, r >> 11), 0);
+  vec2 run = (r & 1) == 0 ? two.xy : two.zw;
+  int more = int(run.y), q = int(run.x) + k, i = more >> 6;
+  if (k >= (more & 63)) return false;
+  Q = texelFetch(u_quads, ivec2(q & 2047, q >> 11), 0);
+  at = ivec2((i & 255) * 4, i >> 8);
+  return true;
+}
+`;
+
 /** Where a rectangle's corner is in the world. */
 export const PLACED = `
-uniform usampler2D u_quads;
-uniform sampler2D u_things;    // where each draw's things begin, then four rows for each of them
 uniform mat4 u_vp;
-uniform int u_draws;
+${TAKEN}
 ${HAIR}
 const vec3 N[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1));
 const vec3 U[6] = vec3[6](vec3(0,1,0), vec3(0,0,1), vec3(0,0,1), vec3(1,0,0), vec3(1,0,0), vec3(0,1,0));
@@ -250,14 +271,14 @@ const vec3 V[6] = vec3[6](vec3(0,0,1), vec3(0,1,0), vec3(1,0,0), vec3(0,0,1), ve
 // still: how far it is from its place because it leans over; own: where the table says more of it; who:
 // whose it is in a mesh of many (engine/joined.ts), 1 to 255
 struct Corner { vec3 p; vec3 n; vec3 u; vec3 v; vec2 uv; uvec2 face; float big; vec2 still; ivec2 own; uint who; };
-Corner corner() {
-  int q = gl_VertexID >> 2;
-  uvec4 Q = texelFetch(u_quads, ivec2(q & 2047, q >> 11), 0);
+bool corner(out Corner o) {
+  uvec4 Q;
+  ivec2 at;
+  if (!taken(Q, at)) return false;
   int c = gl_VertexID & 3;
   vec2 k = vec2(c == 1 || c == 2 ? 1.0 : 0.0, c >= 2 ? 1.0 : 0.0);
   vec2 size = vec2(Q.y & 1023u, (Q.y >> 10) & 1023u);
   int dir = int(Q.y >> 20) & 7;
-  Corner o;
   o.n = N[dir];
   o.u = U[dir];
   o.v = V[dir];
@@ -265,9 +286,6 @@ Corner corner() {
   o.face = uvec2(Q.z, Q.y & 0xfffffu);
   o.who = Q.w;
   vec3 l = vec3(Q.x & 1023u, (Q.x >> 10) & 1023u, Q.x >> 20) + max(o.n, 0.0) + o.u * o.uv.x + o.v * o.uv.y;
-  int d = u_draws + DRAW;
-  int i = int(texelFetch(u_things, ivec2(d & 1023, d >> 10), 0).x) + gl_InstanceID;
-  ivec2 at = ivec2((i & 255) * 4, (i >> 8) + 2);
   vec4 a = texelFetch(u_things, at, 0);
   vec4 b = texelFetch(u_things, at + ivec2(1, 0), 0);
   vec4 e = texelFetch(u_things, at + ivec2(2, 0), 0);
@@ -283,17 +301,17 @@ Corner corner() {
   o.uv += hair / o.big;
   o.still = e.x == 0.0 && e.y == 0.0 ? vec2(a.z, b.z) * l.z : vec2(0.0);
   o.own = at + ivec2(3, 0);
-  return o;
+  return true;
 }
 `;
 
 /** Which block's face a point is on. */
 export const FACE = `
-uniform usampler2D u_faces;
+uniform mediump usampler2D u_faces;
 uniform mediump sampler2D u_mats;
 flat in uvec2 v_face;          // its first face; how many go each way
 in vec2 v_uv;
-uvec4 face(out ivec2 cell) {
+mediump uvec4 face(out ivec2 cell) {
   ivec2 size = ivec2(v_face.y & 1023u, v_face.y >> 10);
   cell = clamp(ivec2(v_uv), ivec2(0), size - 1);
   int i = int(v_face.x) + cell.y * size.x + cell.x;
@@ -312,8 +330,8 @@ uniform vec2 u_slope;          // how far a shadow falls to both sides for each 
 uniform vec2 u_stillAt;        // one over the size of the first, in blocks
 uniform vec4 u_shadowAt;       // the corner of the second, and one over its size
 uniform vec3 u_known;          // about which place, and how far from it, there is anything in the first
-uniform sampler2DShadow u_still;
-uniform sampler2DShadow u_shadow;
+uniform mediump sampler2DShadow u_still;
+uniform mediump sampler2DShadow u_shadow;
 vec3 throws(vec3 p) {
   return vec3(p.xy - p.z * u_slope, 0.5 - (p.z - ${HIGH.middle.toFixed(1)}) / ${(HIGH.half * 2).toFixed(1)});
 }
@@ -323,7 +341,7 @@ vec3 shadowed(vec3 p, vec3 n) {
 vec3 moving(vec3 at) {
   return vec3((at.xy - u_shadowAt.xy) * u_shadowAt.zw, at.z);
 }
-float sunlit(vec3 at) {
+mediump float sunlit(vec3 at) {
   if (distance(at.xy, u_known.xy) > u_known.z) return 1.0;
   return textureLod(u_still, vec3(at.xy * u_stillAt, at.z), 0.0) * textureLod(u_shadow, moving(at), 0.0);
 }
@@ -389,12 +407,12 @@ float open(vec4 about, float z) {
 }
 `;
 
-export const blockVS = (many: boolean, cut = false): string => `${heads(many)}
+export const blockVS = (cut = false): string => `${HEAD}
 ${LIGHTS}
 ${PLACED}
 uniform vec3 u_sun;            // towards the sun
 uniform vec3 u_eye;
-uniform usampler2D u_faces;
+uniform mediump usampler2D u_faces;
 uniform vec2 u_overAt;         // one over the size of the two pictures from above, in blocks
 uniform sampler2D u_over;
 uniform sampler2D u_round;     // how high things stand on the whole about a place, from near to far
@@ -415,7 +433,8 @@ out mediump vec3 v_back;       // what the ground throws back
 out vec3 v_view;
 ${cut ? 'flat out float v_big;' : ''}
 void main() {
-  Corner c = corner();
+  Corner c;
+  if (!corner(c)) { gl_Position = NOWHERE; return; }
   ${cut ? 'v_big = c.big;' : ''}
   // the side of a small step in grass or sand is lit as the ground is that it leads up to
   if (texelFetch(u_faces, ivec2(c.face.x & 2047u, c.face.x >> 11), 0).a == ${LEVEL_WITH}u) c.n = vec3(0.0, 0.0, 1.0);
@@ -443,18 +462,18 @@ void main() {
 export const MIRRORED = `
 uniform mediump sampler2D u_mirror;
 uniform vec3 u_walls;          // where it was taken, and how far off what is on it is; 0 for none
-vec3 mirrored(vec3 p, vec3 r, float dull) {
+mediump vec3 mirrored(vec3 p, vec3 r, mediump float dull) {
   if (u_walls.z <= 0.0) return mix(HORIZON, ZENITH, pow(clamp(r.z, 0.0, 1.0), 0.55));
   vec2 o = (p.xy - u_walls.xy) / u_walls.z;
   float a = dot(r.xy, r.xy) + 1e-4, b = dot(o, r.xy);
   float far = (sqrt(max(b * b - a * (dot(o, o) - 1.0), 0.0)) - b) / a;
   vec3 w = normalize(vec3(o + r.xy * far, max(r.z, 0.0) * far));
   vec2 at = vec2(atan(w.y, w.x) * 0.15915494, sqrt(w.z) * 0.496 + 0.002);
-  vec3 c = mix(textureLod(u_mirror, at, 0.0).rgb, textureLod(u_mirror, at + vec2(0.0, 0.5), 0.0).rgb, dull);
+  mediump vec3 c = mix(textureLod(u_mirror, at, 0.0).rgb, textureLod(u_mirror, at + vec2(0.0, 0.5), 0.0).rgb, dull);
   return c * c;
 }
 // bricks lie a little askew: each has its own bit of what is all round
-vec2 askew(uint rolls, ivec2 cell) {
+mediump vec2 askew(uint rolls, ivec2 cell) {
   uint own = rolls * 5u + uint(cell.x * 7 + cell.y * 11);
   return vec2(float(rolls & 15u), float(own & 15u)) / 15.0 - 0.5;
 }
@@ -468,6 +487,7 @@ uniform vec3 u_sun;
 ${SHADE}
 ${MIRRORED}
 ${UNDER}
+${EDGED}
 flat in mediump vec3 v_sun;
 flat in mediump vec3 v_n;
 flat in mediump vec3 v_u;
@@ -479,15 +499,16 @@ in mediump vec3 v_back;
 in vec3 v_view;
 out vec4 o_color;
 ${cut ? HOLED : 'uniform vec3 u_eye;'}
+${ROUGHLY}
 void main() {
   ivec2 cell;
-  uvec4 F = face(cell);
+  mediump uvec4 F = face(cell);
   // each block a little lighter or darker than the next; over a half: it shines, or gives off light
   vec4 paint = texelFetch(u_mats, ivec2(F.r, 3u + (F.b & 15u)), 0);
   bool plain = paint.a < 0.5;
   float groove = (plain ? paint.a : paint.a - 0.55) * 2.222;
   vec2 f = clamp(v_uv - vec2(cell), 0.0, 1.0);
-  vec2 px = max(fwidth(v_uv) * FINER, 1e-4);
+  vec2 dx = dFdx(v_uv), dy = dFdy(v_uv), px = max(abs(dx) + abs(dy), 1e-4);
   ${cut ? 'if (holed(v_u, f, F.b)) { discard; return; }' : ''}
   vec3 color = paint.rgb * paint.rgb * v_own.rgb;
 
@@ -498,7 +519,7 @@ void main() {
 
   // every block has a worn edge: a fine groove to the next one, a bright bevel where it ends
   vec2 far = step(0.5, f);
-  uvec2 e = uvec2(F.a >> (far.x > 0.5 ? 2 : 0), F.a >> (far.y > 0.5 ? 6 : 4)) & 3u;
+  mediump uvec2 e = uvec2(F.a >> (far.x > 0.5 ? 2 : 0), F.a >> (far.y > 0.5 ? 6 : 4)) & 3u;
   vec2 near = (1.0 - smoothstep(vec2(0.0), max(vec2(0.13), px * 0.9), min(f, 1.0 - f))) * min(vec2(1.0), 0.42 / px);
   vec2 outer = near * vec2(equal(e, uvec2(1u)));
   vec2 level = near * vec2(equal(e, uvec2(0u))) * groove;
@@ -524,22 +545,24 @@ void main() {
     float coat = max(0.8 - finish.x * 1.4, 0.0);
     vec2 own = askew(F.b, cell) * (0.1 * whole);
     lean = lean * whole + own;
-    vec3 n = normalize(v_n + v_u * lean.x + cross(v_n, v_u) * lean.y);
-    vec3 v = normalize(v_view);
-    vec3 h = normalize(v + u_sun);
+    highp vec3 n = v_n;
+    n = normalize(n + v_u * lean.x + cross(n, v_u) * lean.y);
+    highp vec3 v = normalize(v_view);
+    highp vec3 h = normalize(v + u_sun);
     vec3 f0 = mix(vec3(0.045), color, finish.y);
-    float nh = max(dot(n, h), 0.0);
-    float r2 = max(finish.x * finish.x, 0.004) + 0.1 * (1.0 - whole);
-    float d = nh * nh * (r2 * r2 - 1.0) + 1.0;
-    float g = 1.0 - max(dot(h, v), 0.0);
+    // (what is polished shines in so narrow a cone that a rough sum has it anywhere or nowhere)
+    highp float nh = max(dot(n, h), 0.0);
+    highp float r2 = max(finish.x * finish.x, 0.004) + 0.1 * (1.0 - whole);
+    highp float d = nh * nh * (r2 * r2 - 1.0) + 1.0;
+    float g = 1.0 - max(dot(h, v), 0.0), spark = min(r2 * r2 / (d * d) * 0.3, 6.0);
     vec3 fr = f0 + (1.0 - f0) * (g * g) * (g * g) * g;
-    vec3 glint = GLINT * sun * fr * min(r2 * r2 / (d * d) * 0.3, 6.0);
+    vec3 glint = GLINT * sun * fr * spark;
     shines = min(glow * 0.9 + max(dot(glint, vec3(0.33)) - 0.7, 0.0) * 0.35, 1.0);
     // a side is seen as if it were round: the ground lies along its foot, the sky over that
-    vec3 at = u_eye - v_view;
+    highp vec3 at = u_eye - v_view;
     float side = 1.0 - smoothstep(0.3, 0.6, abs(v_n.z));
-    vec3 m = normalize(n + vec3(0.0, 0.0, side * clamp((at.z - 9.0) * 0.045, -0.6, 0.9)));
-    vec3 r = reflect(-v, m);
+    highp vec3 m = normalize(n + vec3(0.0, 0.0, side * clamp((at.z - 9.0) * 0.045, -0.6, 0.9)));
+    highp vec3 r = reflect(-v, m);
     float s = 1.0 - max(dot(m, v), 0.03);
     vec3 fe = f0 + (max(vec3(1.0 - finish.x), f0) - f0) * (s * s) * (s * s) * s;
     // metal shows less of the ground's colour than it would: it is to look like metal on any
@@ -550,16 +573,17 @@ void main() {
     vec3 seen = mix(low, high, up);
     // lacquer: of what is out there the clouds lie over the colour, and the sun as a broad sheen
     float cloud = smoothstep(0.66, 0.84, dot(high, vec3(0.3, 0.45, 0.25))) * up;
-    float broad = nh * nh * (0.0144 - 1.0) + 1.0;
+    highp float broad = nh * nh * (0.0144 - 1.0) + 1.0;
+    float sheen = 0.0216 / (broad * broad);
     c = color * (1.0 - finish.y) * (SUN * sun + fill)
       + glint
-      + GLINT * sun * coat * 0.0216 / (broad * broad)
+      + GLINT * sun * coat * sheen
       + seen * fe * (0.25 + 0.75 * sky) * mix(1.0, 0.72, finish.x)
       + mix(vec3(1.0), sqrt(color), 0.25) * cloud * coat * lit * 0.8
       + color * glow * 4.4;
     // light lies across paint and glass in two strokes, still over the ground: whoever drives has
     // them run over the roof
-    vec3 sheet = reflect(-v, normalize(v_n + v_u * own.x));
+    highp vec3 sheet = reflect(-v, normalize(v_n + v_u * own.x));
     float t = sin(dot(at.xy, vec2(0.046, 0.06)) + sheet.x * 2.6 + sheet.y * 1.7);
     float light = smoothstep(0.76, 0.86, t) + 0.5 * smoothstep(0.36, 0.43, t) * smoothstep(0.58, 0.51, t);
     c += mix(HORIZON, HORIZON * sqrt(color), 0.35) * light * coat * lit * max(v_n.z, 0.2) * 0.7;
@@ -569,14 +593,15 @@ void main() {
   // one that was just struck is white for a moment
   c += v_own.rgb - 1.0;
   float dim = dot(fill, vec3(0.33));
-  o_color = vec4(shown(c) * under(v_cloud, sqrt(dim / (dim + dot(SUN, vec3(0.33)) * sun + 1e-3))), says(shines, 0.0, false));
+  o_color = vec4(shown(c) * under(v_cloud, sqrt(dim / (dim + dot(SUN, vec3(0.33)) * sun + 1e-3))),
+    says(shines, u_tells ? edged(F.a, f, dx, dy) : 0.0, gl_FragCoord.xy));
 }`;
 
 /**
  * What stands still, its coat painted already (engine/coats.ts): each face of a block has its
  * colour there, as lit. Only its corners and edges are left to draw, and the shade of what moves.
  */
-export const thingVS = (many: boolean, cut = false): string => `${heads(many)}
+export const thingVS = (cut = false): string => `${HEAD}
 ${LIGHTS}
 ${PLACED}
 uniform vec3 u_sun;
@@ -598,7 +623,8 @@ out vec3 v_view;`
     : ''
 }
 void main() {
-  Corner c = corner();
+  Corner c;
+  if (!corner(c)) { gl_Position = NOWHERE; return; }
   vec4 own = texelFetch(u_things, c.own, 0);
   v_coat = ivec3(int(c.face.x) + int(own.x), c.face.y & 1023u, c.face.y >> 10);
   v_dusky = own.y;
@@ -612,9 +638,10 @@ void main() {
   v_shadow = moving(shadowed(c.p - vec3(c.still, 0.0), c.n));
 }`;
 export const thingFS = (cut = false): string => `${HEAD}
-uniform usampler2D u_coats;
-uniform sampler2DShadow u_shadow;
-uniform vec3 u_dusk;
+${EDGED}
+uniform mediump usampler2D u_coats;
+uniform mediump sampler2DShadow u_shadow;
+uniform mediump vec3 u_dusk;
 flat in highp ivec3 v_coat;
 flat in mediump vec4 v_edge;
 flat in mediump vec3 v_cloud;
@@ -630,13 +657,14 @@ flat in mediump vec3 v_u;
 in vec3 v_view;${HOLED}`
     : ''
 }
+${ROUGHLY}
 void main() {
   ivec2 cell = clamp(ivec2(v_uv), ivec2(0), v_coat.yz - 1);
   int i = v_coat.x + cell.y * v_coat.y + cell.x;
-  uvec4 K = texelFetch(u_coats, ivec2(i & 2047, i >> 11), 0);
+  mediump uvec4 K = texelFetch(u_coats, ivec2(i & 2047, i >> 11), 0);
   vec3 c = vec3(K.r & 255u, K.r >> 8, K.g & 255u) / 255.0;
   vec2 f = clamp(v_uv - vec2(cell), 0.0, 1.0);
-  vec2 px = max(fwidth(v_uv) * FINER, 1e-4);
+  vec2 dx = dFdx(v_uv), dy = dFdy(v_uv), px = max(abs(dx) + abs(dy), 1e-4);
   ${cut ? 'if (holed(v_u, f, K.a)) { discard; return; }' : ''}
   float stays = float(K.g >> 10) / 63.0;       // how bright it still is without the sun
   float groove = float((K.g >> 8) & 3u) * 0.04;
@@ -647,7 +675,7 @@ void main() {
 
   // every block has a worn edge: a fine groove to the next one, a bright bevel where it ends
   bvec2 far = greaterThan(f, vec2(0.5));
-  uvec2 e = uvec2(K.b >> (far.x ? 10 : 8), K.b >> (far.y ? 14 : 12)) & 3u;
+  mediump uvec2 e = uvec2(K.b >> (far.x ? 10 : 8), K.b >> (far.y ? 14 : 12)) & 3u;
   vec2 near = clamp((max(vec2(0.13), px * 0.9) - min(f, 1.0 - f)) / max(vec2(0.13), px * 0.9) * 1.6, 0.0, 1.0) * min(vec2(1.0), 0.42 / px);
   vec2 outer = near * vec2(equal(e, uvec2(1u)));
   vec2 level = near * vec2(equal(e, uvec2(0u))) * groove;
@@ -659,14 +687,14 @@ void main() {
     c *= mix(stays * u_dusk, vec3(1.0), sun);
   }
   float shines = float(K.a >> 8) / 255.0;
-  o_color = vec4(c * under(v_cloud, stays), says(shines, 0.0, sun < 0.5));
+  o_color = vec4(c * under(v_cloud, stays), says(shines, u_tells ? edged(K.b >> 8, f, dx, dy) : 0.0, gl_FragCoord.xy));
 }`;
 
 /**
  * What is so far off that nothing is kept about it: the sun on each side of it and the sky, its own
  * blocks and how much of the sky each of them sees, and the air there is between it and the eye.
  */
-export const farVS = (many: boolean): string => `${heads(many)}
+export const FAR_VS = `${HEAD}
 ${LIGHTS}
 ${PLACED}
 ${CROWD}
@@ -688,7 +716,8 @@ flat out uint v_shirt;         // what somebody wears who holds with a home (eng
 uniform int u_sides;
 const uint SHIRTS[${SHIRTS.length}] = uint[${SHIRTS.length}](${SHIRTS.map((m) => `${m}u`).join()});
 void main() {
-  Corner c = corner();
+  Corner c;
+  if (!corner(c)) { gl_Position = NOWHERE; return; }
   v_shirt = u_sides < 1 ? SHIRTS[(max(c.who, 1u) - 1u) % ${SHIRTS.length}u] : c.p.x < 0.0 ? ${HOLDS[0]}u : ${HOLDS[1]}u;
   // who sits high up sits under a roof; and whoever stands up in the wave stands in the sun: that is
   // how one sees it from the other end
@@ -725,22 +754,24 @@ export const FAR_FS = `${HEAD}
 ${SHOWN}
 ${FACE}
 ${HAZE}
+${EDGED}
 flat in mediump vec3 v_lit;
 flat in mediump vec3 v_fill;
 in mediump float v_haze;
 flat in mediump float v_calm;
 flat in uint v_shirt;
 out vec4 o_color;
-const vec3 MANY = vec3(0.24, 0.2, 0.2);
+const mediump vec3 MANY = vec3(0.24, 0.2, 0.2);
+${ROUGHLY}
 /** One of its blocks, the root of its light, and how much of that it gives off by itself. */
 vec4 block(ivec2 cell, int across) {
   int i = int(v_face.x) + cell.y * across + cell.x;
-  uvec4 F = texelFetch(u_faces, ivec2(i & 2047, i >> 11), 0);
+  mediump uvec4 F = texelFetch(u_faces, ivec2(i & 2047, i >> 11), 0);
   uint m = F.r == ${M.jersey}u ? v_shirt : F.r;
   vec4 paint = texelFetch(u_mats, ivec2(m, 3u + (F.b & 15u)), 0);
   vec3 color = mix(paint.rgb * paint.rgb, MANY, v_calm);
   // what stands close about a block, all four of its corners at once
-  uvec4 k = uvec4(F.g, F.g >> 2, F.g >> 4, F.g >> 6) & 3u;
+  mediump uvec4 k = uvec4(F.g, F.g >> 2, F.g >> 4, F.g >> 6) & 3u;
   float dark = float(k.x + k.y + k.z + k.w) / 12.0;
   float sky = float(F.b >> 4) / 15.0 * (1.0 - 0.55 * dark);
   vec3 c = (color + 0.022) * v_lit * (0.55 + 0.45 * sky) + (color + 0.035) * v_fill * filled(sky);
@@ -752,8 +783,8 @@ void main() {
   // a point has as much of each block in it as that takes up of the point, or all that is chequered
   // would flicker with every step
   ivec2 size = ivec2(v_face.y & 1023u, v_face.y >> 10);
-  vec2 wide = clamp(fwidth(v_uv) * FINER, 1e-4, 1.0);
-  vec2 at = clamp(v_uv, vec2(0.0), vec2(size));
+  highp vec2 dx = dFdx(v_uv), dy = dFdy(v_uv), wide = clamp(abs(dx) + abs(dy), 1e-4, 1.0);
+  highp vec2 at = clamp(v_uv, vec2(0.0), vec2(size));
   ivec2 a = clamp(ivec2(floor(at - wide * 0.5)), ivec2(0), size - 1);
   ivec2 b = clamp(ivec2(floor(at + wide * 0.5)), ivec2(0), size - 1);
   vec2 much = clamp((at + wide * 0.5 - vec2(b)) / wide, 0.0, 1.0);
@@ -764,8 +795,14 @@ void main() {
     if (a.x != b.x) d = mix(d, block(b, size.x), much.x);
     c = mix(c, d, much.y);
   }
+  float edge = 0.0;
+  if (u_tells) {
+    ivec2 cell;
+    uint ends = face(cell).a;
+    edge = edged(ends, clamp(v_uv - vec2(cell), 0.0, 1.0), dx, dy);
+  }
   // (roots mix as what the screen shows does, near enough, and so that is worked out only once)
-  o_color = vec4(aired(shown(c.rgb * c.rgb), v_haze), says(c.a * 0.9 * (1.0 - v_haze), 0.0, false));
+  o_color = vec4(aired(shown(c.rgb * c.rgb), v_haze), says(c.a * 0.9 * (1.0 - v_haze), edge, gl_FragCoord.xy));
 }`;
 
 /** What one sees through: a tint, the sky in it, and light in two strokes across each pane. */
@@ -780,22 +817,23 @@ in mediump vec4 v_fill;
 in vec3 v_view;
 out vec4 o_color;
 ${cut ? `flat in mediump vec3 v_u;${HOLED}` : 'uniform vec3 u_eye;'}
-float stroke(float t, float from, float to) {
-  float w = max(fwidth(t) * FINER, 0.004);
+${ROUGHLY}
+float stroke(highp float t, float from, float to) {
+  float w = max(fwidth(t), 0.004);
   return smoothstep(from - w, from + w, t) - smoothstep(to - w, to + w, t);
 }
 void main() {
   ivec2 cell;
-  uvec4 F = face(cell);
+  mediump uvec4 F = face(cell);
   ${cut ? 'if (holed(v_u, clamp(v_uv - vec2(cell), 0.0, 1.0), F.b)) { discard; return; }' : ''}
   vec3 color = texelFetch(u_mats, ivec2(F.r, 0), 0).rgb;
   float hides = texelFetch(u_mats, ivec2(F.r, 1), 0).g;
-  vec3 v = normalize(v_view);
-  vec3 r = reflect(-v, normalize(v_n + vec3(askew(F.b, cell), 0.0) * 0.08));
+  highp vec3 v = normalize(v_view);
+  highp vec3 r = reflect(-v, normalize(v_n + vec3(askew(F.b, cell), 0.0) * 0.08));
   float s = 1.0 - max(dot(v_n, v), 0.0);
   float shine = 0.05 + 0.95 * (s * s) * (s * s) * s;
-  vec2 size = vec2(v_face.y & 1023u, v_face.y >> 10);
-  float t = dot(v_uv / size, vec2(0.7, 1.0));
+  highp vec2 size = vec2(v_face.y & 1023u, v_face.y >> 10);
+  highp float t = dot(v_uv / size, vec2(0.7, 1.0));
   float light = min(size.x, size.y) > 2.5 ? stroke(t, 0.72, 1.0) + 0.7 * stroke(t, 1.1, 1.18) : 0.0;
   vec3 sky = mirrored(u_eye - v_view, r, 0.0);
   float glint = pow(max(dot(v_n, normalize(v + u_sun)), 0.0), 160.0);
@@ -805,13 +843,14 @@ void main() {
 }`;
 
 /** The sun's map: only how far things are. */
-export const sunVS = (many: boolean, cut = false): string => `${heads(many)}
+export const sunVS = (cut = false): string => `${HEAD}
 ${PLACED}
 ${cut ? 'out vec3 v_at;' : ''}
 void main() {
-  vec3 at = corner().p;
-  ${cut ? 'v_at = at;' : ''}
-  gl_Position = u_vp * vec4(at, 1.0);
+  Corner c;
+  if (!corner(c)) { gl_Position = NOWHERE; return; }
+  ${cut ? 'v_at = c.p;' : ''}
+  gl_Position = u_vp * vec4(c.p, 1.0);
 }`;
 export const depthFS = (cut = false): string => `${HEAD}
 ${
@@ -825,7 +864,7 @@ void main() {
 }`;
 
 /** The world from straight above, for what lies round a point: its colour as lit, its height. */
-export const aboveVS = (many: boolean): string => `${heads(many)}
+export const ABOVE_VS = `${HEAD}
 ${LIGHTS}
 ${PLACED}
 uniform vec3 u_sun;
@@ -833,7 +872,8 @@ flat out uvec2 v_face;
 out vec2 v_uv;
 out vec2 v_lit;
 void main() {
-  Corner c = corner();
+  Corner c;
+  if (!corner(c)) { gl_Position = NOWHERE; return; }
   v_face = c.face;
   v_uv = c.uv;
   v_lit = vec2(0.55 + 1.15 * max(dot(c.n, u_sun), 0.0), c.p.z / TOP);
@@ -936,8 +976,8 @@ export const MARK_FS = `${HEAD}
 in vec2 v_p;
 flat in vec4 v_ends;
 flat in vec3 v_look;
-flat in vec3 v_own;
-flat in vec3 v_worn;
+flat in mediump vec3 v_own;
+flat in mediump vec3 v_worn;
 uniform float u_icy;
 uniform vec3 u_eye;
 uniform vec3 u_sun;
@@ -955,7 +995,7 @@ void main() {
   float off = length(v_p - v_ends.xy - ab * t);
   float roll = fract(sin(dot(floor(v_p * 2.0), vec2(12.9898, 78.233))) * 43758.547);
   // it is fainter towards its edges, and the finer one sees it the sharper those are
-  float soft = max(0.5, length(fwidth(v_p)) * FINER * 0.7);
+  float soft = max(0.5, length(fwidth(v_p)) * 0.7);
   float in_ = 1.0 - smoothstep(v_look.x - soft, v_look.x + soft * 0.5, off);
   float much = v_look.y * (0.78 + 0.3 * roll) * in_;
   // the plates of a track
@@ -969,7 +1009,7 @@ void main() {
   if (in_ <= 0.0) return;
   much = min(much, 1.0);
   // it is what lies there, only darker: a blue floor stays blue, a white line white
-  vec3 own = v_own;
+  mediump vec3 own = v_own;
   if (u_whole.z > 0.0 && u_icy < 0.5) {
     own = textureLod(u_plain, (v_p - u_whole.xy) * u_whole.zw, 0.0).rgb;
     own *= own;
@@ -977,8 +1017,8 @@ void main() {
   own *= mix(vec3(1.0), v_worn, much);
   // it lies in the same light as the ground does there
   vec3 p = vec3(v_p, 0.12);
-  float sun = sunlit(throws(p + vec3(0.0, 0.0, 0.5)));
-  vec3 c = shown((own + 0.022) * SUN * u_sun.z * sun + (own + 0.035) * SKY);
+  mediump float sun = sunlit(throws(p + vec3(0.0, 0.0, 0.5))) * u_sun.z;
+  mediump vec3 c = shown((own + 0.022) * SUN * sun + (own + 0.035) * SKY);
   o_color.rgb = hazed(c * clouded(v_p), distance(p, u_eye));
 }`;
 
@@ -1064,20 +1104,33 @@ void main() {
   float worn = a_turn.y < 0.0 ? 0.0 : 1.0 - min(a_paint.a * 4.0, 1.0);
   v_edge = mix(v_color, vec3(1.0), (0.1 + 0.26 * dot(v_color, vec3(0.3, 0.55, 0.15))) * worn);
 }`;
+/** What a point of a side of a cube tells of its edges, for one that is so far from its middle each way
+ * (-1 to 1), and looks this way: all four ends of that are edges, and it is of one colour, or nearly. */
+export const CUBE_EDGED = `
+${EDGED}
+mediump float edged(vec3 on, mediump vec3 side) {
+  if (!u_tells) return 0.0;
+  vec2 at = (side.x > 0.5 ? on.yz : side.y > 0.5 ? on.xz : on.xy) * 0.5 + 0.5;
+  mediump float edge = edged(0x55u, clamp(at, 0.0, 1.0), dFdx(at), dFdy(at));
+  return edge > 0.0 ? edge : ${EVEN.toFixed(1)};
+}
+`;
 export const CUBE_FS = `${HEAD}
-flat in vec3 v_color;
-flat in vec3 v_edge;
-flat in vec3 v_side;
-flat in float v_shines;
+${CUBE_EDGED}
+flat in mediump vec3 v_color;
+flat in mediump vec3 v_edge;
+flat in mediump vec3 v_side;
+flat in mediump float v_shines;
 in vec3 v_on;
 out vec4 o_color;
+${ROUGHLY}
 void main() {
   // from the nearest edge of this side: it is worn bright there, as long as it is big enough to show
-  vec3 in_ = 1.0 - abs(v_on) + v_side * 4.0;
-  float near = min(in_.x, min(in_.y, in_.z));
-  float px = max(fwidth(near) * FINER, 1e-4);
+  highp vec3 in_ = 1.0 - abs(v_on) + v_side * 4.0;
+  highp float near = min(in_.x, min(in_.y, in_.z));
+  float px = max(fwidth(near), 1e-4);
   float edge = (1.0 - smoothstep(0.17, 0.17 + px, near)) * clamp(1.5 - px * 7.0, 0.0, 1.0);
-  o_color = vec4(mix(v_color, v_edge, edge), v_shines);
+  o_color = vec4(mix(v_color, v_edge, edge), says(v_shines, edged(v_on, v_side), gl_FragCoord.xy));
 }`;
 export const CUBE_SUN_VS = `${HEAD}
 ${CUBE}
@@ -1111,10 +1164,11 @@ void main() {
   gl_Position.z = near.z / max(near.w, 1.0) * gl_Position.w;
 }`;
 export const HALO_FS = `${HEAD}
-flat in vec3 v_color;
-flat in float v_star;
-in vec2 v_q;
+flat in mediump vec3 v_color;
+flat in mediump float v_star;
+in mediump vec2 v_q;
 out vec4 o_color;
+${ROUGHLY}
 void main() {
   float a = max(1.0 - dot(v_q, v_q), 0.0);
   if (v_star > 0.5) {
@@ -1122,5 +1176,7 @@ void main() {
     vec2 c = abs(floor(v_q * 3.5 + 0.5));
     a = min(c.x, c.y) < 0.5 || c.x + c.y < 2.5 ? 1.0 : 0.0;
   }
-  o_color = vec4(v_color * a * a, a * a * 0.5);
+  a *= a;
+  // (whatever is there still tells of its edges: that light is laid on top)
+  o_color = vec4(v_color * a, says(a * 0.5, 0.0, gl_FragCoord.xy));
 }`;

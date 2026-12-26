@@ -119,7 +119,7 @@ void main() {
 export const POOL_FS = `${HEAD}
 in vec2 v_p;
 flat in vec4 v_size;
-flat in vec3 v_color;
+flat in mediump vec3 v_color;
 out vec4 o_color;
 void main() {
   if (v_size.w > 1.5) {
