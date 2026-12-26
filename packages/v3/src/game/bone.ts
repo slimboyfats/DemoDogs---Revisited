@@ -439,7 +439,7 @@ export class Bone {
     this.look.off(this.from);
     game.noise('snatch', v.x, v.y, 1);
     // (it tells them that it has it)
-    if (this.far) game.crows(by!, 0.9);
+    if (this.far) game.bark(by!, 1, 'yip');
     if (v === me)
       game.news.push({
         text: near ? `${game.called(near)} TOOK THE BONE` : 'YOU LOST THE BONE',

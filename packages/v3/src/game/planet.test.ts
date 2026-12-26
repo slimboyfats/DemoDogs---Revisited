@@ -117,8 +117,8 @@ describe('a raid', () => {
   it('is followed by something else, for one that nobody drives', () => {
     // Pepper likes nothing better
     const { game } = stage;
-    // and none of those who are parked has a trick to let go at it
-    game.tricks = false;
+    // and none of those who are parked has a trick to let go at it, nor is it the thief of its side
+    game.tricks = game.jobs = false;
     const pepper = (): Vehicle | undefined =>
       game.vehicles.find((v) => v.name === 'streak' && v.team !== game.me.team);
     for (const make of ['bruiser', 'tank', 'mule', 'mech', 'wasp'] as const) {
@@ -187,6 +187,9 @@ describe('what comes out of a crate', () => {
   /** The driver uses it on somebody who carries 600, right ahead: how many are left on them. */
   const uses = (kind: 'twister' | 'glove', far: number, seconds: number): number => {
     const stage = alone('bruiser');
+    // on somebody who is there for nothing in particular: a guard is off home at once
+    stage.game.jobs = false;
+    stage.again('bruiser');
     const { me, game } = stage;
     const foe = game.vehicles.find((v) => v.team !== me.team)!;
     stage.put(me, 0, 700, 0);

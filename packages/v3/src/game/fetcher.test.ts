@@ -98,6 +98,9 @@ describe('what those that nobody drives are like', () => {
 
 describe('two of them, and whoever drives', () => {
   const stage = alone('bruiser');
+  // what anybody goes for who is there for nothing in particular (jobs.ts)
+  stage.game.jobs = false;
+  stage.again('bruiser');
   const { game, me } = stage;
   const { drivers } = game as unknown as { drivers: Mindful[] };
   const mate = game.vehicles.find((v) => v !== me && v.team === me.team)!;

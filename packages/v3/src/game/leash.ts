@@ -176,7 +176,8 @@ export class Leashes {
         if (this.bout.housed(by, by.x, by.y) || this.bout.housed(mate, mate.x, mate.y)) continue;
         const pull: Vec3 = [0, 0, 0];
         all.push({ by, mate, t: 0, shakes: TREMBLES, at: 1, due: 0, pull, bites: 0, saw: 0 });
-        game.noise('hook', mate.x, mate.y, by === game.me ? 0.45 : 0.2);
+        // (`voice` 0 is as good as none: it snaps tight)
+        game.noise('leash', mate.x, mate.y, by === game.me ? 0.6 : 0.2, 0.01);
       }
   }
 
@@ -353,7 +354,7 @@ export class Leashes {
       y - a[1] - (b[1] - a[1]) * k,
       z + 12 - a[2] - (b[2] - a[2]) * k,
     ];
-    game.noise('spring', x, y, by === game.me ? 1 : 0.5);
+    game.noise('leash', x, y, by === game.me ? 1 : 0.5, 1);
     game.noise('punch', x, y, by === game.me ? 0.8 : 0.4);
     if (game.fx.seen(x, y)) bang(game.fx, x, y, z + 10, 0.9);
     game.fx.jolt(x, y, 4);
