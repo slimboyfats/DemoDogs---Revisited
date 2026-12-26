@@ -28,8 +28,8 @@ const WAITS = { lasts: 22, middle: 13, before: 14 } as const;
  * has its turn. */
 const DUE = 2.2;
 
-/** What an arena has of its own, by what it is that somebody drives into. */
-const OWN: ReadonlySet<Kind['launches']> = new Set(['shot', 'helm', 'herd']);
+/** What stands in the middle of an arena, by what it is that somebody drives into: all else is its own. */
+const MIDDLE: ReadonlySet<Kind['launches']> = new Set(['one', 'row', 'bait']);
 
 /** What is great and for all of them; `great`: what an arena has of its own, once that calls everybody. */
 export type Great = 'bone' | 'twist' | 'great';
@@ -117,8 +117,8 @@ export class Stage {
   /** Whether something great goes off for somebody who drives into it or blows it up: at any time for whoever
    * drives. To the others it is as good as a rock as long as it is not to begin: they pass by there all the
    * time, and most rockets went up while something else was on, or before there was anything. */
-  yields(by: Vehicle | null, launches: Kind['launches']): boolean {
-    return Boolean(by?.driven) || (OWN.has(launches) ? this.opens : this.idle);
+  yields(by: Vehicle | null, launches?: Kind['launches']): boolean {
+    return Boolean(by?.driven) || (MIDDLE.has(launches) ? this.idle : this.opens);
   }
 
   /** What there is in the great things of an arena now for one that nobody drives. */

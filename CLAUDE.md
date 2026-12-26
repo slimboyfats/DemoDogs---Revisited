@@ -787,7 +787,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   the last one, and each in its turn: a golden bone, what the arena has of its own (`opens`: once for each bone), the twist, what stands in the middle, and only then the bone again (`again`,
   `WAITS`), or it was four bones one after another and no gold train in most rounds. Those nobody drives are keener on it as long as it was not there yet (`offers`). Whoever drives sets any of it
   off whenever they like; to the others a rocket, a wheel, a carousel is as good as a rock out of its turn (`yields`), as they bump into all that stands there: most rockets went up that way, and took
-  the turn of the rest. What `launches` and is an arena's own goes into `OWN`. Those nobody drives let go what they have one after another where one sees it (`may`), and whoever has the bone is told who
+  the turn of the rest. What `launches` and stands in the middle goes into `MIDDLE`. Those nobody drives let go what they have one after another where one sees it (`may`), and whoever has the bone is told who
   comes at them (`Bone.comes`: the red arrow, JUMP is red). News go through `Lines` (ui/lines.ts), one at a time and few: `extra` is what only tells of others, and what a colour or a number
   can say (the red one beside one's count, ui/score.ts) has no words. Looks and noises ask `matters` (game/matters.ts) how much they
   have to do with whoever plays here. Judge a change by `tools/w/follow` in the shared folder: what is none of one's own business, and two calls at once, get less, and what whoever

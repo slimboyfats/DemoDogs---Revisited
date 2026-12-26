@@ -288,7 +288,7 @@ export class Heist implements Wonder {
   /** There was a blast: what of them is near enough to it goes up with it. */
   blown(x: number, y: number, z: number, r: number, by: Vehicle | null): void {
     for (const t of this.all) {
-      if (t.does !== 'waits' && t.does !== 'runs') continue;
+      if (t.does !== 'runs' && !(t.does === 'waits' && this.bout.stage.yields(by))) continue;
       for (const c of [...t.cars]) {
         const [on, off] = c.sees(x, y);
         const far = Math.hypot(
@@ -489,7 +489,9 @@ export class Heist implements Wonder {
     // how fast it comes at it by itself, and how fast they come at each other
     const own = -(v.vx * k.nx + v.vy * k.ny);
     const into = own + c.vx * k.nx + c.vy * k.ny;
-    const rams = (own > ROBS.from && into > ROBS.over) || v.slams || (v.vz < -90 && v.up > 20);
+    const rams =
+      ((own > ROBS.from && into > ROBS.over) || v.slams || (v.vz < -90 && v.up > 20)) &&
+      (t.does !== 'waits' || bout.stage.yields(v));
     const before = k.nx * t.dx + k.ny * t.dy > 0.6;
     if (rams && c.kind === 'wagon' && t.does !== 'leaps' && !(before && t.v > own)) {
       if (t.does === 'waits') this.starts(t, v);
