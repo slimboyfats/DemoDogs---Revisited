@@ -22,11 +22,13 @@ import { FULL, Load } from './load';
 import { Lure } from './lures';
 import type { Mind } from './minds';
 import { Bone } from './bone';
+import { Cans } from './cans';
 import { Pads } from './pads';
 import { finds } from './arms';
 import { LIGHTS, type Planet } from './planet';
 import { Present } from './present';
 import { EDGE, PLANETS, Scrap } from './scrap';
+import { Dodges } from './dodges';
 import { Drops } from './drops';
 import { Below } from './below';
 import { Chains } from './chains';
@@ -37,6 +39,7 @@ import { Stakes } from './stakes';
 import { Sums } from './sums';
 import { Thieves } from './thieves';
 import { Roads } from './roads';
+import { Tears } from './tears';
 import { Throws } from './throws';
 import { Twists } from './twists';
 import { Tricks } from '../tricks/tricks';
@@ -228,6 +231,9 @@ export class Bout {
   private tuned: { -readonly [K in keyof Tuned]: Tuned[K] };
   readonly scrap: Scrap;
   readonly pads: Pads;
+  readonly cans: Cans;
+  readonly tears: Tears;
+  readonly dodges: Dodges;
   readonly drops: Drops;
   readonly smash: Smash;
   readonly thieves: Thieves;
@@ -301,6 +307,9 @@ export class Bout {
     this.tuned = { ...TUNED, air: game.world.air };
     this.scrap = new Scrap(game, arena, rules === 'teams' ? arena.homes : []);
     this.pads = new Pads(game.r, game, arena.pads);
+    this.cans = new Cans(game.r, game, this, arena.rows);
+    this.tears = new Tears(game, this);
+    this.dodges = new Dodges(game, this);
     this.drops = new Drops(game.r, game, this);
     this.smash = new Smash(game, this);
     this.thieves = new Thieves();
@@ -598,6 +607,9 @@ export class Bout {
       if ((tick + i) % 4 === 0) {
         scrap.pull(v, i);
         this.pads.meets(v);
+        this.cans.meets(v, i);
+        this.tears.step(v, i, dt * 4);
+        this.dodges.step(v, i);
       }
       if ((tick + i) % 2 === 0) {
         const n = scrap.plough(v);
@@ -729,6 +741,11 @@ export class Bout {
     s.last = time;
     if (!s.ends && s.part > (this.teams ? MERCY.part : MERCY.alone)) s.ends = time + MERCY.goes;
     this.struck.set(v, s);
+  }
+
+  /** When somebody was struck last, in the game's own time, or long ago. */
+  hurt(v: Vehicle): number {
+    return this.struck.get(v)?.last ?? -99;
   }
 
   /** And in a moment that one is left alone. */
@@ -1305,7 +1322,10 @@ export class Bout {
     const { time, stacks } = game;
     if (!stacks) {
       this.scrap.draw(r, cam);
-      if (!game.waiting) this.pads.draw(r, area);
+      if (!game.waiting) {
+        this.pads.draw(r, area);
+        this.cans.draw(r, area);
+      }
       this.drops.draw(r);
       this.twists.draw(r);
       this.throws.draw(r);
@@ -1338,6 +1358,9 @@ export class Bout {
     yield this.left;
     yield this.finish.run;
     for (const p of this.pads.all) yield p.back;
+    yield* this.cans.print();
+    yield* this.tears.print();
+    yield* this.dodges.print();
     yield* this.scrap.print();
     yield* this.drops.print();
     yield* this.stakes.print();

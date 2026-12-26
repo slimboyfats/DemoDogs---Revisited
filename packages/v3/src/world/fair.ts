@@ -29,6 +29,7 @@ import {
   type Arena,
   type Rules,
 } from './pitch';
+import { arch, bend, both } from './rows';
 import { Ways } from './ways';
 import type { Laid, Lie } from './yard';
 
@@ -83,22 +84,16 @@ const PALMS = [
   [2420, -330],
 ] as const;
 
-const BIG_PADS = [
+const PADS = [
   [2300, 1700],
   [2300, -1700],
   [0, 2153],
 ] as const;
-const SMALL_PADS = [
-  [470, 0],
-  [1170, 0],
-  [BIGTOP.x - 380, BIGTOP.y],
-  [STALLS.x + 370, STALLS.y],
-  [SHOW.x - 400, SHOW.y],
-  [CAROUSEL.x - 330, CAROUSEL.y],
-  [2360, 560],
-  [2676, -420],
-  [0, 1500],
-] as const;
+/** And in rows (world/rows.ts): the way home through the air, and the way out along the ground. */
+const CANS = both([
+  arch([1850, -100], [900, -760], [190, -640]),
+  bend([1840, 90], [1560, 130], [1240, 560]),
+]);
 
 /** Islands: where they are, how far they reach, and how many blocks high they are. */
 const ISLANDS = [
@@ -120,7 +115,7 @@ export const FAIR: Arena = {
   beyond: beyond(),
   // the wheel, the coaster and a strip of the sky stand over the rim
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
-  crates: spots(true, [
+  crates: spots([
     [0, 420],
     [1560, 0],
     [BIGTOP.x, BIGTOP.y - 200],
@@ -129,7 +124,8 @@ export const FAIR: Arena = {
     [2443, -850],
     [CAROUSEL.x - 560, CAROUSEL.y + 260],
   ]),
-  pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
+  pads: spots(PADS),
+  rows: CANS,
 };
 
 /** A summer's morning by the sea. */

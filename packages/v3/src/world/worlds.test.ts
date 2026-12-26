@@ -227,8 +227,7 @@ describe.each(ARENA_NAMES)('%s is as good on one side as on the other', (name) =
     );
     expect(lone.map((s) => `${s.name} ${Math.round(s.x)},${Math.round(s.y)}`)).toEqual([]);
     for (const l of [crates, pads])
-      for (const s of l)
-        expect(l.some((o) => o.big === s.big && Math.hypot(o.x + s.x, o.y + s.y) < 3)).toBe(true);
+      for (const s of l) expect(l.some((o) => Math.hypot(o.x + s.x, o.y + s.y) < 3)).toBe(true);
   });
 
   test('nothing stands on what there is to be had', () => {
