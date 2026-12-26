@@ -10,9 +10,11 @@ import {
   mul,
   narrows,
   perspective,
+  placed,
   rotation,
   scaling,
   sides,
+  sized,
   translation,
   within,
   type Mat4,
@@ -48,6 +50,13 @@ test('what hangs on another is where the long way round puts it', () => {
   // in place as well
   const n = about(0.4, -0.9, 1.7);
   alike(moved(n, 1, -2, 6, n), mul(m, translation(1, -2, 6)));
+  alike(sized(m, 3, identity()), mul(m, scaling(3)));
+  alike(sized(m, 3, m), mul(about(0.4, -0.9, 1.7), scaling(3)));
+  // and what only stands there, whatever was in the list before
+  alike(
+    placed(7, -3, 2, 0.8, 1.5, 4, 5, 6, m),
+    chain(translation(7, -3, 2), rotation(2, 0.8), scaling(1.5), translation(-4, -5, -6)),
+  );
 });
 
 test('a place in the world is found again in a thing, however big its blocks are', () => {
