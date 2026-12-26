@@ -98,6 +98,11 @@ export class Rocket implements Wonder {
     return this.does === 'burns' || this.does === 'flies';
   }
 
+  /** And then all that comes down. */
+  get calls(): boolean {
+    return this.rain !== null;
+  }
+
   still(): boolean {
     return this.ready;
   }

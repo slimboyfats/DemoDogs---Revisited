@@ -76,8 +76,9 @@ const at: Mat4 = new Float32Array(16);
 export class Drops {
   readonly all: Place[] = [];
   readonly falling: Fall[] = [];
-  /** The golden bone, on its way or there. */
+  /** The golden bone, on its way or there; and whether one is due, and waits until nothing else calls. */
   prize: Solid | null = null;
+  private due = false;
   private readonly target: Handle;
   /** For how many seconds one falls here. */
   private readonly takes: number;
@@ -111,7 +112,8 @@ export class Drops {
   step(dt: number, was: number): void {
     const { game, all, falling, bout } = this;
     const due = PRIZE.at[bout.rules].map((t) => t * bout.brief);
-    if (due.some((t) => was > t && bout.left <= t)) this.great();
+    if (due.some((t) => was > t && bout.left <= t)) this.due = true;
+    if (this.due && bout.stage.free) this.great();
     if (this.prize?.gone) {
       this.prize = null;
       game.news.push({ text: 'GRAB THE GOLD!', tone: 'good' });
@@ -203,6 +205,7 @@ export class Drops {
    * is behind. */
   private great(): void {
     const { game, bout } = this;
+    this.due = false;
     if (this.prize && !this.prize.gone) return;
     const off = PRIZE.off[bout.rules];
     let [x, y] = [0, 0];

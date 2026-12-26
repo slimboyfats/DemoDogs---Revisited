@@ -135,6 +135,10 @@ export class Heist implements Wonder {
     return this.bound !== null;
   }
 
+  get calls(): boolean {
+    return this.going || this.rain !== null;
+  }
+
   *marks(): Generator<Mark> {
     for (const { does, cars, whose, long } of this.all) {
       if (does === 'away' || does === 'comes') continue;

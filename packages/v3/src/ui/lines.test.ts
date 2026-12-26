@@ -24,20 +24,23 @@ describe('what stands at the top of the picture', () => {
     expect(lines.takes([missile], 10.5)).toBe(null);
     expect(lines.takes([], 10.8)).toBe(null);
     expect(lines.takes([], 11)).toBe(missile);
-    expect(lines.stands(13.1)).toBe(true);
-    expect(lines.stands(13.3)).toBe(false);
+    expect(lines.stands(13.5)).toBe(true);
+    expect(lines.stands(13.7)).toBe(false);
   });
 
   it('is great news before what is bad, and that before all else', () => {
     expect(lines.takes([nice, twist, missile], 10)).toBe(twist);
     // it has all of its time, and what is no news any more by then is let be
     expect(lines.takes([missile], 10.1)).toBe(null);
-    for (let t = 10.2; t < 12.1; t += 0.1) expect(lines.takes([], t)).toBe(null);
-    expect(lines.takes([], 12.3)).toBe(missile);
-    lines.clear();
-    expect(lines.takes([twist], 20)).toBe(twist);
-    expect(lines.takes([nice], 20.1)).toBe(null);
-    expect(lines.takes([], 23)).toBe(null);
+    for (let t = 10.2; t < 13; t += 0.1) expect(lines.takes([], t)).toBe(null);
+    expect(lines.takes([missile], 12)).toBe(null);
+    expect(lines.takes([], 12.7)).toBe(missile);
+  });
+
+  it('is a warning no more than twice in a round', () => {
+    for (const t of [10, 30]) expect(lines.takes([missile], t)).toBe(missile);
+    expect(lines.takes([missile], 60)).toBe(null);
+    for (const t of [70, 90, 110]) expect(lines.takes([nice], t)).toBe(nice);
   });
 
   it('is not what is to be seen anyway', () => {

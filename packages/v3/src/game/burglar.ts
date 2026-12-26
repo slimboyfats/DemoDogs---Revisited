@@ -25,6 +25,10 @@ const COMES = {
   ...{ first: 8, after: 18, before: 5, later: 6, last: 51 },
   ...{ leaves: 35, stays: 25 },
 } as const;
+/** Where rounds are easy to follow (`Game.calms`) there is one of them in a round, from so many seconds
+ * after the start on and as soon as nothing else is told, and it stays for no longer than that: it was
+ * there for nearly half of a round before, with a golden arrow over it all the while. */
+const CALM = { first: 22, stays: 16 } as const;
 /** It comes in over a long side, from so far out, so high up, so fast. */
 const FROM = { off: 1100, high: 460, fast: 560 } as const;
 /** How many cubes it has in it as it comes, and with how many it makes off. */
@@ -153,6 +157,10 @@ export class Burglar implements Wonder {
   /** As long as it is there nobody goes for the rocket whom nobody drives. */
   get going(): boolean {
     return this.does !== 'away';
+  }
+
+  get calls(): boolean {
+    return this.going || this.rain !== null;
   }
 
   /** Whether its light is on: not while it is in a hurry. */
@@ -286,8 +294,8 @@ export class Burglar implements Wonder {
     const { game, bout, t } = this;
     const { left, brief, rules, over } = bout;
     if (over || left < COMES.last * brief || bout.wonder?.rain) return false;
+    if (game.calms) return !this.since && game.race.clock > CALM.first && bout.stage.free;
     if (game.race.clock < COMES.first || (this.since && t < COMES.after)) return false;
-    if (game.calms) return bout.stage.free;
     return ![...AT[rules], ...PRIZE.at[rules]].some(
       (at) => left < (at + COMES.before) * brief && left > (at - COMES.later) * brief,
     );
@@ -365,7 +373,8 @@ export class Burglar implements Wonder {
     const { to } = this;
     const { left, brief } = bout;
     const full = this.cubes / HOARD.full;
-    if (!to || full >= 1 || left < COMES.leaves * brief || this.stays > COMES.stays) {
+    const most = game.calms ? CALM.stays : COMES.stays;
+    if (!to || full >= 1 || left < COMES.leaves * brief || this.stays > most) {
       this.makesOff();
       return;
     }
@@ -383,10 +392,10 @@ export class Burglar implements Wonder {
     this.next = game.time + DRAWS.every;
     // what is big goes first
     let next: Solid | null = null;
-    let most = 0;
+    let big = 0;
     for (const { s } of this.things())
-      if (s.reach > most && Math.hypot(s.x - saucer.x, s.y - saucer.y) < DRAWS.wide)
-        [next, most] = [s, s.reach];
+      if (s.reach > big && Math.hypot(s.x - saucer.x, s.y - saucer.y) < DRAWS.wide)
+        [next, big] = [s, s.reach];
     if (next) this.draws(next);
     else if (far < DRAWS.there) this.to = this.picks(DRAWS.wide);
   }

@@ -49,7 +49,7 @@ describe('the cat burglar of the moon base', () => {
     expect(it.does).toBe('away');
     const { all } = stage.game.bout!.drops;
     const before = all.filter((p) => p.s.gone).length;
-    expect(until('robs')).toBeLessThan(16);
+    expect(until('robs')).toBeLessThan(28);
     expect(it.cubes).toBeGreaterThanOrEqual(300);
     until('flees', 30);
     expect(it.cubes).toBeGreaterThan(500);
@@ -168,9 +168,28 @@ describe('the cat burglar of the moon base', () => {
     expect(it.lives).toBe(1);
   });
 
-  it('never comes as something else is told, nor when there is no time left for it', () => {
+  it('comes once, while nothing else calls them, and never when there is no time left for it', () => {
     for (const world of ['moon', 'moon-solo'] as const) {
       const other = alone('bruiser', world);
+      const { drops, great, twists } = other.game.bout!;
+      const it = (great as Pair).second as Burglar;
+      let times = 0;
+      let was = it.does;
+      while (!other.game.bout!.over) {
+        other.goes(0.1, still);
+        if (it.does === 'comes' && was === 'away') times++;
+        if (it.calls) expect([drops.prize, twists.on]).toEqual([null, null]);
+        if (it.going) expect(other.game.bout!.left).toBeGreaterThan(25);
+        was = it.does;
+      }
+      expect(times).toBe(1);
+    }
+  });
+
+  it('comes twice where there is more to follow, but not as something else is told', () => {
+    for (const world of ['moon', 'moon-solo'] as const) {
+      const other = alone('bruiser', world);
+      other.game.calm = false;
       const { bout } = other.game;
       const it = (bout!.great as Pair).second as Burglar;
       const comes: number[] = [];
