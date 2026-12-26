@@ -12,6 +12,7 @@ import {
   MIRRORED,
   PLACED,
   PLAINLY,
+  RIM,
   SHADE,
   SHOWN,
   SHUT,
@@ -386,6 +387,7 @@ ${ICE}`
 uniform mediump sampler2DArray u_paint;
 uniform mediump sampler2DArray u_near;
 uniform mediump sampler2DShadow u_shadow;
+${RIM}
 in highp vec3 v_uv;
 flat in float v_near;
 in vec3 v_shadow;
@@ -401,7 +403,7 @@ void main() {
     highp vec3 at = v_shadow;
     float sun = texture(u_shadow, vec3(at.xy + o.xy, at.z)) + texture(u_shadow, vec3(at.xy + o.zw, at.z))
       + texture(u_shadow, vec3(at.x + o.w, at.y + o.y * 0.42, at.z)) + texture(u_shadow, vec3(at.x - o.w, at.y - o.y * 0.42, at.z));
-    c *= mix(t.a * u_dusk, vec3(1.0), sun * 0.25);
+    c *= mix(t.a * u_dusk, vec3(1.0), thins(at.xy, sun * 0.25));
   }
   ${
     far

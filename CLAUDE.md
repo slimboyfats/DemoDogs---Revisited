@@ -191,6 +191,13 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   colours (`MANY`). Four scripts in the tools tell: `w/q/shimmer.mjs` (what flickers as one drives by, by how much),
   `shimtruth.mjs` (the same beside the best picture there can be, so one sees which of it has to and which has not),
   `popin.mjs` (what comes late: the live picture against the finished one), `blink.mjs` (what is there for one picture only).
+- **No shadow in V3 ends in a line, and one's own vehicle is never a blob** (Joel: "The shadows gets som strange cut offs"). The map
+  of the shadows of what moves begins where the picture does, whichever way one looks (engine/stirs.ts: an evening's shadow is
+  longer than a car is far from the lower edge of the picture, and falls towards the eye when the sun is ahead), and towards the
+  rim of it they thin out (`thins` in shaders.ts), on the ground, on things and in the grass alike. What looks back at the eye has
+  a little light from there (`v_fill` in `blockVS`), or the back of the car is black against the sun; and a roof under a low sun
+  has its own colour in its glint, never white (`over` in `blockFS`). Judge a change by a car turned all the way round on open
+  lawn, in the evening and at noon: `far/spin.mjs` in the tools.
 - **V3's open ground has its shape painted on** (world/leans.ts), as it is flat to drive on. `Leans` says how much light a
   slope throws back that goes up so much away from the sun (`light`; `hills`, `waves` for how much it goes up), and
   `toned([dark, ..., bright], most)` makes a material and its `shade` of that light, one going over into the next without a
@@ -796,10 +803,13 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   against each other by turns in one run (`w/gpu/turns` in the tools; `turns.js` shows any two), never one after the other.
 - **Big moments in V3 are made of everybody's own blocks, and the eye stands still for them.** After TIME! what each has goes up
   under them as a stack (game/stacks.ts; rises.ts: how, and who wins is open to the last; words: ui/stacks.ts; a tap skips it),
-  and the losers' blows up. At the start and when another is picked a vehicle flies together out of its blocks (game/magnets.ts:
-  a builder gets a copy of them, as it keeps what it is sent). A wall of blocks goes by between screens (ui/wipe.ts), BOOST right
-  at GO is a rocket start (game/starts.ts, ui/ready.ts), buttons click (sound/taps.ts). Judge it by films of both builds at all four
-  sizes: 5 s from TIME! to the buttons, nothing cut off, all ten vehicles, two to six friends (`STRIP`, `CREW` in chase.ts).
+  and the losers' blows up. When another is picked a vehicle flies together out of its blocks (game/magnets.ts: a builder gets a
+  copy of them, as it keeps what it is sent). A round begins with every vehicle whole, and the eye near one's own, from where it
+  glides straight back while the lights count (`OPENING` in chase.ts): they lay about in bits there for two seconds, which Joel
+  called "blocky and bad and not so smooth"; where one first looks at what one drives nothing is in pieces and nothing turns. A wall
+  of blocks goes by between screens (ui/wipe.ts), BOOST right at GO is a rocket start (game/starts.ts, ui/ready.ts), buttons click
+  (sound/taps.ts). Judge it by films of both builds at all four sizes: 5 s from TIME! to the buttons, nothing cut off, all ten
+  vehicles, two to six friends (`STRIP`, `CREW` in chase.ts).
 - **What V3 made is kept, and what it is done with goes at once.** What comes out the same each time lies in the phone's own
   database (work/cellar.ts; any change of a source, `MADE`, begins it anew), all arenas laid in while a menu is open (stock.ts):
   a new thing needs nothing for it, a new kind of job its name in `KEPT`. Long lists go by `spent` (engine/spent.ts) once they
