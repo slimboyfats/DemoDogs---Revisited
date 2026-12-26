@@ -174,16 +174,24 @@
     transform: none;
   }
 }
-/* the last one was opened in the round that is over */
+/* the last one was opened in the round that is over: that is all there is to be told now, and what there is to
+ * be won comes after the next round */
 .unpacked .gifts {
-  align-items: center;
+  flex-wrap: wrap;
+  margin-block: 2px 6px;
+}
+.unpacked #board :is(.wins, .near) {
+  display: none;
 }
 .gifts b {
-  margin-left: 6px;
+  order: -1;
+  flex: 1 0 100%;
   color: var(--yellow);
-  font-size: 18px;
+  font-size: 24px;
   font-weight: 900;
-  white-space: nowrap;
+  line-height: 1;
+  text-align: center;
+  text-shadow: 0 2px 0 var(--navy);
 }
 .unpacks.counted #board #again {
   font-size: 25px;
