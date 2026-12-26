@@ -280,6 +280,8 @@ async function play(open: Site): Promise<void> {
   game.bones = query.get('bone') !== 'none';
   // and with `?throws=none` a flip is only a flip, however much one carries
   game.flings = query.get('throws') !== 'none';
+  game.leash = query.get('leash') !== 'none';
+  game.jobs = query.get('jobs') !== 'none';
   // `?tricks=none`: nobody has a trick of their own, but a missile now and then, as it was before
   game.tricks = query.get('tricks') !== 'none';
   // `?calm=none`: all of it at once before one's eyes, and all of it said, as it was before

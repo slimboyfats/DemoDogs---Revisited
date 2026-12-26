@@ -1,18 +1,24 @@
 import { M } from '../engine/materials';
 import type { Vec3 } from '../engine/math';
 import { Volume } from '../engine/volume';
+import { BADGES, WORN } from './badges';
 import { tube } from './kit';
 
 /**
  * What a dog has on its head that is not won: it tells how it stands between it and whoever plays here
  * (game/feud.ts). Horns are on the one that has it in for them; whoever lost against another one wears
- * the cone that a vet puts on a dog. As big as the hats are, and they face +x too.
+ * the cone that a vet puts on a dog; and a robber's cap and a shield are worn by those who are there for that
+ * (badges.ts). As big as the hats are, and they face +x too.
  */
-export const SIGNS = ['horns', 'cone'] as const;
+export const SIGNS = ['horns', 'cone', 'cap', 'shield'] as const;
 export type Sign = (typeof SIGNS)[number];
 
 /** Where in one of them the top of the head is. */
-export const TOPS: Readonly<Record<Sign, Vec3>> = { horns: [6, 17, 4], cone: [5.8, 12, 11.2] };
+export const TOPS: Readonly<Record<Sign, Vec3>> = {
+  horns: [6, 17, 4],
+  cone: [5.8, 12, 11.2],
+  ...WORN,
+};
 
 /** The way one of its horns goes: out to the side, up, and in again to a sharp tip; and how thick it is.
  * There is a gap between the two, and they are ringed: a red bow with light ends is a magnet here. */
@@ -63,8 +69,9 @@ function cone(): Volume {
   });
 }
 
-/** Both of them, by what they are called among the things there are. */
+/** All of them, by what they are called among the things there are. */
 export const SIGNED: Readonly<Record<string, () => Volume>> = {
   'hat-horns': horns,
   'hat-cone': cone,
+  ...BADGES,
 };

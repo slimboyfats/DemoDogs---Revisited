@@ -10,15 +10,15 @@ const [navy, white, gold, pink] = [NAVY, WHITE, YELLOW, PINK].map((c) => hex(tin
 
 test('a friend is round with a light edge, and all others come to a point with a dark one', () => {
   const { ink: i, said } = inkOf();
-  new Tag(i, '', BLUE, true, false).knows(0.8, 0).put(100, 50);
+  new Tag(i, '', BLUE, true, null).knows(0.8, 0).put(100, 50);
   expect(said()).toEqual(['at 100 50 0.8', `box -7.5 -17.6 15 15 fff07d2f 2.6 ${white}`]);
-  new Tag(i, '', ORANGE, false, false).knows(0.8, 0).put(100, 50);
+  new Tag(i, '', ORANGE, false, null).knows(0.8, 0).put(100, 50);
   expect(said()).toEqual(['at 100 50 0.8', `about-fang 0 0 ${navy}`, 'fang 0 0 ff1c8aff']);
 });
 
 test('what there is to be had of a rival stands in a box over the point', () => {
   const { ink: i, said } = inkOf();
-  new Tag(i, '', BLUE, false, false).knows(1, 370).put(100, 50);
+  new Tag(i, '', BLUE, false, null).knows(1, 370).put(100, 50);
   // six points of room to both sides of three figures, two over and three under them
   expect(said().slice(1)).toEqual([
     `box -23.2 -30.2 46.4 24.4 ${navy} 0 00000000`,
@@ -33,7 +33,7 @@ test('letters can be read on every colour', () => {
   const { ink: i, said } = inkOf();
   expect(MAKES.filter((m) => light(GARAGE[m].color)).length).toBeGreaterThan(0);
   expect([light(SAND), light(ORANGE), light(BLUE)]).toEqual([true, true, false]);
-  new Tag(i, 'Anna', SAND, false, false).knows(1, 37).put(0, 0);
+  new Tag(i, 'Anna', SAND, false, null).knows(1, 37).put(0, 0);
   // four letters and two figures with five points between them, about the middle
   const y = line(-26, 15);
   expect(said().slice(-2)).toEqual([`ANNA in ${NAVY} -28.5 ${y} ${white}`, `37 8.5 ${y} ${navy}`]);
@@ -42,7 +42,7 @@ test('letters can be read on every colour', () => {
 test('whoever has the golden bone has that in it, bigger and with a golden edge, on either side', () => {
   const { ink: i, said } = inkOf();
   for (const friend of [true, false]) {
-    new Tag(i, '', friend ? BLUE : ORANGE, friend, false).knows(1, 0, 'bone').put(0, 0);
+    new Tag(i, '', friend ? BLUE : ORANGE, friend, null).knows(1, 0, 'bone').put(0, 0);
     const [at, ...rest] = said();
     expect(at).toBe('at 0 0 1.35');
     expect(rest.some((l) => l.includes(`${gold}`))).toBe(true);
@@ -55,7 +55,7 @@ test('whoever has the golden bone has that in it, bigger and with a golden edge,
 
 test('whoever has just had what was one\u2019s own is pink, and nobody else is', () => {
   const { ink: i, said } = inkOf();
-  const tag = new Tag(i, '', ORANGE, false, true);
+  const tag = new Tag(i, '', ORANGE, false, 'horns');
   tag.knows(1, 370, 'mine').put(0, 0);
   const robbed = said();
   expect(robbed.filter((l) => l.includes(pink!))).toHaveLength(2);
@@ -86,7 +86,7 @@ test('all that is on the sheet has a place of its own there', () => {
 
 test('whoever has the most of all has a golden crown on top of all else', () => {
   const { ink: i, said } = inkOf();
-  const tag = new Tag(i, '', SAND, false, true);
+  const tag = new Tag(i, '', SAND, false, 'horns');
   const high = (leads: boolean): number => {
     tag.knows(1, 370, null, leads).put(0, 0);
     return tag.high;

@@ -1,0 +1,144 @@
+import type { Bout } from './bout';
+import { ANYBODY, CHARACTERS, type Character, type Doing } from './characters';
+import type { Game } from './game';
+import type { Make } from './garage';
+import type { Sign } from '../models/signs';
+import type { Prey, Vehicle } from './vehicle';
+
+/** What each of those against people is there for in a round: the hunter comes after whoever drives, the thief is
+ * after what they have at home and wants nothing of them, and the guard stays about its own dome. */
+export const JOBS = ['hunter', 'thief', 'guard'] as const;
+export type Job = (typeof JOBS)[number];
+
+/** How much more all there is to do is worth to one with that job than to others. More of the thief's `planet` or of
+ * the guard's `foe`: there is less to be done about it. */
+const LIKES: Readonly<Record<Job, Readonly<Partial<Record<Doing, number>>>>> = {
+  hunter: { foe: 1.15, planet: 0.12 },
+  thief: { planet: 3.4, foe: 0.4, home: 1.25, wonder: 0.6 },
+  guard: { planet: 0.1, home: 1.2 },
+};
+/** And how much more somebody who drives is, than to one without a job: it is nearly always the same one who comes at
+ * them. */
+const PEOPLE: Readonly<Record<Job, number>> = { hunter: 1.7, thief: 0.05, guard: 0.05 };
+/** A guard has nothing to do further than `far` from the middle of its dome: that is worth only so much of it. Whoever
+ * of the others is no further off than `near` is what it is there for, so many times as much. */
+const STAYS = { far: 1500, much: 0.12, near: 1050, keen: 3.2 } as const;
+
+/** What each of them wears for that. */
+const WEARS: Readonly<Record<Job, Sign>> = { hunter: 'horns', thief: 'cap', guard: 'shield' };
+
+/** How well a job suits somebody, by what they are like. */
+const SUITS: Readonly<Record<Job, (is: Character) => number>> = {
+  hunter: ({ likes, robs = 0, aims }) => (likes.foe ?? 1) + robs * 0.5 + aims * 0.4,
+  thief: ({ likes }) => (likes.planet ?? 1) + (likes.pad ?? 1) * 0.3 - (likes.foe ?? 1) * 0.2,
+  guard: ({ likes, guards = 0 }) => guards + (likes.home ?? 1) * 0.4 + (likes.thing ?? 1) * 0.2,
+};
+
+/** Who has which job, by their makes: whoever has it in for somebody is the hunter, and of all ways to share out the
+ * rest it is the one that suits them best. A fourth one is another hunter. */
+export function shares(makes: readonly Make[], foe: Make | null): Map<Make, Job> {
+  const suits = (m: Make, job: Job): number => SUITS[job](CHARACTERS[m] ?? ANYBODY);
+  const all = new Map<Make, Job>();
+  const left = [...makes];
+  if (foe && left.includes(foe)) {
+    all.set(foe, 'hunter');
+    left.splice(left.indexOf(foe), 1);
+  }
+  const jobs = JOBS.filter((j) => j !== 'hunter' || !all.size).slice(0, left.length);
+  while (left.length && jobs.length) {
+    let [who, what, most] = [left[0]!, jobs[0]!, -Infinity];
+    for (const m of left)
+      for (const j of jobs) {
+        // by how much it suits them better than it does the others
+        const others = left.filter((o) => o !== m).map((o) => suits(o, j));
+        const much = suits(m, j) - (others.length ? Math.max(...others) : 0);
+        if (much > most) [who, what, most] = [m, j, much];
+      }
+    all.set(who, what);
+    left.splice(left.indexOf(who), 1);
+    jobs.splice(jobs.indexOf(what), 1);
+  }
+  for (const m of left) all.set(m, 'hunter');
+  return all;
+}
+
+/**
+ * Three rivals, three jobs: so whoever plays knows after a round or two who it is that comes there, and what is to be
+ * done about them. They have it for the whole round, and it is to be seen on them (`signs`). There is none where
+ * everyone is for themselves, nor where people are on both sides.
+ */
+export class Jobs {
+  /** By their makes. */
+  private all: ReadonlyMap<string, Job> = new Map();
+  private dealt = false;
+
+  constructor(
+    private readonly game: Game,
+    private readonly bout: Bout,
+  ) {}
+
+  private deals(): void {
+    const { game, bout } = this;
+    this.dealt = true;
+    const { vehicles } = game;
+    const sides = new Set(game.people.map((v) => v.team));
+    if (!game.jobbed || !bout.teams || sides.size !== 1) return;
+    const foes = vehicles.filter((v) => !v.driven && !sides.has(v.team));
+    this.all = shares(
+      foes.map((v) => v.name as Make),
+      (game.feud?.foe.name as Make | undefined) ?? null,
+    );
+  }
+
+  /** What somebody is there for. */
+  of({ name }: Pick<Vehicle, 'name'>): Job | null {
+    if (!this.dealt) this.deals();
+    return this.all.get(name) ?? null;
+  }
+
+  private at(who: number): Job | null {
+    return this.of(this.game.vehicles[who]!);
+  }
+
+  /** And what they have on their heads for it. */
+  wears(v: Pick<Vehicle, 'name'>): Sign | null {
+    const job = this.of(v);
+    return job && WEARS[job];
+  }
+
+  /** How many times as much something is worth to one because of that, and there. */
+  likes(who: number, what: Doing, x: number, y: number): number {
+    const job = this.at(who);
+    if (!job) return 1;
+    const much = LIKES[job][what] ?? 1;
+    if (job !== 'guard' || what === 'home' || what === 'bone') return much;
+    const home = this.bout.home(this.game.vehicles[who]!)!;
+    return Math.hypot(x - home.x, y - home.y) > STAYS.far ? much * STAYS.much : much;
+  }
+
+  /** And somebody of the others: `holds`: they have the golden bone, and that is everybody's business. */
+  wants(who: number, o: Vehicle, holds: boolean): number {
+    const job = this.at(who);
+    if (!job || holds) return 1;
+    if (job === 'guard') {
+      const home = this.bout.home(this.game.vehicles[who]!)!;
+      if (Math.hypot(o.x - home.x, o.y - home.y) < STAYS.near) return STAYS.keen;
+    }
+    return o.driven ? PEOPLE[job] : 1;
+  }
+
+  /** Whether one lets go what it has at somebody: at whoever drives only the hunter does, or whoever has them at its
+   * own dome or on its heels. */
+  dares(v: Vehicle, at: Prey | null): boolean {
+    const job = this.of(v);
+    if (!job || job === 'hunter' || !at || !('driven' in at) || !at.driven) return true;
+    return this.bout.thieves.of(this.game.who(v)) === at;
+  }
+
+  *print(): Generator<number> {
+    for (const v of this.game.vehicles) {
+      const job = this.of(v);
+      yield job ? JOBS.indexOf(job) : -1;
+    }
+  }
+}

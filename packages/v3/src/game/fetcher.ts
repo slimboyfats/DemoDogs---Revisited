@@ -25,7 +25,14 @@ type Goal =
       readonly y: number;
     }
   | { readonly kind: 'thing'; readonly s: Solid }
-  | { readonly kind: 'foe'; readonly v: Vehicle };
+  | { readonly kind: 'foe'; readonly v: Vehicle }
+  | Wing;
+/** Or keep by somebody of its side who is driven (wings.ts). */
+interface Wing {
+  readonly kind: 'wing';
+  readonly x: number;
+  readonly y: number;
+}
 
 /** How often it makes up its mind, in seconds, and how much rather it stays with what it is at. */
 const THINKS = { every: 0.4, keeps: 1.3 } as const;
@@ -232,8 +239,8 @@ export class Fetcher implements Mind {
   }
 
   drive(v: Vehicle, on: Sight): Controls {
-    const { game } = this;
-    if (this.bout.over) return { ...idle(), brake: v.ahead > 20 };
+    const { game, bout } = this;
+    if (bout.over) return { ...idle(), brake: v.ahead > 20 };
     this.tires(v, on.dt);
     this.locks(v, on.dt);
     if (game.time >= this.next || this.done(v)) {
@@ -245,6 +252,12 @@ export class Fetcher implements Mind {
         this.wrong = 1 + (game.roll() * 2 - 1) * WRONG * (1 - this.is.aims);
       const to = goal?.kind === 'thing' ? goal.s : goal?.kind === 'foe' ? null : goal;
       this.bout.thieves.goes(this.own, this.after(v), to);
+    }
+    // whoever keeps by somebody has nothing else to do
+    const by = this.goal?.kind === 'wing' ? bout.wings.hands(v, this.own, this.way, on.dt) : null;
+    if (by) {
+      this.ducks.hands(v, by);
+      return by;
     }
     const c = this.goes(v, on);
     if (this.hops(v, c, on.dt)) c.jump = true;
@@ -277,7 +290,7 @@ export class Fetcher implements Mind {
     const n = v.load!.n;
     if (n > this.had + TIRES.few || n < this.had) [this.had, this.at] = [n, 0];
     if (!goal || goal.kind === 'home' || goal.kind === 'foe' || goal.kind === 'wonder') return;
-    if (goal.kind === 'bone') return;
+    if (goal.kind === 'bone' || goal.kind === 'wing') return;
     const { x, y } = goal.kind === 'thing' ? goal.s : goal;
     const near = TIRES.near + (goal.kind === 'thing' ? goal.s.reach : 0);
     const by = Math.hypot(x - v.x, y - v.y) < near;
@@ -324,6 +337,7 @@ export class Fetcher implements Mind {
     if (goal.kind === 'home') return !v.load?.n && this.bout.bone?.holder !== v;
     // somebody has it, or it lies elsewhere
     if (goal.kind === 'bone') return !this.bout.bone?.free;
+    if (goal.kind === 'wing') return !this.bout.wings.of(this.own);
     if (goal.kind === 'wonder') return !this.bout.great?.still(goal.x, goal.y);
     if (goal.kind === 'crate' && v.special) return true;
     return Math.hypot(goal.x - v.x, goal.y - v.y) < (goal.kind === 'lot' ? 20 : 30);
@@ -340,6 +354,8 @@ export class Fetcher implements Mind {
   private thinks(v: Vehicle): Goal | null {
     const { game, bout, taste } = this;
     const { scrap } = bout;
+    const by = bout.wings.of(this.own);
+    if (by) return { kind: 'wing', x: by.x, y: by.y };
     const n = v.load?.n ?? 0;
     let best: Goal | null = null;
     let most = 0;
@@ -357,11 +373,18 @@ export class Fetcher implements Mind {
       return k;
     };
     // so many cubes for each second it takes to get them
-    const weigh = (goal: Goal, x: number, y: number, cubes: number, more = 0): void => {
+    const weigh = (
+      goal: Exclude<Goal, Wing>,
+      x: number,
+      y: number,
+      cubes: number,
+      more = 0,
+    ): void => {
       const { takes, gets } = WORK[goal.kind];
       const fair =
         ((cubes * gets) / (takes + more + Math.hypot(x - v.x, y - v.y) / SEES.fast)) *
-        taste[goal.kind];
+        taste[goal.kind] *
+        bout.jobs.likes(this.own, goal.kind, x, y);
       // whatever is about it, that is not going to be it
       if (fair * bout.evens.most * THINKS.keeps <= most || this.leaves(goal, x, y)) return;
       const draws =
@@ -436,6 +459,7 @@ export class Fetcher implements Mind {
       if (bone?.seeks(o)) more *= BONE.stops;
       if (robs && has === richest) more *= 1 + robs;
       if (guards && home && Math.hypot(o.x - home.x, o.y - home.y) < GUARDS) more *= 1 + guards;
+      more *= bout.jobs.wants(this.own, o, holds);
       weigh({ kind: 'foe', v: o }, o.x, o.y, much * by * alone * wants * more);
     }
     if (!v.special) {
@@ -569,7 +593,7 @@ export class Fetcher implements Mind {
   /** Whether it is its turn to let something go before the eyes of whoever drives: then it does. */
   private lets(v: Vehicle): boolean {
     const { stage } = this.bout;
-    if (!stage.may(v, v.prey)) return false;
+    if (!stage.may(v, v.prey) || !this.bout.jobs.dares(v, v.prey)) return false;
     stage.lets(v, v.prey);
     return true;
   }

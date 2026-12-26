@@ -1040,6 +1040,21 @@ export class Vehicle {
     this.rolling += roll;
   }
 
+  /** Its wheels are caught by something low: it goes over once, that way, and that is no jump of its own. */
+  trips(way: number, up: number): void {
+    const { tuned, spec } = this;
+    if (!tuned) return;
+    this.toss(up, 0, 0);
+    const fall = tuned.air.fall * spec.air.falls;
+    const down = (this.vz + Math.sqrt(sq(this.vz) + 2 * fall * Math.max(0, this.up))) / fall;
+    this.goes = this.flips = Math.max(FLIP.least, Math.min(1.1, down * FLIP.soon));
+    this.flipped = turn(this.a, way);
+    this.fierce = false;
+    this.light = true;
+    this.pitching = -this.pitch * 3;
+    this.rolling = -this.roll * 3;
+  }
+
   /** Everything about it is as it is with that one, of the same make, whose parts it shares: to see
    * where that one will be without touching it. */
   copies(v: Vehicle): void {
