@@ -33,6 +33,8 @@ ${GIVES}
 float says(float shines, float edge, highp vec2 at) {
   return u_tells ? (gives(shines, at) + edge) / 255.0 : shines;
 }
+// that of one that gives off none
+float ends(float edge) { return u_tells ? edge / 255.0 : 0.0; }
 ${EXACTLY}
 `;
 

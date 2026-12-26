@@ -483,8 +483,7 @@ export class Bone {
     const p = bout.planets[v.team]!;
     // it is worth as much at any time: the end would hang on nothing else
     const n = WORTH.teams / bout.times;
-    for (let i = 0; i < n; i++)
-      p.takes(this.x, this.y, this.z + 20, i % 4 ? M.gold : M.goldLight, (i * 37) & 255);
+    p.gilds(this.x, this.y, this.z + 20, n);
     this.home[v.team]!++;
     this.told.home++;
     bout.crowns(v, n);

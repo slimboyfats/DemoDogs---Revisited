@@ -146,4 +146,4 @@ flat in mediump vec3 v_side;
 in vec3 v_on;
 out vec4 o_color;
 ${ROUGHLY}
-void main() { o_color = vec4(v_color, says(0.0, edged(v_on, v_side), gl_FragCoord.xy)); }`;
+void main() { o_color = vec4(v_color, ends(edged(v_on, v_side))); }`;

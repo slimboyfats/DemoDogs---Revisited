@@ -187,7 +187,7 @@ void main() {
     highp vec2 on = (top ? v_p.xy : abs(v_n.x) > 0.5 ? v_p.yz : v_p.xz) / u_size;
     edge = edged(0x55u, fract(on), dFdx(on), dFdy(on));
   }
-  o_color = vec4(mix(c, air, haze(far) * tint * tint), says(0.0, edge, gl_FragCoord.xy));
+  o_color = vec4(mix(c, air, haze(far) * tint * tint), ends(edge));
 }`;
 
 export class Afar {
