@@ -21,6 +21,10 @@ const ROUND = { far: 0.17, flat: 0.55, long: 40, low: 14, under: 0.07 } as const
  * further while there are words where it would be: in an arena those stand in the middle, so far to
  * both sides. */
 const DOWN = { least: 62, words: 26, wide: 130 } as const;
+/** What is far off is high up the page, right under those words, and an arrow over it would hide the very thing it
+ * is about. So while that has its foot no further down than so the arrow stands under it, so far, and points up;
+ * and a bit longer once it does, or it goes to and fro. */
+const UP = { from: 108, keeps: 10, under: 6 } as const;
 /** How much room it takes itself, to both sides and up. */
 const TAKES = { wide: 18, high: 36 } as const;
 /** A place an arrow stands over, and how high up. */
@@ -52,6 +56,8 @@ export class Goals {
   private readonly words = [$('#tells'), $('#tip')];
   /** How much of the way down out of the way of words they are. */
   private clear = 0;
+  /** Whether the one there is stands under what it points at. */
+  private under = false;
   /** Whoever has the golden bone and has been let go of, and until when that holds. */
   private lost: Vehicle | null = null;
   private till = 0;
@@ -141,20 +147,33 @@ export class Goals {
         n++;
         continue;
       }
+      const beat = Math.sin(time * 6 + n) * 4;
+      const [x, end] = [u * w, foot * h + UP.under + TAKES.high];
+      // (home is so big that one sees it behind the arrow)
+      this.under =
+        bout !== null && t.side === undefined && foot * h < UP.from + (this.under ? UP.keeps : 0);
+      if (this.under) {
+        n++;
+        // whoever is right before it is in the way
+        const free = this.tops.lifts(x, end, TAKES.wide, TAKES.high) === end;
+        if (free && !this.tops.signed(x, end, TAKES.wide, TAKES.high))
+          this.ink.arrow('over', x, end - TAKES.high + beat, Math.PI);
+        continue;
+      }
       const [, top] = spot(t.x, t.y, t.z + t.high + 5);
-      const under = Math.abs(u - 0.5) * w < DOWN.wide ? this.clear * DOWN.words : 0;
-      const down = Math.max(top * h, DOWN.least + under);
+      const least = DOWN.least + (Math.abs(x - w / 2) < DOWN.wide ? this.clear * DOWN.words : 0);
+      const down = Math.max(top * h, least);
       // under what stands there, and not behind it
-      const lies = this.tops.over(u * w, down, TAKES.wide, TAKES.high);
+      const lies = this.tops.over(x, down, TAKES.wide, TAKES.high);
       const free = lies ? lies.bottom + TAKES.high : down;
       // over whoever is there already, as what they have is to be read, and so is what there is to be
       // had: if there is no room for it, this one is there again a moment later
-      const y = bout ? this.tops.lifts(u * w, free, TAKES.wide, TAKES.high) : free;
+      const y = bout ? this.tops.lifts(x, free, TAKES.wide, TAKES.high) : free;
       n++;
-      if (y < free && y < DOWN.least + under) continue;
-      if (this.tops.signed(u * w, y, TAKES.wide, TAKES.high)) continue;
+      if (y < free && y < least) continue;
+      if (this.tops.signed(x, y, TAKES.wide, TAKES.high)) continue;
       const is = bout ? (`over${t.side ?? ''}` as const) : 'goal';
-      this.ink.arrow(is, u * w, y + Math.sin(time * 6 + n - 1) * 4);
+      this.ink.arrow(is, x, y + beat);
     }
     if (n || danger) return;
     const { lead } = this;
