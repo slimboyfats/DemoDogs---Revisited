@@ -367,8 +367,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   them; `FIRST` has something to smash before everybody's nose at the start. What a round comes to is settled as its
   time is up (`Bout.counts`). It is kept close by `Evens` (game/evens.ts): those nobody drives ease off while they are
   ahead, hurry, raid more and have their next trick sooner while behind (`GIVES`: how far a side with people may be
-  ahead first; none of the three does much by itself), and the golden bone
-  comes down nearer to whoever is behind; never where people are on both sides. Both sides weigh about the same (`evened` in game/field.ts).
+  ahead first), blows cost whoever drives the less the further their side is behind (`SPARES`; turn `GIVES.robs` when rivals got better
+  or worse, the rest does next to nothing), and the golden bone comes down nearer to whoever is behind; all of it the sharper the more
+  friends are on that side (`FRIENDS`), and never where people are on both sides. Both sides weigh about the same (`evened` in game/field.ts).
   Judge a change to it over whole rounds by a stand-in for a thumb, a new one and a good one, with other makes and
   fields each time, thirty or more of them (of two rounds one may well end 2,000 apart, so sixteen tell little): how
   much they gather and bring home, how long they stand still, and who wins (a new one a little more than half of them in
