@@ -32,11 +32,13 @@ test('nobody is seen under one, and everybody beside it is', () => {
   const low = scenery.filter((s) => /^tier-low-\w+$/.test(s.name));
   expect(cloths.length).toBe(6);
   for (const c of cloths) {
-    // in the colour of those who sit there, and the same at the other end
+    // with the words of those who sit there, and the same at the other end; along the sides, where cars of
+    // both are seen before it, in the colour of neither
     const [mine, theirs] = c.x < 0 ? ['blue', 'orange'] : ['orange', 'blue'];
-    expect(c.name).toBe(`tifo-${mine}`);
+    const own = Math.abs(c.y) > Math.abs(c.x) ? 'plain-' : '';
+    expect(c.name).toBe(`tifo-${own}${mine}`);
     const other = cloths.find((o) => Math.hypot(o.x + c.x, o.y + c.y) < 1);
-    expect(other?.name).toBe(`tifo-${theirs}`);
+    expect(other?.name).toBe(`tifo-${own}${theirs}`);
   }
   for (const s of low) {
     const under = cloths.some(

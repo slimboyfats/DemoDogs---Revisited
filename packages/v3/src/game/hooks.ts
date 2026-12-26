@@ -1,5 +1,5 @@
 import { chain, rotation, translation, type Vec3 } from '../engine/math';
-import type { Handle, Renderer } from '../engine/renderer';
+import type { Renderer } from '../engine/renderer';
 import { bang } from '../fx/arena';
 import { chainOf } from '../fx/arsenal';
 import { MAGNET } from '../models/gadgets';
@@ -7,6 +7,7 @@ import { turn } from '../world/course';
 import type { Solid } from '../world/solid';
 import type { Hit } from './bout';
 import type { Game } from './game';
+import type { Looks } from './sides';
 import type { Prey, Vehicle } from './vehicle';
 
 /** How one flies: how fast out, how far, and back; how hard it comes round after whoever it was thrown
@@ -47,7 +48,7 @@ export class Hooks {
 
   constructor(
     private readonly game: Game,
-    private readonly look: Handle,
+    private readonly looks: Looks,
     /** Where it is bolted on: a place over a vehicle's nose, as it is now or as it is shown. */
     private readonly nose: (v: Vehicle, shown: boolean) => Vec3,
   ) {}
@@ -158,7 +159,7 @@ export class Hooks {
     if (v === game.me) {
       game.felt = 1;
       game.fx.shake += 7;
-      game.news.push({ text: `HOOKED BY ${game.called(by)}`, tone: 'bad' });
+      game.news.push({ text: `HOOKED BY ${game.called(by)}`, tone: 'bad', who: by });
     }
     game.harm(v, PULLS.harm, by);
   }
@@ -196,7 +197,7 @@ export class Hooks {
       const way = back ? Math.atan2(y - nose[1], x - nose[0]) : a;
       const at: Vec3 = [x - Math.cos(way) * 16, y - Math.sin(way) * 16, z];
       chainOf(r, [nose[0], nose[1], nose[2] + 10], at);
-      r.draw(this.look, lies(...at, way));
+      r.draw(game.sides.look(this.looks, by), lies(...at, way));
       r.halos.add(x, y, z, 44, 0, 0, game.bout!.colour(by), 0.28);
     }
   }

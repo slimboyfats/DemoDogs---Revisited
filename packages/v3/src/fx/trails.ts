@@ -9,6 +9,9 @@ import type { Effects } from './effects';
  * where it was left for a while, so that one sees the way they went. All of it is clean cubes.
  */
 
+/** What smoke is made of: what of it is light, and what is dark. */
+export type Smoke = readonly [light: number, dark: number];
+
 /** Where it comes out, and of whom. */
 export interface Source {
   /** The middle of the vehicle's tail. */
@@ -20,17 +23,18 @@ export interface Source {
   readonly wide: number;
   readonly vx: number;
   readonly vy: number;
-  readonly make: Make;
+  /** What its smoke is of: light, and dark. */
+  readonly smoke: Smoke;
   /** Which step of the game this is. */
   readonly n: number;
 }
 
 /** Where it comes out of a vehicle, `n` steps after it began. */
-export function tailOf({ x, y, z, a, vx, vy, name, spec }: Vehicle, n: number): Source {
+export function tailOf({ x, y, z, a, vx, vy, spec }: Vehicle, n: number, smoke: Smoke): Source {
   const { long, wide } = spec.hull;
   const back = long * 0.92;
   const [tx, ty] = [x - Math.cos(a) * back, y - Math.sin(a) * back];
-  return { x: tx, y: ty, z: z + 4, a, wide, vx, vy, make: name as Make, n };
+  return { x: tx, y: ty, z: z + 4, a, wide, vx, vy, smoke, n };
 }
 
 const half = (fx: Effects): number => fx.cubes.roll() - 0.5;
@@ -44,8 +48,8 @@ const GOLD = [M.gold, M.gold, M.goldLight, M.foil] as const;
 const FLAKES = [M.snow, M.white, M.iceWhite, M.iceLight] as const;
 const SPARKS = [M.catShot, M.codSpot, M.fireGold, M.fireHot, M.catEye, M.signalRed] as const;
 const STARS = [M.fireGold, M.codSpot, M.fireGold, M.catEye] as const;
-/** Smoke is in the colour of whoever leaves it: what of it is light, and what is dark. */
-export const SMOKES: Readonly<Record<Make, readonly [light: number, dark: number]>> = {
+/** Smoke is in the colour of whoever leaves it. */
+export const SMOKES: Readonly<Record<Make, Smoke>> = {
   bruiser: [M.kerbRed, M.redDark],
   wasp: [M.petalYellow, M.yellowDark],
   skitter: [M.teal, M.tealDark],
@@ -225,7 +229,7 @@ const LAYS: Readonly<Record<Trail, (fx: Effects, from: Source) => void>> = {
     }
   },
   // big clouds of it, that stand there and thin out
-  smoke: (fx, { x, y, z, a, wide, vx, vy, make, n }) => {
+  smoke: (fx, { x, y, z, a, wide, vx, vy, smoke, n }) => {
     if (n % 2) return;
     const side = half(fx) * wide * 1.6;
     fx.cubes.add({
@@ -237,7 +241,7 @@ const LAYS: Readonly<Record<Trail, (fx: Effects, from: Source) => void>> = {
       vz: 10 + some(fx) * 20,
       size: 13 + some(fx) * 10,
       life: 0.9 + some(fx) * 0.8,
-      m: SMOKES[make][some(fx) < 0.72 ? 0 : 1],
+      m: smoke[some(fx) < 0.72 ? 0 : 1],
       fall: -9,
       drag: 1.8,
       from: 0.3,
@@ -262,8 +266,8 @@ const STUFF: Readonly<Record<Exclude<Trail, 'smoke'>, readonly number[]>> = {
 };
 
 /** They shoot off: a ring of it flies out from behind them. */
-export function ring(fx: Effects, trail: Trail, { x, y, z, a, vx, vy, make }: Source): void {
-  const all = trail === 'smoke' ? SMOKES[make] : STUFF[trail];
+export function ring(fx: Effects, trail: Trail, { x, y, z, a, vx, vy, smoke }: Source): void {
+  const all = trail === 'smoke' ? smoke : STUFF[trail];
   const [c, s] = [Math.cos(a), Math.sin(a)];
   const n = 30;
   for (let i = 0; i < n; i++) {

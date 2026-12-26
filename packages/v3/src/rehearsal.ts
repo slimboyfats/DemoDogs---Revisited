@@ -138,7 +138,7 @@ export class Rehearsal {
     }
     const stocks = new Stocks(r);
     for (const m of MAKES) {
-      stocks.of(m);
+      stocks.readies(m);
       yield 'step';
     }
     const game = (this.game = new Game(r, pool, make, undefined, scene, stocks));

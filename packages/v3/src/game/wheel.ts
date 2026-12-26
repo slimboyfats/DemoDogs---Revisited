@@ -398,10 +398,12 @@ export class Wheel implements Wonder {
         text: ours ? 'SAVED!' : 'SENT BACK!',
         big: true,
         tone: ours ? 'good' : 'bad',
+        extra: !ours,
       });
     else if (to === me.team && !ours)
       game.news.push({ text: 'WHEEL COMING!', big: true, tone: 'bad' });
-    else if (by === me) game.news.push({ text: 'LET IT ROLL!', big: true, tone: 'good' });
+    else if (by === me)
+      game.news.push({ text: 'LET IT ROLL!', big: true, tone: 'good', extra: true });
     if (to === me.team && !ours) game.noise('alarm', me.x, me.y, 0.8);
   }
 
@@ -460,7 +462,7 @@ export class Wheel implements Wonder {
     // over to where somebody is
     this.side = this.heavier();
     game.noise('creak', this.x, this.y);
-    game.news.push({ text: 'TIMBER!', big: true });
+    game.news.push({ text: 'TIMBER!', big: true, extra: true });
   }
 
   /** It comes round to whoever of the others is the nearest before it. */
@@ -739,7 +741,8 @@ export class Wheel implements Wonder {
     game.fx.jolt(first.x, first.y, 4);
     if (all.length < PINS.strike) return;
     game.did(this.by, 'strike');
-    game.news.push({ text: 'STRIKE!', big: true, tone: this.ours ? 'good' : 'bad' });
+    const tone = this.ours ? 'good' : 'bad';
+    game.news.push({ text: 'STRIKE!', big: true, tone, extra: true });
   }
 
   /** Whether it is of the same side as the one here. */

@@ -17,7 +17,7 @@ function flashes(f: Flashes, t: number, cheer: number, sees = true): number[] {
   return l;
 }
 
-test('somebody takes a picture now and then, and everybody when there is something to see', () => {
+test('somebody takes a picture now and then, and some more do when there is something to see', () => {
   const f = new Flashes(laid({ crowd }));
   const [calm, wild] = [0, 1].map((c) => {
     let n = 0;
@@ -26,7 +26,9 @@ test('somebody takes a picture now and then, and everybody when there is somethi
   });
   expect(calm).toBeGreaterThan(0);
   expect(calm).toBeLessThan(3);
-  expect(wild).toBeGreaterThan(calm! * 8);
+  expect(wild).toBeGreaterThan(calm! * 2);
+  // a wall of lights is what one looks at, and not what they take pictures of
+  expect(wild).toBeLessThan(600 * 0.01);
 });
 
 test('they are where somebody sits, the same at the same time and others a moment later', () => {

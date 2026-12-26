@@ -1,7 +1,7 @@
 import { M } from '../engine/materials';
 import type { Vec3 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
-import type { Effects } from './effects';
+import type { Effects, Flame } from './effects';
 
 /** What there is to be seen of what is let go at one another in an arena: each of them can be told
  * from afar, and whose it is by its colour. */
@@ -23,9 +23,9 @@ const WINDS = { every: 13, off: 8, turns: 17 } as const;
 
 const half = (fx: Effects): number => fx.cubes.roll() - 0.5;
 
-/** Behind a missile: fire, and a line of cubes in the colour `m` of whoever let it go, so that one sees
- * from anywhere whose it is and which way it came; smoke but a little, as that hid all of it. It leaves
- * that behind each step, `gap` blocks further on; `k`: how big all of it is. */
+/** Behind a missile: the fire of whoever let it go, and a line of cubes in their colour `m`, so that one
+ * sees from anywhere whose it is and which way it came; smoke but a little, as that hid all of it. It
+ * leaves that behind each step, `gap` blocks further on; `k`: how big all of it is. */
 export function burns(
   fx: Effects,
   [x, y, z]: Vec3,
@@ -33,6 +33,7 @@ export function burns(
   dy: number,
   gap: number,
   m: number,
+  [hot, bright]: Flame,
   k = 1,
 ): void {
   const { cubes } = fx;
@@ -43,11 +44,11 @@ export function burns(
     vx: -dx * 190 + half(fx) * 80,
     vy: -dy * 190 + half(fx) * 80,
     vz: half(fx) * 80,
-    size: (15 + cubes.roll() * 9) * k,
-    life: 0.14 + cubes.roll() * 0.13,
-    m: M.fire,
+    size: (10 + cubes.roll() * 6) * k,
+    life: 0.12 + cubes.roll() * 0.1,
+    m: cubes.roll() < 0.5 ? hot : bright,
     from: 0.7,
-    burnt: cubes.roll() * 0.3,
+    glow: 0.8,
   });
   // so fast it goes that one a step may leave a dotted line
   for (let on = cubes.roll() * LINE.every; on < gap; on += LINE.every)

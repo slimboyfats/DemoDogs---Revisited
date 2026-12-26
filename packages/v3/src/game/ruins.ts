@@ -81,6 +81,7 @@ export class Ruins {
     const { scale } = s.model;
     const house = Math.min(1, s.bulk / 24000);
     let n = Math.min(s.left, Math.max(BITS.least, Math.min(BITS.most, s.bulk / BITS.each)));
+    n = Math.round(n * fx.much(s.x, s.y));
     for (let i = n * 30; i > 0 && n > 0; i--) {
       const at = Math.floor(this.game.chance() * cells.length);
       if (!cells[at]) continue;
@@ -178,7 +179,7 @@ export class Ruins {
         // the biggest go on as pieces, the rest in blocks
         const order = [...bits].sort((a, b) => b.count - a.count);
         for (const [i, b] of order.entries()) {
-          const q = pieces.fromBit(b, p.m, scale, p.model.kind);
+          const q = pieces.fromBit(b, p.m, scale, p.model.kind, p.under);
           [q.per, q.by] = [p.per, p.by];
           const [rx, ry, rz] = [q.px - p.px, q.py - p.py, q.pz - p.pz];
           const out = 14 + game.roll() * 46;
@@ -241,7 +242,8 @@ export class Ruins {
     if (game.bout && bursts) {
       // in an arena it is what everybody is there for: all of it flies off
       game.goUp(s, 0.02, by);
-      game.fx.confetti(x, y, z, 70);
+      // (paper would look like more of that)
+      if (!game.fx.brief(x, y)) game.fx.confetti(x, y, z, 70);
       return;
     }
     const p = game.loosen(s, RUBBLE);

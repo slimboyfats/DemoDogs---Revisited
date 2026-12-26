@@ -12,6 +12,7 @@ import type { Course } from './course';
 import { LEVEL, type Ground } from './ground';
 import { Leans, pawed, smooth, toned } from './leans';
 import {
+  FIVE,
   HOME,
   homely,
   HOMES,
@@ -73,17 +74,9 @@ const VANS = [
   [1500, -960, 2.5],
   [560, 980, 0.5],
 ] as const;
-/** Presents, side by side. */
-const STACKS = [
-  [500, 360],
-  [500, -360],
-  [1610, 480],
-  [1610, -480],
-] as const;
-/** Palms, three and three. */
+/** Palms, three and three, but none in the middle: that is where all go for the golden bone
+ * (game/bone.ts). */
 const PALMS = [
-  [430, 1310],
-  [420, -1180],
   [1500, 1180],
   [1500, -1420],
   [2420, 330],
@@ -137,12 +130,12 @@ export const FAIR: Arena = {
   // the wheel, the coaster and a strip of the sky stand over the rim
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
   crates: spots(true, [
-    [0, 420, 3],
-    [1560, 0, 3],
+    [0, 420],
+    [1560, 0],
     [BIGTOP.x, BIGTOP.y - 200],
     [STALLS.x, STALLS.y - 230],
-    [2443, 850, 2],
-    [2443, -850, 2],
+    [2443, 850],
+    [2443, -850],
     [CAROUSEL.x - 560, CAROUSEL.y + 260],
   ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
@@ -161,15 +154,15 @@ export const FAIR_DAY: Light = {
 
 // ---- the ground
 
-/** Boards, laid along `u`: each has a tone of its own, and a dark line round it. */
+/** Boards the sea has bleached, laid along `u`: each has a tone of its own, and a dark line round it. */
 function planks(u: number, v: number, roll: number, light = 0): number {
   const row = Math.floor(v / 12);
   const on = u + dice(row, 3) * 130;
   if (((v % 12) + 12) % 12 < 1 || ((on % 130) + 130) % 130 < 1)
-    return of(M.plankDark, 0.3 + roll * 0.3);
+    return of(M.saltDark, 0.4 + roll * 0.3);
   const own = dice(row, Math.floor(on / 130), 4) + light;
   const vein = waves(u / 26, v / 3, 11) * 0.3;
-  return of(own > 0.62 ? M.plankLight : M.plank, 0.16 + (own % 0.62) * 0.6 + vein + roll * 0.12);
+  return of(own > 0.62 ? M.cream : M.saltShade, 0.16 + (own % 0.62) * 0.6 + vein + roll * 0.12);
 }
 
 /** A round floor in slices of two colours with a white rim, as a parasol is from above. */
@@ -301,7 +294,7 @@ function sand(x: number, y: number, roll: number): number {
   if (dice(x >> 2, y >> 2, 36) > 0.9994) return of(M.white, 0.5);
   const broad = waves(x / 620, y / 540, 12) - 0.5;
   const soft = waves(x / 150, y / 150, 7) - 0.5;
-  let up = SUN.hills(x, y, 210, 13, 46) + SUN.hills(x, y, 64, 6, 9) + SUN.hills(x, y, 17, 5, 1.4);
+  let up = SUN.hills(x, y, 210, 13, 46) + SUN.hills(x, y, 64, 6, 9) + SUN.hills(x, y, 17, 5, 1);
   let wind = smooth((waves(x / 190, y / 130, 10) - 0.42) / 0.26);
   const l = raked.at(x, y);
   if (l)
@@ -311,14 +304,14 @@ function sand(x: number, y: number, roll: number): number {
       const off = (far - r) / RAKED.out;
       if (off > 1 || off < 0) continue;
       const much = smooth((1 - off) * 3);
-      up += SUN.waves(far / RAKED.each, a / far, b / far) * 0.26 * much;
+      up += SUN.waves(far / RAKED.each, a / far, b / far) * 0.17 * much;
       wind *= 1 - much;
     }
   if (wind > 0) {
     const bent = waves(x / 74, y / 74, 8) * 4.4 + waves(x / 21, y / 21, 9) * 0.45;
-    up += SUN.waves(x / 13.5 + y / 54 + bent, 0.97, 0.24) * 0.15 * wind;
+    up += SUN.waves(x / 13.5 + y / 54 + bent, 0.97, 0.24) * 0.08 * wind;
   }
-  const light = (0.61 + broad * 0.2 + soft * 0.1) * SUN.light(up);
+  const light = (0.71 + broad * 0.16 + soft * 0.08) * SUN.light(up);
   return SANDS(pawed(x, y) ? light * 0.74 : light, roll);
 }
 
@@ -401,12 +394,12 @@ class Fair extends Pitch {
   constructor(course: Course, land: Lie, rules: Rules) {
     super(course, land);
     this.screens(EDGE, 'fair', 522, 742);
-    this.rim();
+    this.rim(rules);
     this.rides();
     this.pins();
     this.beach();
     this.first(rules, ['present0', 'present1', 'present2', 'present3'], 'fireworks');
-    this.flags();
+    this.flags(rules);
     for (const k of [-1, 1])
       this.laid.flocks.push(
         { kind: 'gull', x: k * 1500, y: k * 1650, r: 190, n: 6, does: 'soars' },
@@ -417,8 +410,8 @@ class Fair extends Pitch {
   }
 
   /** Boards along the edge; behind them grandstands and the coaster, huts and palms. */
-  private rim(): void {
-    this.boarded(EDGE);
+  private rim(rules: Rules): void {
+    this.boarded(EDGE, rules);
     const { scenery } = this.laid;
     const { n, each } = SEATS;
     const { pieces, long } = COASTER;
@@ -477,14 +470,14 @@ class Fair extends Pitch {
     this.both('bigtop', BIGTOP.x, BIGTOP.y);
     this.both('carousel', CAROUSEL.x, CAROUSEL.y);
     this.both('slide', SLIDE.x, SLIDE.y, 0.6);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + 0.2;
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.2;
       const [c, s] = [Math.cos(a) * SLIDE.about, Math.sin(a) * SLIDE.about];
-      this.both(`present${i % 4}`, SLIDE.x + c, SLIDE.y + s, a + dice(i, 8));
+      this.both(`present${i}`, SLIDE.x + c, SLIDE.y + s, a + dice(i, 8));
     }
     const { x, y } = DODGEMS;
-    for (let i = 0; i < 10; i++) {
-      const [u, v] = [(i % 5) - 2, i < 5 ? 1 : -1];
+    for (let i = 0; i < 6; i++) {
+      const [u, v] = [((i % 3) - 1) * 1.7, i < 3 ? 1 : -1];
       const [on, off] = [(dice(i, 1) - 0.5) * 24, (dice(i, 2) - 0.5) * 30];
       this.both(`dodgem${(i * 3) % 5}`, x + u * 84 + on, y + v * 58 + off, dice(i, 3) * 6.3);
     }
@@ -497,15 +490,13 @@ class Fair extends Pitch {
       );
     }
     for (const [u, v, a] of VANS) this.both('icevan', u, v, a);
-    for (let i = 0; i < 9; i++) {
-      const [u, v] = [(i % 3) - 1, Math.floor(i / 3) - 1];
+    for (const [i, [u, v]] of FIVE.entries())
       this.both(
         'fireworks',
         SHOW.x + u * SHOW.gap,
         SHOW.y + v * SHOW.gap,
         (dice(i, 6) - 0.5) * 0.5,
       );
-    }
   }
 
   /** The skittles before each of the homes. */
@@ -515,13 +506,8 @@ class Fair extends Pitch {
         this.both('skittle', PINS.x + row * PINS.row, (i - row / 2) * PINS.gap);
   }
 
-  /** Presents in rows with what sets them off in the middle; palms, and the castle of sand. */
+  /** Palms, and the castle of sand. */
   private beach(): void {
-    for (const [k, [x, y]] of STACKS.entries())
-      for (let i = 0; i < 8; i++) {
-        const name = i === 5 ? 'fireworks' : `present${(i + k) % 4}`;
-        this.both(name, x - 60 + (i % 4) * 40, y - 20 + (i >> 2) * 40, (dice(k, i) - 0.5) * 0.6);
-      }
     for (const [k, [u, v]] of PALMS.entries())
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2 + k;
@@ -706,7 +692,7 @@ function beyond(): Beyond {
     eyes: 520,
     out: 9000,
     size,
-    haze: { from: 1000, over: 8000 },
+    haze: { from: 700, over: 5200 },
     land,
     boxes: afloat,
   };

@@ -7,11 +7,12 @@ import { cloud, dice } from '../models/kit';
 import type { Home } from '../world/pitch';
 import type { Game } from './game';
 import { EDGE, sizeOf } from './scrap';
+import { tinted, type Dye } from './sides';
 import type { Prey } from './vehicle';
 
 /** The colour of each side's light: in the middle of its planet, about it, and of all that those of
  * that side let go. */
-export const LIGHTS = [M.blue, M.orange] as const;
+export const LIGHTS = [M.sideBlue, M.sideOrange] as const;
 /** For so many cubes there is a place on it: whatever comes after that counts, and is not seen. */
 const ROOM = 12000;
 /** How far over the ground it hangs, how fast it turns, and how far and how fast it goes up and down
@@ -20,6 +21,12 @@ const HANGS = { over: 26, turns: 0.32, bobs: 2.6, beats: 1.1 } as const;
 /** It is not quite round: what lies about its middle is a little rough, and there are hills on it, in
  * cubes. */
 const ROUGH = { each: 0.8, hills: 2.2, wide: 0.42 } as const;
+/** Which of its cubes are of the trim, by how far that way and up from its middle they are: a white belt
+ * lies aslant round the blue one, and the orange one has a tiger's bands (TRIMS in sides.ts). */
+const TRIMMED = [
+  (x: number, z: number) => Math.abs(z + x * 0.4) < 2.4,
+  (x: number, z: number) => (x * 0.6 + z + 64) % 8 < 2.4,
+] as const;
 /** What comes to it goes round it first: for so many seconds in all, on a way that lies aslant and so
  * far outside of it, once round if it would be less than `least` of a turn. */
 const COMES = { takes: 1.25, out: 20, least: 2.4 } as const;
@@ -181,9 +188,12 @@ export class Planet implements Prey {
   private first = 0;
   private readonly globe = globe();
   /** Those of its cubes one can see, as they lie about its middle, for as long as they are the same:
-   * where, how big and how it is turned, and its colour. */
+   * where, how big and how it is turned, and its colour; and whose colours those are. */
   private readonly seen = new List();
   private stale = true;
+  private dyed: Dye | null = null;
+  /** Which of its places are of the trim of whose it is. */
+  private readonly trims: Uint8Array;
 
   constructor(
     private readonly game: Game,
@@ -193,6 +203,9 @@ export class Planet implements Prey {
     /** What its core and the light about it are made of. */
     private readonly light: number,
   ) {
+    const { at } = this.globe;
+    const is = TRIMMED[k]!;
+    this.trims = Uint8Array.from({ length: ROOM }, (_, i) => +is(at[i * 3]!, at[i * 3 + 2]!));
     this.clear();
   }
 
@@ -413,14 +426,15 @@ export class Planet implements Prey {
     const { x: mx, y: my } = this;
     const mz = this.high + Math.sin(time * HANGS.beats + this.k * 2) * HANGS.bobs;
     if (!r.sees(mx, my, mz, this.r * BELT.out + BELT.more + THROWS)) return;
-    if (this.stale) this.looks();
+    const dye = this.game.sides.home(this.k);
+    if (this.stale || dye !== this.dyed) this.looks(dye);
     const beats = 0.75 + 0.25 * Math.sin(time * 3.1);
     const { seen } = this;
     ROWS.empties(CORE.n + seen.n + (this.coming.length - this.first) + BELT.most);
     this.core(mz, 0.8 * beats);
     this.ball(mz, SEEN.least + (1 - SEEN.least) * this.clears(eye, me, mz));
-    this.arrives(mz);
-    this.belt(mz);
+    this.arrives(mz, dye);
+    this.belt(mz, dye);
     // as a rule none of it is so near to the eye that it has to be smaller for that
     const off = Math.hypot(mx - eye[0], my - eye[1], mz - eye[2]) - this.r * BELT.out - BELT.more;
     if (off <= SEEN.near + SEEN.more + COMES.out) shrinks(ROWS, eye);
@@ -430,9 +444,10 @@ export class Planet implements Prey {
 
   /** Which of its cubes one can see, and what each of them looks like: that is the same until one comes
    * or goes. */
-  private looks(): void {
+  private looks(dye: Dye | null): void {
     this.stale = false;
-    const { m, own, here, open, top, seen } = this;
+    this.dyed = dye;
+    const { m, own, here, open, top, seen, trims } = this;
     const { at } = this.globe;
     let n = 0;
     for (let k = CORE.n; k < top; k++) if (open[k] && here[k]) n++;
@@ -448,7 +463,7 @@ export class Planet implements Prey {
       // no two of them lie quite the same
       f[o + 4] = ((w & 7) - 3.5) * 0.03;
       f[o + 5] = f[o + 6] = 0;
-      b[o + 7] = Swarm.paint(m[k]!, w & 3);
+      b[o + 7] = Swarm.paint(tinted(dye, m[k]!, trims[k]), w & 3);
       o += 8;
     }
   }
@@ -524,7 +539,7 @@ export class Planet implements Prey {
   }
 
   /** Those on their way: up, round it, and down on to their place. */
-  private arrives(mz: number): void {
+  private arrives(mz: number, dye: Dye | null): void {
     const { coming, game } = this;
     const { at } = this.globe;
     const { time } = game;
@@ -561,12 +576,12 @@ export class Planet implements Prey {
       f[o + 4] = own + time * 6;
       f[o + 5] = own + time * 5;
       f[o + 6] = 0;
-      b[o + 7] = Swarm.paint(this.m[k]!, own & 3);
+      b[o + 7] = Swarm.paint(tinted(dye, this.m[k]!), own & 3);
     }
   }
 
   /** What goes round it for good. */
-  private belt(mz: number): void {
+  private belt(mz: number, dye: Dye | null): void {
     const { time } = this.game;
     const { x: mx, y: my, m, top } = this;
     const n = Math.min(BELT.most, Math.floor(Math.sqrt(this.n) * BELT.each));
@@ -604,7 +619,7 @@ export class Planet implements Prey {
       f[o + 6] = 0;
       b[o + 7] = lit
         ? (Swarm.paint(this.light, i & 3) | GLOWS) >>> 0
-        : Swarm.paint(m[Math.floor(w * top)]! || M.stone, i & 3);
+        : Swarm.paint(tinted(dye, m[Math.floor(w * top)]! || M.stone), i & 3);
     }
   }
 }
