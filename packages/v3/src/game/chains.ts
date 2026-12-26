@@ -78,8 +78,9 @@ export class Chains {
     const worth = scrap.worth(s);
     if (worth < CHAINS.least) return 0;
     this.counted.add(s);
-    const x = this.goes(this.game.who(v));
-    if (x > 1) scrap.enriches(s, Math.min(x, 1 + CHAINS.more / worth));
+    const x = Math.min(this.goes(this.game.who(v)), 1 + CHAINS.more / worth);
+    const times = x * this.bout.evens.finds(v);
+    if (times !== 1) scrap.enriches(s, times);
     return worth;
   }
 

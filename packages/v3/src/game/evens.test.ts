@@ -59,6 +59,20 @@ describe('in teams', () => {
     expect(evens.hunts(all[0]!)).toBeGreaterThan(1.3);
   });
 
+  it('those against people find the more the further they are behind, and nobody else does', () => {
+    const finds = (us: number, them: number): number[] => {
+      const { evens, all } = stands([us, them], true);
+      expect(all.slice(0, 4).map((v) => evens.finds(v))).toEqual(Array(4).fill(1));
+      return all.slice(4).map((v) => evens.finds(v));
+    };
+    const [behind, even, ahead] = [finds(3000, 500), finds(800, 800), finds(500, 3000)];
+    expect(Math.min(...behind)).toBeGreaterThan(Math.max(...even));
+    expect(Math.min(...even)).toBeGreaterThan(Math.max(...ahead));
+    // and with people on both sides it is nobody
+    const { evens, all } = stands([3000, 500], true, 5);
+    expect(all.map((v) => evens.finds(v))).toEqual(Array(8).fill(1));
+  });
+
   it('the more friends are on a side, the less a blow costs them as long as it is not ahead', () => {
     const [one, two, three] = [1, 2, 3].map((many) => {
       const { evens, all } = stands([500, 500], true, many);

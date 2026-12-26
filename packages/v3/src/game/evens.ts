@@ -40,6 +40,11 @@ const WAITS = 0.6;
  * that costs them is `leads` more: with `solo` more, whoever drove well had the most until the last half
  * minute and lost it then. */
 const SPARES = { teams: 1.1, solo: 0.7, least: 0.35, leads: 0.08 } as const;
+/** How many times as many cubes there are for those who are against people in what they smash: `as` for all of them, and
+ * so much of that more, or less, the further their side is behind, or ahead. Nobody sees it, and it is what says how often
+ * people win, as nothing else here does by much: more of `as`, and all of them win less; more of `more`, and those who
+ * drive well win less and somebody new more. */
+const FINDS = { teams: { as: 1.1, more: 0.3 }, solo: { as: 1, more: 0 } } as const;
 /** How far from the middle of the pitch, towards whoever is behind, the golden bone comes down. */
 const BONE = 600;
 /** It is a wide pitch, and nobody can be shot at or run into where there is nobody: what those
@@ -196,6 +201,13 @@ export class Evens {
     const { teams, solo, leads, least } = SPARES;
     const much = this.bout.teams ? teams : lead > 0 ? leads : solo;
     return Math.max(least, 1 + much * lead);
+  }
+
+  /** How many times as much there is in what one smashes as there would be for anybody else. */
+  finds(v: Vehicle): number {
+    if (v.driven || !this.on || this.theirs.has(v.team)) return 1;
+    const { as, more } = FINDS[this.bout.rules];
+    return as * (1 - more * this.lead(v, 0));
   }
 
   /** How far along the pitch from its middle the golden bone comes down. */
