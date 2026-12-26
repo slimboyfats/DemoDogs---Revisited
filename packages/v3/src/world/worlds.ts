@@ -95,6 +95,10 @@ export interface World {
   /** What moves about in what is only there to be looked at from afar, by the clock: which things, and
    * where each of them is. */
   readonly runs?: (time: number, put: (name: string, m: Mat4) => void) => void;
+  /** How good those are in it who are against people and whom nobody drives (game/evens.ts), 1 being as anywhere: how
+   * fast they go, and how much they find in what they smash. This is what to turn where people win more, or fewer, of
+   * their rounds than in the other arenas. */
+  readonly rivals?: { readonly pace?: number; readonly finds?: number };
   /** Its walls and its homes, where it is an arena, and what a round in it is about. */
   readonly arena?: Arena;
   readonly rules?: Rules;
@@ -346,6 +350,9 @@ const LAKES = {
   tyres: [M.ice, M.iceDeep, M.snow, M.snowDeep],
   dust: [M.snow, M.iceWhite],
   loot: 'ice',
+  // no thumb holds on ice as they do: with rivals as fast as anywhere people won four rounds of ten here, and six or
+  // seven everywhere else
+  rivals: { pace: 0.92 },
   arena: LAKE,
 } as const;
 /** Those to gather blocks in: each place is played in two ways. */
@@ -354,7 +361,8 @@ const ARENAS = {
   solo: { ...PITCH, lay: layArena('solo'), rules: 'solo' },
   moon: { ...MOONS, lay: layMoon('teams'), rules: 'teams' },
   'moon-solo': { ...MOONS, lay: layMoon('solo'), rules: 'solo' },
-  fair: { ...FAIRS, lay: layFair('teams'), rules: 'teams' },
+  // (it is people who set the wheel off: without this they won three rounds of four here)
+  fair: { ...FAIRS, lay: layFair('teams'), rules: 'teams', rivals: { finds: 1.2 } },
   'fair-solo': { ...FAIRS, lay: layFair('solo'), rules: 'solo' },
   gulch: { ...GULCHES, lay: layGulch('teams'), rules: 'teams' },
   'gulch-solo': { ...GULCHES, lay: layGulch('solo'), rules: 'solo' },

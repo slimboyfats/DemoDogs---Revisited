@@ -4,6 +4,7 @@ import { Evens } from './evens';
 import type { Game } from './game';
 import { EVERYTHING } from './unpacks';
 import type { Vehicle } from './vehicle';
+import type { World } from '../world/worlds';
 
 /** A round that stands like this: how many cubes each side has, or each one if they are on their
  * own; the first of them is driven, or so many. */
@@ -11,7 +12,7 @@ function stands(
   has: readonly number[],
   teams: boolean,
   many = 1,
-  world: object = {},
+  rivals: World['rivals'] = {},
 ): { evens: Evens; all: Vehicle[] } {
   const each = teams ? [0, 0, 0, 0, 1, 1, 1, 1] : has.map((_, i) => i);
   const all = each.map(
@@ -24,7 +25,7 @@ function stands(
     people,
     skill: 1,
     box: EVERYTHING,
-    world,
+    world: { rivals },
   } as unknown as Game;
   const bout = {
     teams,
@@ -82,16 +83,15 @@ describe('in teams', () => {
     expect(all.map((v) => evens.finds(v))).toEqual(Array(8).fill(1));
   });
 
-  it('on ice those against people are slower than on grass, and nobody else is', () => {
-    const pace = (world: object): number[] => {
-      const { evens, all } = stands([800, 800], true, 1, world);
-      return all.map((v) => evens.pace(v));
+  it('an arena may have rivals who are slower, or who find more, and it is nobody else', () => {
+    const look = (rivals: World['rivals']): { pace: number[]; finds: number[] } => {
+      const { evens, all } = stands([800, 800], true, 1, rivals);
+      return { pace: all.map((v) => evens.pace(v)), finds: all.map((v) => evens.finds(v)) };
     };
-    const [grass, ice] = [pace({}), pace({ ice: {} })] as [number[], number[]];
-    expect(ice.slice(0, 4)).toEqual(grass.slice(0, 4));
-    for (let i = 4; i < 8; i++) {
-      expect(ice[i]!).toBeLessThan(grass[i]! * 0.96);
-      expect(ice[i]!).toBeGreaterThan(grass[i]! * 0.8);
+    const [as, other] = [look({}), look({ pace: 0.9, finds: 1.5 })];
+    for (let i = 0; i < 8; i++) {
+      expect(other.pace[i]).toBeCloseTo(as.pace[i]! * (i < 4 ? 1 : 0.9));
+      expect(other.finds[i]).toBeCloseTo(as.finds[i]! * (i < 4 ? 1 : 1.5));
     }
   });
 
