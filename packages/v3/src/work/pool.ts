@@ -33,6 +33,9 @@ const LIGHT = 1 / 8;
 /** From this rank on nobody waits for a job. In a round no more than half of the builders are at long ones
  * of those at a time: a job in hand is not put down for another, and what breaks would have to wait. */
 const LEISURE = 5e4;
+/** And down there somebody waits who has nothing else to look at: whoever is free is at that at once, also where
+ * another one would take less time for it. */
+const AT_ONCE = -4e6;
 /** They are waited for so long at most, in ms: one that never comes must not keep a page shut. */
 const LATEST = 3000;
 
@@ -60,8 +63,9 @@ interface Builder {
  */
 export class Pool {
   private readonly builders: Builder[] = [];
-  /** Who sculpts all that is seen from near by. A browser gets faster at what it has done before, so whoever
-   * has made a vehicle has one of those in little more than half the time, and a hat in a third. */
+  /** Who sculpts all that is seen from near by, unless somebody waits for it. A browser gets faster at what it has
+   * done before, so whoever has made a vehicle has one of those in little more than half the time, and a hat in a
+   * third. */
   private sculptor: Builder | null = null;
   private readonly waiting: Waiting[] = [];
   private readonly out = new Map<number, Given>();
@@ -206,16 +210,16 @@ export class Pool {
       }
       if (!waiting.length || (b.busy >= HANDS.usual && low >= under)) return;
       const { job, copied } = waiting[best]!;
-      // (a vehicle as it is seen from near by is put away by itself: that may be there or not)
       const alone = job.kind === 'fine';
       const long = alone ? LONGEST : !LONGS.has(job.kind) ? 1 : low < LEISURE ? LONG : WHOLE;
       if (long === WHOLE && !this.idles()) return;
       const [w] = waiting.splice(best, 1);
       const id = this.next++;
       if (alone || job.kind === 'vehicle') this.sculptor ??= b;
-      const by = alone ? this.sculptor! : b;
-      const looks = (this.looks || alone) && isKept(job);
-      // (what there is in a world alone is not there before all of that is)
+      const by = alone && low > AT_ONCE ? this.sculptor! : b;
+      const looks = this.looks && isKept(job);
+      // (a vehicle as it is seen from near by is only there if somebody looked at it, and what there is in a
+      // world alone not before all of that is)
       const light = looks && !alone && (!('world' in job) || this.laid.has(job.world));
       const hands = light ? LIGHT : long;
       this.out.set(id, { ...w!, hands, by });

@@ -24,8 +24,10 @@ export class Full {
     /** Told what is wanted from now on. */
     private readonly keeps: (wants: number) => void,
   ) {
-    for (const b of document.querySelectorAll('[data-full]'))
+    for (const b of document.querySelectorAll<HTMLElement>('[data-full]')) {
       b.addEventListener('click', () => void this.turns());
+      b.hidden = false;
+    }
     document.addEventListener('fullscreenchange', () => {
       document.body.classList.toggle('full', this.on);
       // sent off with a swipe it is not to come back by itself
@@ -108,4 +110,28 @@ export class Watch {
       this.lock = null;
     }
   }
+}
+
+/** Lost so soon, in ms, after somebody came back it was gone while they were away. */
+const JUST = 4000;
+
+/** A phone takes the picture away from a page that was left for a while, and all that was ever drawn is
+ * gone with it. So the page is loaded anew, which is as quick as any later visit: by itself for whoever
+ * comes back to it, and once they tap for whoever was looking, or one that is lost again and again would
+ * never come to rest. */
+export function minds(picture: EventTarget, sorry: (what: string) => void): void {
+  let back = -Infinity;
+  let gone = false;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (gone) location.reload();
+    back = performance.now();
+  });
+  picture.addEventListener('webglcontextlost', () => {
+    gone = true;
+    if (document.hidden) return;
+    if (performance.now() - back < JUST) return location.reload();
+    sorry('The picture is gone. Tap to start again');
+    addEventListener('pointerup', () => location.reload(), { once: true });
+  });
 }

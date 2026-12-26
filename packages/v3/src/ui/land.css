@@ -1,0 +1,88 @@
+/* What there is until there is a picture (land.ts): no curtain, but the arena one gets to, soft, at the hour it
+ * is there, and then the picture comes out of it. It lies under the first screen, and its horizon where that
+ * picture has it, however high or wide the page is. (It is bigger than the page, as its rim is dark: there is
+ * nothing beside its last points for those to go over into) */
+#loading.land {
+  inset: -3%;
+  background: var(--land) 50% 36% / cover;
+  transition:
+    opacity 0.35s,
+    visibility 0s 0.35s;
+  z-index: auto;
+}
+#loading.land > :not(i) {
+  display: none;
+}
+/* (if it takes long until there is anything to do a block says that it is on its way) */
+#loading.land i {
+  width: 26px;
+  height: 26px;
+  background: var(--yellow);
+  box-shadow: 0 6px 0 #b98900;
+  animation: waits 0.5s 1.2s infinite alternate both cubic-bezier(0.3, 0, 0.6, 1);
+}
+#loading.land:is([hidden], :has(~ :is(#picker, #poster):not([hidden]))) i {
+  display: none;
+}
+@keyframes waits {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+#loading.land[hidden] {
+  display: grid !important;
+  opacity: 0;
+  visibility: hidden;
+}
+/* somebody new who holds the phone upright looks further down: the horizon is higher up */
+@media (max-aspect-ratio: 1/1) {
+  #loading.land:has(~ #poster:not([hidden])) {
+    background-position-y: 94%;
+    background-size: auto 130%;
+  }
+}
+
+/* ---- each of them in 52 points by 20: they are in here themselves, so they are there with the first paint */
+:root {
+  --land: url('./lands/arena-sunny.webp?inline');
+}
+:root[data-land='arena-golden'] {
+  --land: url('./lands/arena-golden.webp?inline');
+}
+:root[data-land='arena-rainbow'] {
+  --land: url('./lands/arena-rainbow.webp?inline');
+}
+:root[data-land='moon-sunny'] {
+  --land: url('./lands/moon-sunny.webp?inline');
+}
+:root[data-land='moon-dawn'] {
+  --land: url('./lands/moon-dawn.webp?inline');
+}
+:root[data-land='moon-nebula'] {
+  --land: url('./lands/moon-nebula.webp?inline');
+}
+:root[data-land='fair-sunny'] {
+  --land: url('./lands/fair-sunny.webp?inline');
+}
+:root[data-land='fair-sunset'] {
+  --land: url('./lands/fair-sunset.webp?inline');
+}
+:root[data-land='gulch-sunny'] {
+  --land: url('./lands/gulch-sunny.webp?inline');
+}
+:root[data-land='gulch-red'] {
+  --land: url('./lands/gulch-red.webp?inline');
+}
+:root[data-land='gulch-storm'] {
+  --land: url('./lands/gulch-storm.webp?inline');
+}
+:root[data-land='lake-sunny'] {
+  --land: url('./lands/lake-sunny.webp?inline');
+}
+:root[data-land='lake-pink'] {
+  --land: url('./lands/lake-pink.webp?inline');
+}
+:root[data-land='lake-north'] {
+  --land: url('./lands/lake-north.webp?inline');
+}

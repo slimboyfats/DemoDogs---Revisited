@@ -283,19 +283,24 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   of blocks when it is made, what one looks at first (`Scene.grows`, `inView`, world/rising.ts), while one picks a vehicle. PLAY fills up until it is all
   there, and what was tapped before there was anybody to hear it is done then (ui/early.ts). What the phone has kept is there at
   once, with nothing coming up (`opens` in main.ts). So whatever is new in an arena has to `grow` too, and to cost the page nothing before that picture.
+  Before that the arena itself is there, soft, from the first paint on and long before any script (ui/land.css: a picture of 52 points by 20 for each
+  arena at each hour, in the sheet itself; `keep` writes down which one is next, ui/land.ts), and the whole first screen lies over it (`land` in main.ts) before the
+  page makes anything else: what has no `picks` yet waits in `Early`. A new hour, sky or floor needs its picture made anew (`lands.sh` in `tools/w/opens` of
+  the shared folder; land.test.ts tells if one is missing, not if it is old), and a new button on that screen is to be tried with nothing behind it (`soontap.mjs` there).
 - **What opens a V3 page fast is an order.** The builders are sent for long before the page has read the rest of the
   game (work/crew.ts; builders.ts, for the web and for a page in one file), and each says `HERE` before it has either; the page
   waits for that before anything long, as one just sent for hears of no job while the page is busy.
   Whatever a script works out as it is read, every page and every builder waits for, in whatever arena: have it done
   once somebody asks. A world is laid out first, as plain data (`Layout` in world/layout.ts), and only what stands in it
   is sculpted (`needs` in work/shelf.ts), the longest first: a world's `things` lists what its rules put up later and
-  nothing else (`lay` says the rest), and game/opening.test.ts holds every arena to it. Each thing goes to the chip as
+  nothing else (`lay` says the rest), and game/opening.test.ts holds every arena to it. What one holds, wears or lets go has
+  no look from afar, as nobody sees any (`NEAR` in work/shelf.ts). Each thing goes to the chip as
   it comes (`soon`). What lies far off is there roughly, then quickly, then finely (`Vista` in world/vista.ts), and goes to the
   chip in one picture of twelve (`EVERY` in engine/plain.ts), as each time makes all its smaller copies anew. What a
   vehicle looks like is made once for the whole visit (`Stocks` in game/stocks.ts). What a chip has to answer keeps the
   page waiting: ask once (`ASKED` in engine/renderer.ts, `Kept.tries`), and have its programs made a few at a time (`primes`,
   `readies`). In a round half of the builders are kept free for what breaks (`LEISURE` in work/pool.ts). Judge a change by how long it is until the
-  curtain goes up and until PLAY is there, in turns with the one before, on a very first visit, after an update and later (`vs.mjs`, `later.mjs`),
+  curtain goes up and until PLAY is there, in turns with the one before, on a very first visit, after an update and later (`vs2.mjs`, `later.mjs`),
   and how long what broke waits (`waits.mjs`, all in `tools/w/opens` of the shared folder).
 - **In V3 everything has blocks to lose.** Whatever stands or drives is a `Solid` (world/solid.ts): it shares its
   model until it is hurt, then `bite` takes a ball of blocks out of its own `vol` at once and the `Mender` has a
@@ -742,7 +747,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   Big words lie over the picture only while nobody races; in a race they go in the line at the top (`Hud.say`). It
   has to fit 986x443, 771x306, 750x290 (the Claude app on Joel's phone) and upright 394x712. In a big window with a mouse all of
   it is bigger by `--big` (ui/big.css), and what is painted on a canvas asks `fine()` how finely. FULL SCREEN is `Full` (ui/phone.ts):
-  whatever bears `data-full` turns it on and off, an app that refuses it is told of in `#refused`. `Pace` (src/pace.ts) draws every picture of the screen or every other one,
+  whatever bears `data-full` turns it on and off, an app that refuses it is told of in `#refused`. A phone may take the picture away
+  from a page that was left for a while: nothing draws from then on, or it would pile up, and the page loads itself anew as one is back (`minds`). `Pace` (src/pace.ts) draws every picture of the screen or every other one,
   nothing in between, and gives up sharpness when it cannot keep up. Sound (`src/sound/`) is made of oscillators and
   noise, no recordings: an `Engine` for the driver and the two nearest others, tuned by `NOTES`, the `Crowd`, and a
   recipe a `Noise` in sound.ts; what is far off comes later and duller, and all of it is shut in while time is slow. What is
@@ -993,11 +999,14 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   way the whole goes there (engine/smooth.ts) and is lit by that (engine/polish.ts). It goes by names: what somebody wears has its own as it
   is handed to the chip (`r.upload(mesh, passes, 'arms-spike')`), or that alone stays coarse; whoever has another one stand there for a
   moment hands its `Look` to `Fines.stands` (`Swaps.looks`). Nobody sees one turn into the other, so ask in time (`readies`, `soon`, `may`,
+  `sits`); one builder makes it all (`sculptor` in work/pool.ts), but for what somebody waits for with nothing else to look at
+  (`AT_ONCE`): with that left to the one, the car on the first screen was coarse on a slow phone. A guess about a block by some of its cells saves nothing: each is asked about.
   `sits`); one builder makes it all (`sculptor` in work/pool.ts).
 - **Whoever is home in a V3 arena sees their own car there, and what they brought** (game/planet.ts, its numbers at the top). A planet is whole and never thinned to dots: it
   opens where it stands between the eye and one's own vehicle (`OPENS`, `GATE`), and is whole again a moment later. Of a load no more than 70 blocks go round it at a time (`COMES.most`), all others
   go up in one stream that drives along with whoever brings them (`RISES`): all of it going round was a cloud that hid car and planet for up to three seconds, eight to ten times a round. Only the
-  golden bone winds round it whole, in gold, and has the planet golden for four seconds (`GILDS`): it is the greatest thing one does in a round, and one saw next to nothing of it. Looks alone: which block
+  golden bone winds round it whole, in gold, and has the planet golden for four seconds (`GILDS`): it is the greatest thing one does in a round, and one saw next to nothing of it. From then on it is one of the planet's moons, small, and gone where it would be right before the eye
+  (`MOONS` in bone-look.ts): big ones round the dome hid the car at home and looked like the one everybody is after. Looks alone: which block
   is where is as it was. Judge a change by `homes.mjs`, `bonehome.mjs`, `throwhome.mjs` and `raidfilm.mjs` (`tools/w/far` of the shared folder), with the car before, under and behind its planet.
 - **What one smashes in a V3 arena goes to big blocks of itself, and what one drives through falls open** (`?burst=none`: neither). Small things go to 4 to 12
   blocks that tumble on with whoever hit them (game/bursts.ts; the builders cut up one of each kind as a round begins, so a new thing needs nothing for it). A house
@@ -1005,6 +1014,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   that hole is enough to bring it down: the rules let it stand for .4 s yet, and by then one is long past. It is looks alone (`chance`, never `roll`): what there is to get, and
   when, goes by the rules, and a round is the same with and without. Crumbs, panes and ice are few and big (`CRUMBS`, `PANES`): small ones are grit. Judge it by films from
   where one sits, each .05 s: one's own vehicle in sight all the way, nothing big before the eye, and all of it gone within two seconds.
+- **The domes of V3's arenas are clear glass, and what is in them stands out before their far side** (engine/domes.ts, its numbers at the top). Of the side before the eye there is next to nothing; the far
+  side is darker, in its own colour; only edges past which one sees are drawn, and they are white. From far off its colour is stronger and its edges are weaker (`AFAR`), as it is what one finds one's way by. Each
+  block has one colour all over, worked out for its corners: a dome that fills the picture is paid for by the point. No light lies about a planet: from inside that was a mist over one's own car for as long as one
+  was home. Judge a change in all five arenas, by day and by evening, from 420, 800 and 2,600 blocks and coming home: `globes.mjs`, `homing.mjs`, `domecost.mjs`, `globeshim.mjs` (`tools/w/domes` of the shared folder).
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

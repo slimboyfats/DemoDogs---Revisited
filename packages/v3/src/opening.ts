@@ -204,7 +204,7 @@ export class Opening implements Seen {
   }
 
   private readonly goes = (t: number): void => {
-    if (!this.on) return;
+    if (!this.on || this.r.gl.isContextLost()) return;
     requestAnimationFrame(this.goes);
     if (t - this.last < EACH) return;
     const dt = (t - this.last) / 1000;

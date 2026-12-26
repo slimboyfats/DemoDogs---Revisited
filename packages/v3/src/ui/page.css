@@ -93,7 +93,6 @@ ol {
   background: linear-gradient(var(--yellow) 0 0) no-repeat 0 0 / calc(var(--done, 0) * 100%) 100%
     #0b1734;
 }
-
 /* ---- slabs with a thick foot: whatever a finger is for */
 .slab {
   display: grid;

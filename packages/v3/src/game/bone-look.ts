@@ -23,7 +23,7 @@ import type { Vehicle } from './vehicle';
 
 /** How big its blocks are as it lies there, on somebody's roof, and as it goes round a planet it was brought
  * to. */
-const SIZES = { lies: 1.5, held: 0.95, mouth: 1.1, home: 0.8 } as const;
+const SIZES = { lies: 1.5, held: 0.95, mouth: 1.1, home: 0.6 } as const;
 /** How high over the ground it hangs, how far up and down it goes there, how fast, and how it leans. */
 const HANGS = { over: 10, bobs: 6, beats: 2.6, leans: 0.22 } as const;
 /** How far over a pile it is, and what is told of whoever has it over that. */
@@ -32,8 +32,9 @@ const OVER = 5;
 const GROWS = { from: 340, most: 2.3 } as const;
 /** How high up the line of light goes that says from anywhere where it is, and where it begins over it. */
 const LIGHT = { high: 620, from: 14 } as const;
-/** Those at home go round it: how far out beyond the dome, how high up, and how fast. */
-const ROUND = { out: 26, high: 150, turns: 0.35 } as const;
+/** Those at home are the moons of the planet there, small ones, and none is right before the eye: from `near` on they get
+ * smaller, and `gone` blocks off there is none. */
+const MOONS = { near: 420, gone: 180 } as const;
 /** For so long it is bigger as somebody gets it, and by how much; and it leaps up there from where it lay, in
  * so many seconds and so high. */
 const POPS = { lasts: 0.35, much: 0.7, leaps: 0.2, high: 46 } as const;
@@ -174,17 +175,20 @@ export class BoneLook {
     r.draw(h, chain(m, scaling(size), translation(-sx, -sy, -sz)));
   }
 
-  /** Those that are at home go round what is there: one sees how many. */
+  /** Those that are at home go round the planet with its belt: one sees from afar how many, and takes none of them for
+   * the one all are after. */
   private homes(r: Renderer): void {
     const { game, bout, bone } = this;
+    const [ex, ey, ez] = r.from;
     for (const p of bout.planets) {
       const n = bone.home[p.k]!;
-      const far = bout.arena.homes[p.k]!.r + ROUND.out;
       for (let i = 0; i < n; i++) {
-        const b = (i / n) * Math.PI * 2 + game.time * ROUND.turns * (p.k ? -1 : 1);
-        const [x, y] = [p.x + Math.cos(b) * far, p.y + Math.sin(b) * far];
-        const m = chain(translation(x, y, ROUND.high), rotation(2, b * 2.7), rotation(1, 0.35));
-        this.puts(r, m, SIZES.home, 0.5);
+        const [x, y, z] = p.moon(i / n);
+        const off = Math.hypot(x - ex!, y - ey!, z - ez!);
+        const size = SIZES.home * Math.min(1, (off - MOONS.gone) / (MOONS.near - MOONS.gone));
+        if (size < 0.08) continue;
+        const m = chain(translation(x, y, z), rotation(2, game.time * 1.3 + i), rotation(1, 0.35));
+        this.puts(r, m, size, 0.5);
       }
     }
   }

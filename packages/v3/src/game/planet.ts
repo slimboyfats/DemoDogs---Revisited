@@ -27,6 +27,8 @@ const TRIMMED = [
   (x: number, _: number, z: number) => Math.abs(z + x * 0.4) < 2.4,
   (x: number, _: number, z: number) => (x * 0.6 + z + 64) % 8 < 2.4,
 ] as const;
+/** So much of 255 all of it shines by itself: it hangs in the shade of its dome, and is what one looks at. */
+const SHINES = 50;
 /** What comes to it goes round it first: for so many seconds in all, on a way that lies aslant and so
  * far outside of it, once round if it would be less than `least` of a turn. No more than so many do so at
  * a time: a whole load of them was a cloud that hid the planet and whoever brought it. */
@@ -499,7 +501,7 @@ export class Planet implements Prey {
   draw(r: Renderer, eye: Vec3, me: Vec3): void {
     const { time } = this.game;
     const { x: mx, y: my } = this;
-    const mz = this.high + Math.sin(time * HANGS.beats + this.k * 2) * HANGS.bobs;
+    const mz = this.hangs();
     if (!r.sees(mx, my, mz, this.r * BELT.out + BELT.more + THROWS)) return;
     const dye = this.game.sides.home(this.k);
     // all of a golden bone that has a smaller number of its own is not of gold any more
@@ -520,7 +522,6 @@ export class Planet implements Prey {
     const off = Math.hypot(mx - eye[0], my - eye[1], mz - eye[2]) - this.r * BELT.out - BELT.more;
     if (off <= NEARS.near + NEARS.more + COMES.out) shrinks(ROWS, eye);
     r.cubes.takes(ROWS);
-    r.halos.add(mx, my, mz, this.r * 2.5 + 34, 0, 0, this.light, 0.2 + 0.05 * beats);
   }
 
   /** Which of its cubes one can see, and what each of them looks like: that is the same until one comes
@@ -548,7 +549,7 @@ export class Planet implements Prey {
       b[o + 7] =
         gold[k] && w >= gilt
           ? Swarm.lit(Swarm.paint(m[k]!, w & 3), GILDS.shines)
-          : Swarm.paint(tinted(dye, m[k]!, trims[k]), w & 3);
+          : Swarm.lit(Swarm.paint(tinted(dye, m[k]!, trims[k]), w & 3), SHINES);
       o += 8;
     }
   }
@@ -748,6 +749,21 @@ export class Planet implements Prey {
         ? Swarm.lit(Swarm.paint(this.m[k]!, own & 3), GILDS.shines)
         : Swarm.paint(tinted(dye, this.m[k]!), own & 3);
     }
+  }
+
+  /** How high up its middle is just now. */
+  private hangs(): number {
+    return this.high + Math.sin(this.game.time * HANGS.beats + this.k * 2) * HANGS.bobs;
+  }
+
+  /** Where one is that goes round it along with its belt, so much of a turn ahead of the first of them. */
+  moon(ahead: number): Vec3 {
+    const [tx, ty] = this.tilts;
+    const out = this.r * BELT.out + BELT.more;
+    const a = (this.game.time * BELT.turns + ahead * TAU) * (this.k ? -1 : 1);
+    const x = Math.cos(a) * out;
+    const y = Math.sin(a) * out;
+    return [this.x + x, this.y + y, this.hangs() + x * tx + y * ty];
   }
 
   /** What goes round it for good. */

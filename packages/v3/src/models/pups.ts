@@ -389,22 +389,24 @@ function whole(name: string, side: number): Volume {
   const v = new Volume(30, 24, 32);
   const [x0, y0] = [3, 12 - SEAT[1]];
   v.stamp(piece(name, side < 0 ? 'body' : side ? 'body1' : 'body0'), x0, y0, 0);
-  const up = NECK.body[2] - NECK.head[2];
-  v.stamp(head(of, name), x0 + 1, y0 - 1, Math.round(up));
+  const up = Math.round(NECK.body[2] - NECK.head[2]);
+  v.stamp(head(of, name), x0 + 1, y0 - 1, up);
+  // its ears, each the other one seen in a mirror: only where there are any is asked about them
   const it = ear(of);
   const { at, in: grown } = EARS[of.stands ? 'stands' : 'hangs'];
-  const [x, z] = [x0 + at[0], Math.round(up) + at[2]];
-  for (const s of [-1, 1])
-    v.shape((a, b, c, was) => {
+  const [x, z] = [x0 + at[0], up + at[2]];
+  const lies = Math.floor(x);
+  return v.shape(
+    (a, b, c, was) => {
       if (was) return was;
-      const out = (b - 12) * s - at[1];
-      const fall = z - c;
-      const m = of.stands
-        ? it.get(a - x + grown[0], out + grown[1], c - z + grown[2])
-        : it.get(out - fall * 0.32 + grown[0], x - a + 1, grown[2] - fall);
-      return m;
-    });
-  return v;
+      const out = Math.abs(b - 12) - at[1];
+      const high = Math.floor(c - z + grown[2]);
+      return of.stands
+        ? it.get(Math.floor(a - x + grown[0]), Math.floor(out + grown[1]), high)
+        : it.get(Math.floor(out - (z - c) * 0.32 + grown[0]), Math.floor(x - a + 1), high);
+    },
+    [lies - 5, 0, up, lies + 3, v.sy, v.sz],
+  );
 }
 /** Where the middle of the shoulders is in one that is all in one piece. */
 export const WHOLE: Vec3 = [3 + SEAT[0], 12, 0];

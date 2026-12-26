@@ -322,7 +322,8 @@ describe('what one sees of a planet', () => {
       for (let o = 0; o < n * 8; o += 8)
         all.push([f[o]!, f[o + 1]!, f[o + 2]!, f[o + 3]!, b[o + 7]!]);
     };
-    const r = { sees: () => true, cubes: { takes }, halos: { add: () => 0 } };
+    // (and nothing else: a light about it lay like a mist over whoever was in there)
+    const r = { sees: () => true, cubes: { takes } };
     planet.draw(r as unknown as Renderer, eye, me);
     return all;
   }
