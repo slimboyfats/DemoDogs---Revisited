@@ -41,10 +41,11 @@ const WAITS = 0.6;
  * minute and lost it then. */
 const SPARES = { teams: 1.1, solo: 0.7, least: 0.35, leads: 0.08 } as const;
 /** How many times as many cubes there are for those who are against people in what they smash: `as` for all of
- * them, and so much `more`, or less, the further their side is behind, or ahead. Nobody sees that, and it is what to
- * turn when people win too often or too seldom, as nothing else here does much. With a tenth more of `as` people win
- * some five rounds of a hundred fewer; with more of `more` those who drive well win less, and somebody new more. */
-const FINDS = { teams: { as: 1.1, more: 0.8 }, solo: { as: 1, more: 0 } } as const;
+ * them, and so much `more`, or less, the further their side is behind, or ahead, but `least` of it always. Nobody sees
+ * that, and it is what to turn when people win too often or too seldom, as nothing else here does much. With a tenth
+ * more of `as` people win some four rounds of a hundred fewer; with more of `more` those who drive well win less, and
+ * somebody new does not. */
+const FINDS = { teams: { as: 1, more: 1 }, solo: { as: 1, more: 0 }, least: 0.4 } as const;
 /** How far from the middle of the pitch, towards whoever is behind, the golden bone comes down. */
 const BONE = 600;
 /** It is a wide pitch, and nobody can be shot at or run into where there is nobody: what those
@@ -214,7 +215,8 @@ export class Evens {
   finds(v: Vehicle): number {
     if (v.driven || !this.against(v)) return 1;
     const { as, more } = FINDS[this.bout.rules];
-    return as * (this.game.world.rivals.finds ?? 1) * (1 - more * this.lead(v, 0));
+    const much = Math.max(FINDS.least, 1 - more * this.lead(v, 0));
+    return as * (this.game.world.rivals.finds ?? 1) * much;
   }
 
   /** How far along the pitch from its middle the golden bone comes down. */

@@ -352,7 +352,7 @@ const LAKES = {
   loot: 'ice',
   // no thumb holds on ice as they do: with rivals as fast as anywhere people won four rounds of ten here, and six or
   // seven everywhere else
-  rivals: { pace: 0.92 },
+  rivals: { pace: 0.9 },
   arena: LAKE,
 } as const;
 /** Those to gather blocks in: each place is played in two ways. */
