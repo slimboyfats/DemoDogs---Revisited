@@ -146,6 +146,8 @@ const TOPPLES = { spin: 3.1, up: 45 } as const;
  * of what one set off oneself there one feels. */
 const WHOLE = 2.4;
 const OWN = 0.25;
+/** Seconds until something that is to be in the next step, and not in this one. */
+const NEXT = 1e-5;
 /** How many missiles everybody sets out with in an arena, and with how many one comes back; and how
  * far a blast reaches, in its own size, for those it sets off in the air. */
 const ARMED = { first: 2, again: 1 } as const;
@@ -1813,7 +1815,8 @@ export class Game {
       if (!lumps.includes(s.part.name)) this.tear(v, s, kind === 'post' ? 1 : 1.8, lumps);
     for (const name of lumps)
       this.smash(v, v.rig.part(name), mass > 12 && kind !== 'post' ? 16 : 11);
-    this.blast(x, y, v.z + 9, mass < 1 ? 15 : mass < 3 ? 23 : 28, by, v);
+    // (its blast is a step later: with all it had on it that was more than fits into one picture)
+    this.later(NEXT, x, y, v.z + 9, mass < 1 ? 15 : mass < 3 ? 23 : 28, by);
   }
 
   /** A part of a vehicle goes to so many pieces, all over the place. */

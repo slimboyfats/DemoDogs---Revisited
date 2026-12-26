@@ -13,10 +13,10 @@ import { cube, sq } from '../engine/exact';
 import { apply, within, type Mat4 } from '../engine/math';
 import type { Brush } from '../engine/batch';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
-import { sent } from '../engine/spent';
+import { sent, spent } from '../engine/spent';
 import type { Area } from '../engine/area';
 import { COARSE, type Crowd, type Distant, type Shaped } from '../engine/shaped';
-import type { Volume } from '../engine/volume';
+import { Volume } from '../engine/volume';
 import type { Errands } from '../work/errands';
 import type { Kind } from './kinds';
 
@@ -97,6 +97,9 @@ export type Told<T = void> = (x: number, y: number, z: number, m: number) => T;
 
 /** What whole things weigh, by their blocks. */
 const weights = new WeakMap<Volume, Weight>();
+
+/** The blocks of a thing that is gone, and had some of its own. */
+export const NO_BLOCKS = new Volume(1, 1, 1);
 
 /**
  * One thing of blocks in the world: a crate, a tree, a car's body, a piece knocked off something.
@@ -377,13 +380,23 @@ export class Solid {
     if (this.gone) r.kept.coats.drop(this);
   }
 
-  /** Give its own picture back to the renderer: it is not drawn any more. */
+  /** Give its own picture back to the renderer: it is not drawn any more. What it had of its own is
+   * given back as well: left to the browser, the blocks of what broke were half of all that lay about
+   * until it cleared up. */
   free(r: Renderer): void {
     this.gone = true;
+    if (this.own) this.empties();
     if (this.h !== this.model.h) r.release(this.h);
     if (this.rough && this.rough !== this.model.rough) r.release(this.rough);
     letGo(r, this.distant);
     this.distant = this.asOf = null;
+  }
+
+  /** Nobody asks for its blocks any more. */
+  protected empties(): void {
+    spent(this.vol.cells);
+    this.vol = NO_BLOCKS;
+    this.own = false;
   }
 
   /** Every block it ever lost is back: it is what its model is again. */

@@ -17,7 +17,8 @@ describe('a script without lists that only name several things at once', () => {
   });
 
   it('goes into what is worked out there, and into what is around it', () => {
-    const was = 'for (const v of l) { [v.x, v.y] = [g(() => { const [p, q] = [1, 2]; return p + q; }), 0]; }';
+    const was =
+      'for (const v of l) { [v.x, v.y] = [g(() => { const [p, q] = [1, 2]; return p + q; }), 0]; }';
     expect(unlisted(was)).toBe(
       'for (const v of l) { { const $0 = g(() => { const p = 1, q = 2; return p + q; }), $1 = 0; v.x = $0; v.y = $1; } }',
     );
@@ -33,7 +34,7 @@ describe('a script without lists that only name several things at once', () => {
       'const [a, b] = [...l, 2];',
       'const [[a], b] = [x, 2];',
       'const got = ([a, b] = [1, 2]);',
-      'if (x) y = [1, 2] = [a];',
+      'y = [a, b] = [1, 2];',
     ])
       expect(unlisted(was)).toBe(was);
   });

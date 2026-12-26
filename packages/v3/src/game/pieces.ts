@@ -48,6 +48,8 @@ export class Piece extends Solid {
     weight: Weight,
     /** The picture that goes with it when it goes, if it is nobody else's. */
     private readonly mine: Handle | null,
+    /** Whether the blocks it began with are nobody else's either. */
+    private readonly lone: boolean,
   ) {
     super(model, m.slice());
     this.mid = weight.middle;
@@ -193,6 +195,9 @@ export class Piece extends Solid {
   override free(r: Renderer): void {
     super.free(r);
     if (this.mine) r.release(this.mine);
+    if (!this.lone) return;
+    this.vol = this.model.vol;
+    this.empties();
   }
 }
 
@@ -217,7 +222,7 @@ export class Pieces {
       kind: { hold: 'loose', brittle, light },
       scale,
     };
-    return this.add(new Piece(model, chain(whole, translation(...bit.at)), bit, h));
+    return this.add(new Piece(model, chain(whole, translation(...bit.at)), bit, h, true));
   }
 
   /** A whole thing that comes loose as it is: what it was is gone from where it stood. `kind`: how
@@ -225,11 +230,13 @@ export class Pieces {
   fromSolid(s: Solid, kind = s.model.kind): Piece {
     const mine = s.own && s.h !== s.model.h ? s.h : null;
     const model: Model = { ...s.model, vol: s.vol, h: s.h, rough: null, count: s.left, kind };
-    const p = new Piece(model, s.m, s.weight, mine);
+    const p = new Piece(model, s.m, s.weight, mine, s.own);
     [p.per, p.due, p.by] = [s.per, s.due, s.by];
-    // the picture of it goes with the piece; what is left behind has nothing of its own
+    // the picture of it goes with the piece, and its blocks; what is left behind has nothing of its own
     if (s.rough && s.rough !== s.model.rough) this.r.release(s.rough);
     s.gone = true;
+    s.own = false;
+    s.vol = s.model.vol;
     s.h = s.model.h;
     s.rough = s.model.rough;
     return this.add(p);
