@@ -907,7 +907,7 @@ export class Renderer {
     this.halos.send();
     this.marks.send(gl);
     this.pools.send(gl);
-    this.plain.send(UNIT.u_plain);
+    this.plain.send(UNIT.u_plain, this.thorough);
     if (some) {
       this.plain.tells();
       this.screens.send((x, y, z, r) => this.tries || this.sees(x, y, z, r));
@@ -1204,7 +1204,7 @@ export class Renderer {
       all.sort(eye, side.way);
       const calls = all.pick(PASS.far, { at: eye });
       all.send(UNIT.u_things);
-      this.plain.send(UNIT.u_plain);
+      this.plain.send(UNIT.u_plain, true);
       shows(gl, UNIT.u_clouds, afar.clouds);
       sets(gl, gl.CULL_FACE, true);
       const p = programs.far.use();
