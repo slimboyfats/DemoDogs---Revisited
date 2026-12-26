@@ -105,7 +105,8 @@ function onTier(t: Tier, main: number, r = 0, at = r): Crowd {
       if (UPS.some((k) => within(u, k - 3, k + 7)) || dice(i, row, foot + 1) > 0.92) continue;
       const k = dice(i, row, foot + 2);
       const own = dice(i, row, foot + 3);
-      const shirt = k < 0.8 ? main : SHIRTS[Math.floor(k * 45) % SHIRTS.length]!;
+      const shirt =
+        k < 0.62 ? main : k < 0.8 ? M.white : SHIRTS[Math.floor(k * 45) % SHIRTS.length]!;
       const look = Math.floor(k * 97);
       l.push({
         x: long / 2 + off,
@@ -204,16 +205,16 @@ function mast(): Volume {
 }
 
 export const BOARD = { long: 156, deep: 7, high: 25 } as const;
-/** Paint, letters, and what they say. Those along a pitch are light and all alike: the pitch ends there
- * and that is all there is to know. Those behind a home are in its colour. */
+/** Paint, letters, and what they say. Those along a pitch are teal and white by turns, and nobody's: the
+ * pitch ends there and that is all there is to know. Those behind a home are in its colour, but darker
+ * than whoever drives by there. */
 const PAINTS = {
-  board0: [M.white, M.bench, 'DEMODOGS'],
-  board1: [M.white, M.bench, 'WOOF WOOF'],
-  board2: [M.white, M.bench, 'FETCH IT'],
-  board3: [M.white, M.bench, 'GOOD BOY'],
-  // (as pale as the seats behind them: whoever drives by there is of the full colour)
-  'board-blue': [M.benchBlue, M.white, 'TOP DOG'],
-  'board-orange': [M.benchOrange, M.white, 'BIG DOG'],
+  board0: [M.white, M.tealDark, 'DEMODOGS'],
+  board1: [M.teal, M.white, 'WOOF WOOF'],
+  board2: [M.white, M.tealDark, 'FETCH IT'],
+  board3: [M.teal, M.white, 'GOOD BOY'],
+  'board-blue': [M.navy, M.white, 'TOP DOG'],
+  'board-orange': [M.orangeDark, M.white, 'BIG DOG'],
 } as const;
 export type Board = keyof typeof PAINTS;
 /** How many of them there are for where nobody is at home. */
@@ -255,24 +256,26 @@ interface Side {
   readonly says: string;
 }
 
-/** Behind each home all is in its colour, so that one sees from anywhere which way that is; along the
- * sides all is light and nobody's, and what is before it stands out. */
+/** Behind each home all is in its colour, so that one sees from anywhere which way that is, its seats
+ * and walls darker than a vehicle of that side; along the sides all is teal, which is nobody's, and
+ * what is before it stands out. (Seats there are no darker than shirts: from afar the heads of so many
+ * dogs flicker against dark ones.) */
 const SIDES: Readonly<Record<'blue' | 'orange' | 'plain', Side>> = {
   blue: {
-    shirts: M.benchBlue,
+    shirts: M.blue,
     roofs: M.blue,
-    seats: M.benchBlue,
-    walls: M.blue,
+    seats: M.navy,
+    walls: M.navy,
     says: 'DEMODOGS',
   },
   orange: {
-    shirts: M.benchOrange,
+    shirts: M.orange,
     roofs: M.orange,
-    seats: M.benchOrange,
-    walls: M.orange,
+    seats: M.orangeDark,
+    walls: M.orangeDark,
     says: 'WOOF WOOF',
   },
-  plain: { shirts: M.bench, roofs: M.bench, seats: M.bench, walls: M.tealDark, says: '' },
+  plain: { shirts: M.teal, roofs: M.tealDark, seats: M.teal, walls: M.tealDark, says: '' },
 };
 
 /** Something of each tier there is, by its name: for a side, and for a corner (`-bend`), where its

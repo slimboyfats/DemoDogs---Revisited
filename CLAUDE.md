@@ -203,9 +203,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   model of its own (`fan`), from afar all of one stand are one mesh beside the stand's (`joined`, engine/joined.ts; the
   thing's `Model.crowd`), dogs of a few boxes made for that, simpler the further off (`DOES`). In such a mesh the fourth
   number of a rectangle says whose it is, so each still hops by itself: `Cheers` (engine/cheers.ts) here and `CROWD` in
-  the shaders are one and the same sum, the wave that goes round an arena included. Behind a home they and their seats are of its
-  colour, but so pale that a vehicle of that side stands off them (`Place.home`, `ENDS`, `HOLDS`; from afar the material `jersey`),
-  and along the sides light and of nobody's colour (`SHIRTS`): one sees which way is home, and they never pull at the eye. So are the
+  the shaders are one and the same sum, the wave that goes round an arena included. Behind a home they are of its
+  colour, on seats and walls darker than a vehicle of that side (`Place.home`, `ENDS`, `HOLDS`; from afar the material `jersey`),
+  and along the sides teal, mint and white, nobody's colour (`SHIRTS`): one sees which way is home, and they never pull at the eye. So are the
   cloths the stadium's fans hold over their heads (models/tifo.ts: calm, bold and cheap, as whoever is under one is not drawn: `Spot.bare`). Other small things best seen from afar are made that way too:
   anew out of a few flat colours, light over dark (the firs of the lake), not cut out of the big ones.
 - **A V3 shader says how finely it reads each texture.** One that says nothing is told no more than eleven bits of a number
@@ -214,8 +214,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   of a face to its points is at most 15 rows, as no phone promises more. engine/shaders.test.ts holds them to both.
   Nothing is drawn by what iPhones do not have (`WEBGL_multi_draw`).
 - **What stands round a V3 arena's driver costs the page next to nothing.** Grass that stands (engine/blades.ts) is told
-  only which squares of the ground there are: the chip works out where each blade is, in the colour of the ground at its
-  foot, so a line, a path or a burnt hole has none. A world has it if its `Light.breeze` blows; `World.tufts` says on
+  only which quarters of the squares of the ground may have any (`quarters` in engine/soil.ts): the chip works out where each
+  blade is, in the colour of the ground at its foot, so a line, a path or a burnt hole has none. A world has it if its `Light.breeze` blows; `World.tufts` says on
   what sand dry ones grow instead (that is decided here, by the same dice: `tuftsOf`). Wheels press it flat (`Trodden`,
   from game/tracks.ts) and the waves of `Gusts` run through it. It leaves no depth behind and is drawn before marks and
   pools, so those lie over it. The four big screens of an arena are one sheet of lamps (`Lamps`, engine/lamps.ts),
@@ -245,7 +245,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   12,000 cost what 4,000 did. Fire and smoke (engine/puffs.ts) are still moved by the page, and cost the chip far more.
 - **A V3 world seen from behind the vehicle is seen whole** (`World.arena`; `Still.whole`): the ground near the eye is
   painted as anywhere (`reach`), the rest of it is one picture, a point as broad as four blocks (engine/plain.ts), and
-  one goes over into the other. A thing far off is drawn with bigger blocks (`Distant`, `Renderer.size`), beyond the
+  one goes over into the other. A thing far off is drawn with bigger blocks (`Distant`, `Renderer.size`), but on each of
+  their faces is what the four of its own small ones there have (`meshFiner`), and glass is glass there too: without that
+  signs and windows were smears until one was close, and a greenhouse a blue box ("things dont look good unless im close").
+  So a new thing is looked at from the start line as well, and just before and after it comes near. Beyond the
   world lies land in blocks (engine/afar.ts: none that no eye gets to see, `seenFrom`; mountains are world/ranges.ts) under
   a sky with clouds of blocks (engine/skies.ts), and all of it fades into the haze. Far
   things are lit as near ones are (`thrown` in shaders.ts: what the ground throws back at them), or all changes colour
@@ -508,7 +511,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   along what stands in its way, bursts and rains cubes where one pushed it, and half a minute later the next one lands. Rivals do it all too: how they
   leap over what is in the way and when they let themselves fall is `Leaps` (game/leaps.ts), what the rocket is worth to
   them `Rocket.offers`, and they leave it alone at first, so that whoever drives has a go at it. The ground is in
-  heights (`Lies` in world/ground.ts), cream white with blue-grey seas and bright rays out of the craters, the sky has no air
+  heights (`Lies` in world/ground.ts), cream white with blue-violet seas and bright rays out of the craters, the sky has no air
   in it (engine/space.ts: stars, a band of lit clouds, and the earth, laid out of squares). Judge a change by whole rounds: every vehicle leaps about twenty times in one, one or two are up there at a
   time, and a slam from up there is seen coming. A stand-in for a thumb has to slam too (`tools/w/things`, `SLAM=1`): each for
   themselves one that never does wins no round at all, and one that comes down on three others every second.
@@ -537,7 +540,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   edge of the picture says when it comes at one. Half a minute later a tower is pushed up out of the ground again. For
   whom nobody drives a tower is a rock like any other unless they mean it (`means`): first they brought down twenty-five
   rows a round by running into them; now a side goes for one of those that hit a planet or somebody, and then rests
-  (`RESTS`). What stands there and lies far off is red rock in layers; the ground is not: cream, with a broad pale band of rose or
+  (`RESTS`). What stands there and lies far off is red rock in layers; the ground is not: golden sand, with a broad band of clay or
   lilac here and there (`STRATA`), as whoever drives was lost on red, orange and violet. Gold and gems are in the hearts of the
   towers (`ORES`), a lake of white salt lies about each dome (`SALT`). A steam train goes round it all, and the gold
   trains cross it on two lines (`GOLD`) no tower stands on. Judge a change
@@ -557,7 +560,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`SLICK` in world/scene.ts, `ICE` in game/vehicle.ts): it turns as anywhere, goes on the old way for a while, and a
   slide fills the tank; a thumb has to be answered sooner there (`BEHIND.round` in input/hands.ts), or one swings to and
   fro past what one points at. The world's `ice` has the renderer draw all that stands on it once more upside down, near
-  the eye, before the ground (`Still.ice`, `MIRROR`), and the ground lets through what is green as mint in it (`ICE` in
+  the eye, before the ground (`Still.ice`, `MIRROR`), and the ground lets through what is green or turquoise in it (`ICE` in
   shaders.ts; blue is a side's); what is drawn as `sunk` (`Renderer.sunk`) is under it. Under the ice there is water (`Under` in
   world/water.ts), so a hole fills up; a dig there is `cold` (white cracks and no soot: `CRACKS` in world/ground.ts), and
   a world that `freezes` has its holes shut again after so many seconds (game/freezes.ts, `Land.swap`), never over
@@ -753,13 +756,36 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   its last point (domes.ts) and leaves that number alone. Colours are worked out in half the digits (`ROUGHLY`, engine/digits.ts): a
   phone does two of those in the time of one. Places, ways, distances, the clock and dice say `highp`. No computer shows a mistake
   there: `HALF=1` in the tools (`w/lib.mjs`) draws with a chip that goes by it.
+- **What is small in V3's picture is calm** (Joel: "things don't look good unless I'm close"). A line a point wide between blocks two points
+  wide is grain, so (`SMALL` in engine/shaders.ts) a point has as much of a line in it as lies there, of the lines every second goes as
+  blocks get small, then every second of what is left, and two colours of one side go over into each other; where bigger blocks take over
+  (`LEAST`) nothing of that is left, so nothing jumps. For it a rectangle says where it begins in its thing (over its two sizes in
+  `face.y`, near by only: `many()` leaves that alone). Far off a side narrower than a point (`wide` in `FAR_VS`) is lit as all is that one
+  sees about it, or it comes and goes. And what a low sun does to the sides that look back at it is bring out their own colour (`over` in
+  `blockFS`): with white over it a blue car was pale in the evening and a black hat grey. Judge such things where one sits, point for
+  point, in every light and as one drives by: `w/edges/phone.mjs`, `trio.sh` (the car at the start, by evening and by day) and
+  `w/q/shimmer.mjs` in the tools.
 - **A V3 program is told of a picture in one go**, as each call costs a phone about as much as the next, however little it says. Where
   the eye is, the light, the haze, the clock and all else that more than one of them asks for lie in two lists (`FACTS`, `TINTS` in
   engine/facts.ts); every shader begins with those (`KNOWN`, in `HEAD`), has a name for each and declares none of them. Something new of
   that sort is a line in `FACTS` and a `put` in `Renderer.writes`. The rest goes by `one` to `four`, `shows` and `corners` (engine/gl.ts),
   which say nothing that is known already; nobody unbinds corners, so whoever says something of any calls `corners` first. Judge a change
   by `w/cpu/same.mjs` in the tools (calls a picture, by whom, which of them for nothing) and `told.mjs` (whether each program knows what
-  it did in another build).
+  it did in another build). Whatever is turned on or off goes by `sets`, never by `gl.enable`, or it does not know how things stand;
+  each page of meshes has two places of its own for its textures, from `FREE` on (engine/kept.ts), so a new texture that is
+  looked up in every picture takes one below that.
+- **All that is new goes to V3's chip before the first stroke of a picture** (`Renderer.frame`). A phone puts a picture together tile by
+  tile, and one that writes into a texture in the middle of that has to wait for all that reads it, or to make a copy. So what the
+  painter is told of the ground lies in small tables that are filled in turns, never one that was read a moment ago (engine/soils.ts), and
+  whatever else has something to send does it there too. `w/gpu/speed/mids.mjs` in the tools names whoever writes later than that: only the
+  painted ground's own copies may.
+- **What stands far off in a V3 arena is worked out only now and then** (engine/sites.ts): where each thing stands is told to the chip once,
+  what there is to draw of it holds until the eye has gone a sixteenth of the way to it, and a picture puts the lists of those it sees
+  one after another, no more. They are rows of numbers in one long list and not objects, as going to see some hundreds of small objects
+  took longer than all that was done with them. For the same reason all kinds of things have the same fields (`ALL` in
+  world/kinds.ts): what is asked of things of many shapes is looked for each time. Judge a change to what a picture costs the page by
+  `w/cpu/beside.mjs` (both builds play the same round at the same time, eight times: three parts in 100 are chance), and look at
+  `seq.mjs` (each call of one picture, in order). What a chip like that of Joel's phone makes of a shader is told by `w/ir3`.
 - **What is dear on Joel's phone only Joel's phone tells**, and what is cheap here is dear there: there drawing each point four times was
   2 ms of 7, a picture put together out of the last few took longer than one drawn whole, WebGPU than WebGL, and four fifths of a
   picture go by corners, calls and passes and not by its points. Its chip changes its clock with load and heat, so two builds are held
@@ -805,7 +831,11 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   Whatever only stands about there is of neither side's colour (world/colours.test.ts; first parked cars, rovers and huts were), and the one great
   thing of an arena is red and white. How hard a block is lies in its material (`tough`), so what is painted anew has one as hard, or a round is
   another one than on a phone that has not got it yet.
-  All else is pale and calm (ground, stands, what lies beyond), and what is there for show alone is small, soon gone, and the less the less it
+  All else is calm (ground, stands, what lies beyond), and calm is little noise and neither side's colour, never pale: the first go at it
+  washed all out and had the haze begin twice as near, and Joel said "things dont look good unless im close to it". So whoever changes a
+  floor, a stand or a `haze` holds it against the game that is on the web, at his phone's size, in all five arenas, far things first
+  (`moods.mjs` there, and `afar.py` in `tools/w/far` for how much colour and contrast is left of them).
+  What is there for show alone is small, soon gone, and the less the less it
   matters there (`matters`): throw it by `fx.air` and `fx.bit` (`LESS`, `CRUMBS` in fx/effects.ts). `?clear=none`: none of what is decided as it
   is drawn. Judge a change by where the eye goes in whole rounds, busy moments above all, and by how loud a bare floor is: a tenth of it as in
   the stadium, never over a seventh (`see.mjs`, `pull.py`, `floors.mjs` in `tools/w/six/picture` of the shared folder).

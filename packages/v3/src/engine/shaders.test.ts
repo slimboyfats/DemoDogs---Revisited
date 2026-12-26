@@ -32,6 +32,19 @@ describe('what the shaders ask of a chip', () => {
     expect(n).toBeGreaterThan(30);
   });
 
+  it('leaves alone what else is told with how many faces a rectangle has each way', () => {
+    // (over those two numbers lies where it begins in its thing: coats were painted with the wrong blocks once)
+    let n = 0;
+    for (const [file, text] of Object.entries(SOURCES))
+      for (const [line, coat] of text.matchAll(/(v_coat = .*)?face\.y >> 10.{0,9}/g)) {
+        n++;
+        // (a coat hands all of it on, and the program that is given it takes that apart)
+        if (!coat) expect(line, file).toMatch(/>> 10\) & 1023u$/);
+      }
+    expect(n).toBeGreaterThan(3);
+    expect(S.thingFS()).toContain('v_coat.z & 1023');
+  });
+
   it('has a colour worked out in as many bits as it needs, and no more', () => {
     // (a phone takes twice as long over the others, and nothing here ever shows that)
     const all = [S.blockFS(), S.thingFS(), S.FAR_FS, S.paneFS(), S.CUBE_FS, S.HALO_FS];

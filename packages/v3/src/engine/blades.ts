@@ -10,15 +10,21 @@ import { Trodden, TRODDEN } from './trodden';
 
 /** So many blades to a side of a square of the ground, one to each cell of it. */
 const SIDE = 20;
+/** A square is told of in quarters, so many blades to a side: more of what is not in the picture, or where
+ * nothing grows, is left out before the chip hears of it. */
+const PART = SIDE / 2;
+const WIDE = SQUARE / 2;
 /** How far off there are any, whoever looks from near by, and more of the way for who does from afar. */
 const REACH = { least: 420, more: 0.55 } as const;
 /** And tufts so many times as far: there are few of them, and one would see where they end. */
 const FURTHER = 1.6;
 /** They are drawn those far off first: for so many ways to look there is an order of its own. */
 const WAYS = 8;
-/** The further off a square is, the fewer of its blades are there: each list has half as many as the
- * one before. */
-const LISTS = 4;
+/** The further off a quarter is, the fewer of its blades are there: how many of them all each list has. */
+const SHARES = [1, 0.72, 0.44, 0.2] as const;
+const LISTS = SHARES.length;
+/** They are put in order by how far off they are, in so many steps. */
+const STEPS = 256;
 /** The most waves of air that go through it at once, and how fast they go. */
 export const BLOWN = 4;
 const SPEED = 620;
@@ -27,23 +33,23 @@ const FINE = 760;
 /** Where it grows in tufts, one is so many of them by as many, and so many of those go to a side of a
  * square; and these are the numbers that say where there are more of them. */
 const TUFT = 5;
-/** More squares than there ever are. */
-const ROOMY = 1 << 14;
 const TUFTS = SIDE / TUFT;
 const GROUPS = [0.013, 0.008, -0.006, 0.011] as const;
-/** What is told of each square, or tuft: its corner, which picture of the ground is its own, and which
- * of its tufts it is. */
+/** What is told of each quarter, or tuft: which square it is in, two numbers; which of its quarters it is, or
+ * of its tufts; and which pictures of the ground are that square's own (`PAGES` for the fine one). */
 const EACH = 4;
-/** Where it does not grow in tufts a square is told of once. */
-const ONE: readonly number[] = [0];
+const PAGES = 9;
 /** More squares than any world has from its south to its north. */
 const SPREAD = 4096;
-/** When each blade of a square goes, the first of them near by, the last far off: two next to each
+/** When each blade of a quarter goes, the first of them near by, the last far off: two next to each
  * other never do at once. */
 const RANK = [0.7548777, 0.5698403] as const;
+/** A blade reaches no further than that from its foot, whichever way it leans. */
+const LEANS = 12;
 
-/** From the middle of a square to its corners. */
-const HALF = SQUARE * 0.71;
+/** From the middle of a quarter to its corners, and of a square. */
+const HALF = WIDE * 0.71;
+const ALL = SQUARE * 0.71;
 /** How many of the blades there are left so far off, the whole reach being 1. */
 const left = (far: number): number => {
   const t = Math.min(1, Math.max(0, far * 2 - 1));
@@ -71,6 +77,13 @@ export function tuftsOf(x: number, y: number, many: number): number[] {
   return all;
 }
 
+/** The same list, with twice the room. */
+function wider<T extends Int16Array | Uint8Array>(l: T, of: new (n: number) => T): T {
+  const more = new of(l.length * 2);
+  more.set(l);
+  return more;
+}
+
 /**
  * Grass that stands: blades about the place the picture is about, no more of them than one can tell
  * apart, each in the colour of the ground at its foot as that was painted, light and shade and all. So
@@ -93,26 +106,31 @@ export class Blades {
   /** Where there are none in this picture, as something lies there: its middle, the way it goes, and
    * half of how long and how wide it is. */
   private readonly under = new Float32Array(8);
-  /** From how far off the eye there are none, in the picture there is to be. */
+  /** From how far off the eye there are none, in the picture there is to be; where that is, what shuts the
+   * picture in, and how near to each side of it a quarter is when some of it may be in there. */
   private reach = 0;
+  private eye: Vec3 = [0, 0, 0];
+  private planes: Float64Array = new Float64Array(0);
+  private readonly near = new Float64Array(8);
   private readonly p: Program;
   private vao: WebGLVertexArrayObject | null = null;
   private list: WebGLBuffer | null = null;
-  /** The squares of ground there are to be some on, four numbers each: its corner, its picture, how far
-   * off it is; and what is told of them, those furthest off first. */
-  private squares = new Float64Array(EACH * 64);
-  private many = 0;
-  private order = new Float64Array(64);
-  private told = new Float32Array(EACH * 256);
-  /** How many squares, or tufts, go by each of the lists, and how many that is; and how many of all the
-   * blades there can be there are, 0 to 1. */
-  private readonly goes = new Int32Array(LISTS + 1);
+  /** What is told of the quarters, or tufts, there are to be; how far off each is, in steps; and all of
+   * that once more, those furthest off first. */
+  private parts = new Int16Array(EACH * 512);
+  private steps = new Uint8Array(512);
+  private told = new Int16Array(EACH * 512);
   private n = 0;
+  /** How many there are of each step. */
+  private readonly counts = new Int32Array(STEPS);
+  /** How many go by each of the lists; and how many of all the blades there can be there are, 0 to 1. */
+  private readonly goes = new Int32Array(LISTS + 1);
   private share = 1;
   /** Which tufts each square has, those of them that were asked for, by where it is (`many` is one
    * number for all of a world); and what those of that world are, and the colours of that. */
   private readonly tufts = new Map<number, readonly number[]>();
   private known: Tufts | null = null;
+  private sown = false;
   private of = new Float32Array(0);
   /** Where in the order of the corners each list begins, and how many blades it has. */
   private readonly lists: { from: number; n: number }[] = [];
@@ -129,26 +147,76 @@ export class Blades {
     return this.p.done;
   }
 
-  /** Begin a picture whose eye is so far away from what it is about. */
-  begin(away: number, tufts = false): void {
+  /** Begin a picture: where its eye is, what shuts it in, and how far away it is from what it is about.
+   * `tufts`: what grows on this world's ground, where that is not green. */
+  begin(eye: Vec3, planes: Float64Array, away: number, tufts?: Tufts): void {
+    this.sown = tufts !== undefined;
+    if (tufts && this.known !== tufts) {
+      this.known = tufts;
+      this.tufts.clear();
+      this.of = Float32Array.from(
+        [...tufts.on, ...tufts.of].flatMap((m) => linear(materialOf(m).color)),
+      );
+    }
     this.reach = (REACH.least + away * REACH.more) * (tufts ? FURTHER : 1);
-    this.many = 0;
+    this.eye = eye;
+    this.planes = planes;
+    for (let p = 0; p < planes.length; p += 4)
+      this.near[p >> 2] =
+        planes[p + 3]! + (Math.abs(planes[p]!) + Math.abs(planes[p + 1]!)) * (WIDE / 2) + LEANS;
+    this.none();
   }
 
-  /** There is a square of the ground, `far` off, painted on that page (`NEARER`: and on a fine one). */
-  square(x: number, y: number, page: number, far: number): void {
-    if (far >= this.reach + HALF) return;
-    const o = this.many++ * EACH;
-    if (o === this.squares.length) {
-      const more = new Float64Array(o * 2);
-      more.set(this.squares);
-      this.squares = more;
+  private none(): void {
+    this.n = 0;
+    this.counts.fill(0);
+    this.goes.fill(0);
+  }
+
+  /** There is a square of the ground, painted on that page (`NEARER`: and on a fine one). `grows`: in which
+   * of its quarters anything does. */
+  square(a: number, b: number, page: number, grows: number): void {
+    const { reach, eye, sown } = this;
+    const own = (page % NEARER) | (Math.floor(page / NEARER) << PAGES);
+    const x = a * SQUARE;
+    const y = b * SQUARE;
+    if (sown) {
+      const far = Math.hypot(x + WIDE - eye[0], y + WIDE - eye[1], eye[2]);
+      if (far >= reach + ALL) return;
+      const l = this.on(x, y);
+      for (let k = 0; k < l.length; k++) this.put(a, b, l[k]!, own, far / (reach + ALL));
+      return;
     }
-    const { squares } = this;
-    squares[o] = x;
-    squares[o + 1] = y;
-    squares[o + 2] = page;
-    squares[o + 3] = far;
+    const { planes, near } = this;
+    for (let k = 0; k < 4; k++) {
+      if (!(grows & (1 << k))) continue;
+      const u = x + ((k & 1) + 0.5) * WIDE;
+      const v = y + ((k >> 1) + 0.5) * WIDE;
+      let p = 0;
+      while (p < planes.length && planes[p]! * u + planes[p + 1]! * v + near[p >> 2]! >= 0) p += 4;
+      if (p < planes.length) continue;
+      const far = Math.hypot(u - eye[0], v - eye[1], eye[2]);
+      if (far < reach + HALF) this.put(a, b, k, own, far / (reach + HALF));
+    }
+  }
+
+  /** One of its quarters, or tufts, `far` off: 1 is where there are none any more. */
+  private put(a: number, b: number, which: number, own: number, far: number): void {
+    const i = this.n++;
+    if (i === this.steps.length) {
+      this.parts = wider(this.parts, Int16Array);
+      this.steps = wider(this.steps, Uint8Array);
+      this.told = new Int16Array(this.parts.length);
+    }
+    const { parts } = this;
+    const o = i * EACH;
+    parts[o] = a;
+    parts[o + 1] = b;
+    parts[o + 2] = which;
+    parts[o + 3] = own;
+    const step = (far * STEPS) | 0;
+    this.steps[i] = step;
+    this.counts[step]!++;
   }
 
   /** None are to grow through what lies there, `a` being the way it goes. */
@@ -158,61 +226,44 @@ export class Blades {
 
   /** Tell the chip where there are to be any, and what lies flat: before anything of the picture is drawn.
    * `high`: how many points high that is. */
-  send(high: number, now: number, all: boolean, tufts?: Tufts): void {
-    const { gl, squares, units, many: count } = this;
-    this.n = 0;
-    if (!count) return;
-    this.trodden.send(gl, units['u_trodden']!, now, all);
-    const many = (this.share = Math.min(1, Math.max(0.35, high / FINE)));
-    if (tufts && this.known !== tufts) {
-      this.known = tufts;
-      this.tufts.clear();
-      const all = [...tufts.on, ...tufts.of];
-      this.of = Float32Array.from(all.flatMap((m) => linear(materialOf(m).color)));
-    }
-    // those far off first, and of those there are fewer blades: how many squares go by each list
-    if (this.order.length < count) this.order = new Float64Array(count * 2);
-    const order = this.order.subarray(0, count);
-    // how near and which, as one number
-    for (let i = 0; i < count; i++) order[i] = i - Math.round(squares[i * EACH + 3]! * 64) * ROOMY;
-    order.sort();
-    const { goes } = this;
-    goes.fill(0);
-    // room for all there can be of them
-    const most = count * (tufts ? TUFTS * TUFTS : 1) * EACH;
-    if (this.told.length < most) this.told = new Float32Array(most * 2);
-    const { told } = this;
-    let n = 0;
-    for (let i = 0; i < count; i++) {
-      const o = (((order[i]! % ROOMY) + ROOMY) % ROOMY) * EACH;
-      const x = squares[o]!;
-      const y = squares[o + 1]!;
-      const page = squares[o + 2]!;
-      let l = ONE;
-      if (tufts) l = this.on(x, y, tufts.many);
-      else {
-        const stays = many * left(Math.max(0, squares[o + 3]! - HALF) / this.reach);
-        if (stays <= 0) continue;
-        goes[Math.min(LISTS - 1, Math.max(0, 31 - Math.clz32(1 / stays)))]!++;
-      }
-      for (let k = 0; k < l.length; k++, n += EACH) {
-        told[n] = x;
-        told[n + 1] = y;
-        told[n + 2] = page;
-        told[n + 3] = l[k]!;
-      }
-    }
-    this.n = n / EACH;
+  send(high: number, now: number, all: boolean): void {
+    const { gl, units, n, parts, steps, counts, goes, told, reach } = this;
     if (!n) return;
-    if (tufts) goes[LISTS] = this.n;
+    this.trodden.send(gl, units['u_trodden']!, now, all);
+    this.share = Math.min(1, Math.max(0.35, high / FINE));
+    // those far off first, and of those there are fewer blades: where those of each step begin
+    let at = 0;
+    for (let s = STEPS - 1; s >= 0; s--) {
+      const many = counts[s]!;
+      counts[s] = at;
+      if (!many) continue;
+      at += many;
+      goes[this.sown ? LISTS : this.shorter((s / STEPS) * (reach + HALF) - HALF)]! += many;
+    }
+    for (let i = 0; i < n; i++) {
+      const to = counts[steps[i]!]!++ * EACH;
+      const o = i * EACH;
+      told[to] = parts[o]!;
+      told[to + 1] = parts[o + 1]!;
+      told[to + 2] = parts[o + 2]!;
+      told[to + 3] = parts[o + 3]!;
+    }
     this.vao ??= this.lay();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.list);
-    gl.bufferData(gl.ARRAY_BUFFER, this.told, gl.STREAM_DRAW, 0, n);
+    gl.bufferData(gl.ARRAY_BUFFER, told, gl.STREAM_DRAW, 0, n * EACH);
   }
 
-  /** Draw them all. `ahead`: which way the eye looks; `point`: how broad a point of the screen is one
+  /** By which list those go whose nearest blade is so far off: the shortest that has all there are of them. */
+  private shorter(far: number): number {
+    const stays = this.share * left(Math.max(0, far) / this.reach);
+    let l = LISTS - 1;
+    while (l > 0 && SHARES[l]! < stays) l--;
+    return l;
+  }
+
+  /** Draw them all, no depth being written. `ahead`: which way the eye looks; `point`: how broad a point of the screen is one
    * block off. */
-  draw(lit: (p: Program) => void, ahead: Vec3, point: number, tufts?: Tufts): void {
+  draw(lit: (p: Program) => void, ahead: Vec3, point: number): void {
     const { gl, goes, n, vao } = this;
     if (!n || !vao) return;
     shows(gl, this.units['u_trodden']!, this.trodden.tex!);
@@ -222,8 +273,8 @@ export class Blades {
     const [x, y] = [ahead[0] / flat, ahead[1] / flat];
     p.four('u_blades', y, -x, point, this.reach);
     p.one('u_many', this.share);
-    p.one('u_tufts', tufts?.many ?? 0);
-    if (tufts) gl.uniform3fv(p.u('u_of'), this.of);
+    p.one('u_tufts', this.sown ? this.known!.many : 0);
+    if (this.sown) gl.uniform3fv(p.u('u_of'), this.of);
     gl.uniform4fv(p.u('u_under'), this.under);
     p.many('u_blows', this.blows);
     if (this.blows) {
@@ -233,29 +284,27 @@ export class Blades {
     corners(gl, vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.list);
     const way = Math.round((Math.atan2(y, x) * WAYS) / (2 * Math.PI) + WAYS) % WAYS;
-    gl.depthMask(false);
     let first = 0;
     for (let list = LISTS; list >= 0; list--) {
       const many = goes[list]!;
       if (!many) continue;
       const { from, n: blades } = this.lists[way * (LISTS + 1) + list]!;
-      gl.vertexAttribPointer(0, EACH, gl.FLOAT, false, EACH * 4, first * EACH * 4);
+      gl.vertexAttribIPointer(0, EACH, gl.SHORT, EACH * 2, first * EACH * 2);
       gl.drawElementsInstanced(gl.TRIANGLES, blades * 6, gl.UNSIGNED_SHORT, from * 12, many);
       first += many;
     }
-    gl.depthMask(true);
   }
 
   /** Which tufts a square has: asked for each of them in every picture, so by a number. */
-  private on(x: number, y: number, many: number): readonly number[] {
+  private on(x: number, y: number): readonly number[] {
     const key = (x / SQUARE) * SPREAD + y / SQUARE;
     let l = this.tufts.get(key);
-    if (!l) this.tufts.set(key, (l = tuftsOf(x, y, many)));
+    if (!l) this.tufts.set(key, (l = tuftsOf(x, y, this.known!.many)));
     return l;
   }
 
-  /** What there is to a square: four corners a blade. For every way to look there is a list of all of
-   * them, one of half as many and so on, and one of those of a tuft. */
+  /** What there is to a quarter: four corners a blade. For every way to look there is a list of all of
+   * them, one of fewer and so on, and one of those of a tuft. */
   private lay(): WebGLVertexArrayObject {
     const { gl, lists } = this;
     const vao = gl.createVertexArray();
@@ -278,8 +327,8 @@ export class Blades {
         from += cells.length;
       };
       // (a little more than those: the chip works out by itself which of them there are)
-      for (let k = 0; k < LISTS; k++)
-        put(SIDE, (x, y) => (x * RANK[0] + y * RANK[1]) % 1 < 1 / (1 << k) + 0.01);
+      for (const share of SHARES)
+        put(PART, (x, y) => (x * RANK[0] + y * RANK[1]) % 1 < share + 0.01);
       put(TUFT, () => true);
     }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
@@ -289,7 +338,7 @@ export class Blades {
 
   /** Forget what was told of this picture. */
   end(): void {
-    this.many = 0;
+    this.none();
     this.blows = 0;
     this.under.fill(0);
   }
@@ -297,7 +346,7 @@ export class Blades {
 
 const BLADES_VS = `${HEAD}
 ${LIGHTS}
-layout(location=0) in vec4 a_square;    // its corner, its picture, which of its tufts this is
+layout(location=0) in ivec4 a_part;    // its square; which of its quarters this is, or of its tufts; its pictures
 uniform vec4 u_blades;         // which way is across the picture; how broad a point is one off; how far off there are any
 uniform float u_many;          // how many of them there are
 uniform vec4 u_under[2];       // what lies there: its middle and the way it goes, half its length and width
@@ -327,8 +376,8 @@ vec4 dice(inout uint n) {
 // the ground at a place of the square, a little blurred, out of its fine picture if it has one
 vec4 painted(vec2 l) {
   vec2 at = (l + ${RIMS.paint.toFixed(1)}) / ${(SQUARE + RIMS.paint * 2).toFixed(1)};
-  float near = floor(a_square.z / ${NEARER.toFixed(1)});
-  return near > 0.0 ? textureLod(u_near, vec3(at, near - 1.0), 2.0) : textureLod(u_paint, vec3(at, a_square.z), 1.0);
+  int near = (a_part.w & 0xffff) >> ${PAGES};
+  return near > 0 ? textureLod(u_near, vec3(at, near - 1), 2.0) : textureLod(u_paint, vec3(at, a_part.w), 1.0);
 }
 // how something level looks out in the sun, as the ground is painted (painter.ts)
 vec3 sunny(vec3 c) { return shown((c + 0.022) * SUN * u_sun.z + (c + 0.035) * SKY); }
@@ -339,31 +388,32 @@ void main() {
   v_color = vec3(0.0);
   v_tone = vec3(1.0);
   v_on = vec2(0.0);
-  int cell = gl_VertexID >> 2, corner = gl_VertexID & 3, which = int(a_square.w);
+  int cell = gl_VertexID >> 2, corner = gl_VertexID & 3, which = a_part.z;
   bool tufts = u_tufts > 0.0;
-  ivec2 q = tufts ? ivec2(which % ${TUFTS}, which / ${TUFTS}) * ${TUFT} + ivec2(cell % ${TUFT}, cell / ${TUFT}) : ivec2(cell % ${SIDE}, cell / ${SIDE});
-  ivec2 own = ivec2(a_square.xy) / ${SQUARE} * ${SIDE} + q;
+  ivec2 q = tufts ? ivec2(which % ${TUFTS}, which / ${TUFTS}) * ${TUFT} + ivec2(cell % ${TUFT}, cell / ${TUFT})
+    : ivec2(which & 1, which >> 1) * ${PART} + ivec2(cell % ${PART}, cell / ${PART});
+  ivec2 own = a_part.xy * ${SIDE} + q;
   uint seed = uint(own.x * 7919 + own.y * 104729);
   vec4 roll = dice(seed), more = dice(seed), whose = vec4(0.0);
   vec2 l = (vec2(q) + roll.xy) * ${(SQUARE / SIDE).toFixed(3)}, core = vec2(0.0), heart = l;
   if (tufts) {
     // each of its place and size, and more of them here than there
-    ivec2 one = ivec2(a_square.xy) / ${SQUARE} * ${TUFTS} + q / ${TUFT};
+    ivec2 one = a_part.xy * ${TUFTS} + q / ${TUFT};
     uint its = uint(one.x * 6151 + one.y * 98317) + 7u;
     whose = dice(its);
     heart = (vec2(q / ${TUFT}) + 0.2 + 0.6 * whose.xy) * ${((SQUARE / SIDE) * TUFT).toFixed(3)};
     core = vec2(q % ${TUFT}) - ${((TUFT - 1) / 2).toFixed(1)} + roll.xy - 0.5;
     l = heart + core * (0.7 + 0.7 * whose.w);
   }
-  vec2 foot = a_square.xy + l, by = foot - u_under[0].xy;
+  vec2 foot = vec2(a_part.xy * ${SQUARE}) + l, by = foot - u_under[0].xy;
   if (all(lessThan(abs(vec2(dot(by, u_under[0].zw), dot(by, vec2(-u_under[0].w, u_under[0].z)))), u_under[1].xy))) return;
   float far = distance(vec3(foot, 0.0), u_eye);
-  // of those beside the picture nothing more is worked out: it is a square that is in it, and not all of that
+  // of those beside the picture nothing more is worked out: it is a quarter that is in it, and not all of that
   vec4 on_ = u_vp * vec4(foot, 0.0, 1.0);
   float room = on_.w + 24.0 + 24.0 * max(length(vec3(u_facts[0].x, u_facts[1].x, u_facts[2].x)), length(vec3(u_facts[0].y, u_facts[1].y, u_facts[2].y)));
   if (max(abs(on_.x), abs(on_.y)) > room) return;
   float stays = (1.0 - smoothstep(0.5, 1.0, far / u_blades.w)) * 1.25 * (tufts ? 1.0 : u_many)
-    - fract(dot(vec2(q), vec2(${RANK[0]}, ${RANK[1]})));
+    - fract(dot(vec2(q % ${PART}), vec2(${RANK[0]}, ${RANK[1]})));
   if (stays <= 0.0) return;
   vec4 t = painted(l);
   float green = clamp((t.g - max(t.r, t.b * 1.25)) * 6.0, 0.0, 1.0);
