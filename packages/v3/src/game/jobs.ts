@@ -23,6 +23,10 @@ const PEOPLE: Readonly<Record<Job, number>> = { hunter: 1.7, thief: 0.05, guard:
 /** A guard has nothing to do further than `far` from the middle of its dome: that is worth only so much of it. Whoever
  * of the others is no further off than `near` is what it is there for, so many times as much. */
 const STAYS = { far: 1500, much: 0.12, near: 1050, keen: 3.2 } as const;
+/** Once it has been in there a thief has something else to do, for so many seconds where both sides have as much: for up
+ * to `most` where its own is far ahead, and for less where that is behind (`Evens.raids`). Less: it robs one all the
+ * time. With no more of a rest than the others have it came every 27 seconds, and that lost a new driver their round. */
+const STEALS = { rests: 26, most: 60 } as const;
 
 /** What each of them wears for that. */
 const WEARS: Readonly<Record<Job, Sign>> = { hunter: 'horns', thief: 'cap', guard: 'shield' };
@@ -121,6 +125,16 @@ export class Jobs {
     if (job !== 'guard' || what === 'home' || what === 'bone') return much;
     const home = this.bout.home(this.game.vehicles[who]!)!;
     return Math.hypot(x - home.x, y - home.y) > STAYS.far ? much * STAYS.much : much;
+  }
+
+  /** For how many seconds one stays away once it has been in what the others have at home; null: as anybody does. */
+  rests(who: number): number | null {
+    if (this.at(who) !== 'thief') return null;
+    const { bout, game } = this;
+    return Math.min(
+      STEALS.most,
+      STEALS.rests / Math.max(0.05, bout.evens.raids(game.vehicles[who]!)),
+    );
   }
 
   /** And somebody of the others: `holds`: they have the golden bone, and that is everybody's business. */

@@ -534,7 +534,7 @@ export class Fetcher implements Mind {
     this.out = v.speed > RUNS.least ? Math.atan2(v.vy, v.vx) : v.a;
     this.until = time + RUNS.on;
     if (goal.kind === 'planet' && !this.bout.twists.is('raid'))
-      this.rests(goal.x, goal.y, RAIDS.rests);
+      this.rests(goal.x, goal.y, this.bout.jobs.rests(this.own) ?? RAIDS.rests);
     return true;
   }
 

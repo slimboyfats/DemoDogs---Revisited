@@ -52,6 +52,23 @@ describe('what each of three rivals is there for', () => {
     expect(jobs.wears(me)).toBeNull();
   });
 
+  it('has the thief stay away for a while after a raid, the longer the further its side is ahead', () => {
+    const stage = alone();
+    const { game } = stage;
+    const { jobs } = game.bout!;
+    const rests = (job: string): number | null =>
+      jobs.rests(game.vehicles.findIndex((v) => jobs.of(v) === job));
+    expect(rests('hunter')).toBeNull();
+    const even = rests('thief')!;
+    expect(even).toBeGreaterThan(20);
+    stage.has(1 - game.me.team, 5000);
+    run(game, 0.7);
+    expect(rests('thief')).toBeGreaterThan(even * 1.5);
+    stage.has(game.me.team, 9000);
+    run(game, 0.7);
+    expect(rests('thief')).toBeLessThan(even * 0.8);
+  });
+
   it('leaves one of two mates with whoever drives, and the other one at home', () => {
     const { game } = alone();
     const { me } = game;

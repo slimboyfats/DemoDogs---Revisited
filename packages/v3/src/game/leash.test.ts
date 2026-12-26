@@ -18,9 +18,15 @@ function wing(): Vehicle {
   return is()!;
 }
 
-/** So many seconds on, whoever drives standing on the open lawn and the mate so far beside them, both of them going on
- * that fast; all others are aside but whoever is named. */
-function goes(seconds: number, off = 200, fast = 0, others: readonly Vehicle[] = []): void {
+/** So many seconds on, whoever drives standing on the open lawn, or at that place, and the mate so far beside them,
+ * both of them going on that fast; all others are aside but whoever is named. */
+function goes(
+  seconds: number,
+  off = 200,
+  fast = 0,
+  others: readonly Vehicle[] = [],
+  [x0, y0]: readonly [number, number] = [-600, 700],
+): void {
   const { game, me } = stage;
   const mate = wing() ?? game.vehicles.find((v) => v.team === me.team && v !== me)!;
   const from = game.time;
@@ -30,10 +36,10 @@ function goes(seconds: number, off = 200, fast = 0, others: readonly Vehicle[] =
       aside(v, k);
       game.bout!.tricks.gives(v, 0);
     }
-    const x = -600 + (game.time - from) * fast;
+    const x = x0 + (game.time - from) * fast;
     for (const [v, y] of [
-      [me, 700],
-      [mate, 700 + off],
+      [me, y0],
+      [mate, y0 + off],
     ] as const) {
       Object.assign(v, { x, y, a: 0, vx: fast, vy: 0, spin: 0, ahead: fast, special: null });
       game.bout!.tricks.gives(v, 0);
@@ -128,6 +134,24 @@ describe('the leash between whoever drives and a mate', () => {
     goes(1.6, 200, 420);
     goes(1, 200, 0);
     expect(me.load!.n).toBeGreaterThan(had + 20);
+  });
+
+  it('saws a slice out of what the others have brought home, and that comes along', () => {
+    tied();
+    const { me, game } = stage;
+    const planet = stage.has(1 - me.team, 1500);
+    // (what sets off for it is there after a moment)
+    goes(1.6);
+    const [n, had] = [planet.n, me.load!.n];
+    // it goes by on one side and the mate on the other, neither of them into it
+    const at = [planet.x - 200, planet.y - planet.r - 40] as const;
+    goes(0.8, 2 * planet.r + 80, 480, [], at);
+    const out = n - planet.n;
+    expect(out).toBeGreaterThan(40);
+    expect(out).toBeLessThan(500);
+    // out of their dome with it
+    goes(1.5, 200, 0, [], [planet.x - Math.sign(planet.x) * 700, planet.y]);
+    expect(me.load!.n).toBeGreaterThan(had + out / 2);
   });
 
   it('is between two friends too, and each has what it gets hold of nearer to them', () => {

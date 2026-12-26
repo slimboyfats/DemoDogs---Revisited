@@ -27,9 +27,10 @@ const DRAWN = { each: 6, slower: 3, most: 1100, from: -40 } as const;
 const EDGE = 90;
 /** It drives so that the leash is of use: past somebody of the others, or past what stands there, on the far side of
  * them as seen from whoever it keeps by. How often it looks for that, in seconds; how many seconds before they are
- * there, how many it takes to get to their other side (`late`), and how far off their way; how far beyond that it goes by; and how far to the side at the least and the most,
- * and how many times as much there has to be on the other side for it to cross over; and what somebody of the others
- * is worth to it, besides what they carry, in cubes. */
+ * there, how many it takes to get to their other side (`late`), and how far off their way; how far beyond that it
+ * goes by; how far to the side at the least and the most; how far ahead it looks for what stands there; how many
+ * times as much there has to be on the other side for it to cross over; and what somebody of the others is worth to
+ * it, besides what they carry, in cubes. */
 const SWEEPS = {
   every: 0.2,
   soon: 3,
@@ -46,10 +47,9 @@ const SWEEPS = {
 const CROSSES = { on: 190, near: 90 } as const;
 /** Somebody of the others no further off than that from whoever it keeps by, and who does not go by them faster than
  * so, is what the leash is for: it gets out beyond them, on one side, and then swings through behind them, so that the
- * line goes over them. How many seconds it
- * thinks ahead, how far beyond them, how wide it goes round them and then on past, and how far off at the most. Whoever
- * is right before the nose of one who drives, that near to straight ahead, is theirs. And how much rather it goes for
- * whoever is after them, in blocks, and stays with the one it is at. */
+ * line goes over them. How many seconds it thinks ahead, how far beyond them, how wide it goes round them and then on
+ * past, and how far off at the most. Whoever is right before the nose of one who drives, that near to straight ahead,
+ * is theirs. And how much rather it goes for whoever is after them, in blocks, and stays with the one it is at. */
 const ROUNDS = {
   from: 350,
   soon: 0.25,

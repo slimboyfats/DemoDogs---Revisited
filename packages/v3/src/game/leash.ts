@@ -34,6 +34,10 @@ const HIT: Hit = { part: 0.34, least: 16, hard: 150, spoils: 0.85 };
 /** Through what is big it is drawn like a wire through cheese: how thick a slice is out of it, how far apart the
  * bites are that make it, and how many seconds there are between two of them. */
 const CUTS = { r: 8, every: 10, rests: 0.07 } as const;
+/** What the others have brought home it saws a slice out of: how far up it gets as that hangs over it, how thick the
+ * slice is, how many seconds there are between two bites of it, how many cubes each of those has at the most, and no
+ * slower than that does it cut. More: it is worth more to go there with a mate. */
+const SAWS = { over: 48, r: 21, rests: 0.04, most: 44, from: 110 } as const;
 /** How wide a strip of what lies about it takes along, how fast that flies up, and how many of it a step. */
 const RAKES = { wide: 12, up: 120, most: 14 } as const;
 /** All that a mate has on it whom nobody drives runs along it to whoever does, from so many seconds on: that part of
@@ -62,6 +66,9 @@ export interface Leash {
   due: number;
   /** How far beside itself it was drawn there by whoever ran into it, up as well. */
   pull: Vec3;
+  /** When it has the next bite of what the others have brought home, and where along it, 0 to 1. */
+  bites: number;
+  saw: number;
 }
 
 /** Whose is what it gets hold of so far along it, 0 to 1. */
@@ -161,7 +168,8 @@ export class Leashes {
         if (!this.bout.wings.holds(by, mate)) continue;
         if (game.time < (this.came.get(mate) ?? -9) + RESTS) continue;
         if (this.bout.housed(by, by.x, by.y) || this.bout.housed(mate, mate.x, mate.y)) continue;
-        all.push({ by, mate, t: 0, shakes: TREMBLES, at: 1, due: 0, pull: [0, 0, 0] });
+        const pull: Vec3 = [0, 0, 0];
+        all.push({ by, mate, t: 0, shakes: TREMBLES, at: 1, due: 0, pull, bites: 0, saw: 0 });
         game.noise('hook', mate.x, mate.y, by === game.me ? 0.45 : 0.2);
       }
   }
@@ -202,6 +210,7 @@ export class Leashes {
     });
     for (const [s, k] of things) this.catches(l, s, k, a, b, goes(k));
     this.rakes(l, a, b, goes(0.5));
+    if (game.time >= l.bites && Math.hypot(...goes(0.5)) > SAWS.from) this.saws(l, a, b);
     for (const o of game.vehicles) {
       if (!o.alive || o.safe > 0 || !bout.foes(by, o)) continue;
       if (bout.housed(o, o.x, o.y) || this.spares(o)) continue;
@@ -230,6 +239,38 @@ export class Leashes {
         a[1] + ((b[1] - a[1]) * k) / parts,
       ];
       scrap.rakes(...at(i), ...at(i + 1), wide, most, ...on, up, whose(l, (i + 0.5) / parts));
+    }
+  }
+
+  /** What the others have brought home, wherever it goes through that or close under it. */
+  private saws(l: Leash, a: Vec3, b: Vec3): void {
+    const { game, bout } = this;
+    const [dx, dy, dz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const long = Math.hypot(dx, dy);
+    for (const p of bout.planets) {
+      if (p.k === l.by.team || !p.n) continue;
+      const mid = ((p.x - a[0]) * dx + (p.y - a[1]) * dy) / sq(long);
+      const off = Math.hypot(a[0] + dx * mid - p.x, a[1] + dy * mid - p.y);
+      if (off > p.r) continue;
+      const half = Math.sqrt(sq(p.r) - sq(off)) / long;
+      const [from, till] = [Math.max(0, mid - half), Math.min(1, mid + half)];
+      if (from >= till) continue;
+      // now here, now there, all along it and up into it
+      l.bites = game.time + SAWS.rests;
+      l.saw = (l.saw + 0.618) % 1;
+      const k = from + (till - from) * l.saw;
+      const up = SAWS.over * ((l.saw * 7.3) % 1);
+      const [x, y, z] = [a[0] + dx * k, a[1] + dy * k, a[2] + dz * k + up];
+      const by = whose(l, k);
+      const n = bout.scrap.grabs(x, y, z, SAWS.r, SAWS.most, by);
+      if (!n) continue;
+      if (l.shakes < TREMBLES * 0.8) {
+        game.noise('cut', x, y, by === game.me ? 0.9 : 0.4);
+        game.noise('spill', x, y, by === game.me ? 0.8 : 0.4);
+      }
+      game.fx.jolt(x, y, 1 + n * 0.03);
+      // it is caught in there, and bent up by that
+      [l.shakes, l.at, l.pull] = [TREMBLES, (from + till) / 2, [0, 0, SAWS.over * 0.7]];
     }
   }
 
@@ -335,7 +376,7 @@ export class Leashes {
 
   *print(): Generator<number> {
     yield this.all.length;
-    for (const { t, by, mate } of this.all)
-      for (const n of [t, this.game.who(by), this.game.who(mate)]) yield n;
+    for (const { t, by, mate, saw } of this.all)
+      for (const n of [t, this.game.who(by), this.game.who(mate), saw]) yield n;
   }
 }
