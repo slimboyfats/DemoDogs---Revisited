@@ -59,6 +59,16 @@ export class List {
     this.floats = more;
     this.bytes = new Uint32Array(more.buffer);
   }
+
+  /** Those of another list lie behind the ones of this, which does not count them. */
+  follows(l: List): void {
+    const from = this.n * SIZE;
+    const long = l.n * SIZE;
+    while (this.floats.length < from + long) this.grow();
+    const { bytes: to } = this;
+    const { bytes: of } = l;
+    for (let i = 0; i < long; i++) to[from + i] = of[i]!;
+  }
 }
 
 /**
@@ -209,16 +219,16 @@ export class Swarm {
       g.speck(f[o]!, f[o + 1]!, f[o + 2]!, f[o + 3]! * 0.7 + f[o + 6]! * 0.5);
   }
 
-  /** Hand the list to the graphics chip: `draw` may then be called for each pass. */
+  /** Hand the list to the graphics chip: `draw` may then be called for each pass. All of it goes there in
+   * one: where one asks for room first, a browser fills that with nothing and sends that as well. */
   send(): void {
     const { gl, casts, bare, n } = this;
     if (!n) return;
+    const all = casts.n ? casts : bare;
+    if (all === casts) casts.follows(bare);
     this.turn = (this.turn + 1) % 3;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vaos[this.turn]!.buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, n * SIZE * 4, gl.DYNAMIC_DRAW);
-    if (casts.n) gl.bufferSubData(gl.ARRAY_BUFFER, 0, casts.floats, 0, casts.n * SIZE);
-    if (bare.n)
-      gl.bufferSubData(gl.ARRAY_BUFFER, casts.n * SIZE * 4, bare.floats, 0, bare.n * SIZE);
+    gl.bufferData(gl.ARRAY_BUFFER, all.bytes, gl.DYNAMIC_DRAW, 0, n * SIZE);
   }
 
   /** Draw them all, or only those that throw a shadow. */

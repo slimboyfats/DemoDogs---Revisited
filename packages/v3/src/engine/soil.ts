@@ -118,6 +118,38 @@ const all = new Uint8Array(FULL);
 /** All four bytes of a column at once, the first of them being the least. */
 const wide = new Uint32Array(all.buffer);
 
+const some = new Uint8Array(COLUMNS * COLUMNS * 2);
+/** The same, both bytes of a column at once. */
+const pairs = new Uint16Array(some.buffer);
+
+/** What is on top of each column of a thin one and how light it is, a byte each: all there is to know of one
+ * that is level. It lies there until the next one is asked for. */
+export function inTwo(soil: Soil): Uint8Array {
+  let light = LIGHT;
+  for (let j = 0, k = 0; j < COLUMNS; j++) {
+    const row = k;
+    for (let at = rowAt(soil, TOPS, j); k < row + COLUMNS; at += 2) {
+      const own = soil[at]!;
+      const end = row + soil[at + 1]!;
+      // (as in `inFull`: the second of two that share a byte, all pairs, and the first)
+      if (k & 1) pairs[k++] = own | ((soil[light++]! & 0xf0) << 4);
+      for (; k + 1 < end; k += 2) {
+        const two = soil[light++]!;
+        pairs[k] = own | ((two & 0x0f) << 8);
+        pairs[k + 1] = own | ((two & 0xf0) << 4);
+      }
+      if (k < end) pairs[k++] = own | ((soil[light]! & 0x0f) << 8);
+    }
+  }
+  return some;
+}
+
+/** What the stalks of what grows there are made of. */
+export const stemOf = (soil: Soil): number => soil[isThin(soil) ? STEM : 7]!;
+
+/** How high the highest of that is. */
+export const grownTo = (soil: Soil): number => (isThin(soil) ? 0 : soil[3]!);
+
 /** Any of them in full. What comes of a thin one lies there until the next one is asked for. */
 export function inFull(soil: Soil): Uint8Array {
   if (!isThin(soil)) return soil;

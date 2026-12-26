@@ -276,8 +276,7 @@ export class Signs {
     this.turn = (this.turn + 1) % 3;
     const { vao, buffer } = this.vaos[this.turn]!;
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, n * SIZE * 4, gl.DYNAMIC_DRAW);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.floats, 0, n * SIZE);
+    gl.bufferData(gl.ARRAY_BUFFER, this.floats, gl.DYNAMIC_DRAW, 0, n * SIZE);
     shows(gl, units.u_sheet, tex);
     const p = this.program.use();
     p.three('u_page', 2 / page.w, 2 / page.h, width / page.w);
