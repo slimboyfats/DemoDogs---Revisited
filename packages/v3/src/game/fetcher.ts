@@ -65,7 +65,7 @@ const LOCKED = { near: 90, slow: 70, after: 1.6, rests: 5 } as const;
 const HOPS = { fast: 260, far: 330 } as const;
 /** What there is to be had of a foe besides its pile, the most a planet gives at one go, and what
  * crates and plates are worth, in cubes; and a crate while its own trick is there. */
-const WORTH = { foe: 45, planet: 1100, arms: 110, more: 28, pad: 40 } as const;
+const WORTH = { foe: 45, planet: 1100, arms: 110, more: 28, pad: 80 } as const;
 /** How far off it still thinks of somebody, of things, and of crates and plates; and how fast it
  * gets anywhere, about, in blocks a second. */
 const SEES = { foe: 1500, thing: 1100, crate: 1300, fast: 380 } as const;
@@ -447,7 +447,7 @@ export class Fetcher implements Mind {
     if (v.boost < 0.4)
       for (const p of bout.pads.all)
         if (far(p.x, p.y) < SEES.crate && bout.pads.there(p))
-          weigh({ kind: 'pad', x: p.x, y: p.y }, p.x, p.y, WORTH.pad * (p.big ? 2 : 1));
+          weigh({ kind: 'pad', x: p.x, y: p.y }, p.x, p.y, WORTH.pad);
     game.world.near(v.x, v.y, SEES.thing, (s) => {
       const { hold, launches } = s.model.kind;
       if (hold === 'none' || launches === 'row' || bout.rim(s)) return;

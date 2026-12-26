@@ -195,7 +195,7 @@ describe('who has played a few rounds', () => {
     const lake = blankGame('bruiser', undefined, 'lake').game;
     lake.twist = ['none'];
     begins(lake);
-    const says = listens(lake, new Coach(lake, knows), 45).map((t) => t.says);
+    const says = listens(lake, new Coach(lake, knows), 60).map((t) => t.says);
     const { tips } = lake.bout!.great!;
     expect(says.length).toBeGreaterThan(0);
     for (const s of says) expect([...tips, 'Dodge the red rings on your way home']).toContain(s);
