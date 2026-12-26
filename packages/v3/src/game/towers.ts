@@ -202,10 +202,11 @@ export class Towers implements Wonder {
     return best && { x: best.w.x, y: best.w.y, cubes: best.cubes, lit: false };
   }
 
-  /** The one that is the most worth to somebody whom nobody drives, and how many cubes that are. */
+  /** The one that is the most worth to somebody whom nobody drives, and how many cubes that are: not
+   * while there is a row that falls. */
   private best(v: Vehicle): { readonly w: Tower; readonly cubes: number } | null {
     const { bout, game } = this;
-    if (game.time < (this.rests[this.side(v)] ?? 0)) return null;
+    if (this.going || game.time < (this.rests[this.side(v)] ?? 0)) return null;
     let best: { readonly w: Tower; readonly cubes: number } | null = null;
     let most = 0;
     for (const w of this.all) {
