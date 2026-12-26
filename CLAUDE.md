@@ -725,9 +725,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   flip is not `hot` as long as the pile is out, or whoever drives is struck and blown up in one. Judge a change by whole rounds with and
   without it (`whole9.py`, tools/w/ten2 of the shared folder): is less taken off those on their way home, make `FLIES` shorter first.
 - **Rounds of a V3 arena are tied together by a match, first to three** (game/feud.ts, tally.ts; what one reads of it is
-  ui/feud.ts). Alone a dog has it in for whoever plays: it is in every round, against them, with horns on, and whoever of the
-  two has more blocks in the end has a point. It tries the harder the more they have and the nearer it is to losing (`HARD`, by
-  way of `Evens`); a cone is on whoever lost (`Finery.signs`: looks only). Friends play the same among themselves (`Plan.tally`).
+  ui/feud.ts). Alone a dog has it in for whoever plays: it is in every round, against them, with horns on, and whoever's side has
+  won has a point, each for themselves whoever of the two has more. It tries the harder the more they have and the nearer it is to
+  losing (`HARD`, by way of `Evens`); a cone is on whoever lost (`Finery.signs`: looks only). Friends play the same among themselves,
+  by who has the most (`Plan.tally`).
   Judge by evenings of rounds by a stand-in for a thumb (`tools/w/again` in the shared folder): it has less than whoever drives in
   five to six rounds of ten, one match in three goes to 2:2, and nobody wins, or is struck, otherwise than with `?feud=none`.
 - **What V3's effects are to look like: few big cubes, there at once and soon gone.** From where one sits small ones are grit,
