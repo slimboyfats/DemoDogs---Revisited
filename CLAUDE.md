@@ -900,12 +900,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   what one sees of it is worked out as it is drawn, and those cubes are off the pile meanwhile (`Load.lent`). Up there one is `aloof` as one is who
   flies: ask that for "nothing of the ground is under its wheels". A blow breaks it, there is none with the golden bone, and only who drives has one, so
   nobody has more to look at. Judge a change by whole rounds with and without it (two a minute, 1,000 blocks each, three in ten broken) and by films.
-- **What one looks at from right before it in V3 is there in blocks half as big as well** (game/fines.ts; `?fine=none`: never): what
-  people drive on the first screen, in the wardrobe and on the podium, with all they wear (`lookOf`: `make+paint`, gear, hat). It is looks
-  alone and nothing is modelled twice: the same shapes are asked about places in between (`finely`, engine/volume.ts), so write a slope by
-  where it is (`z < 4 + x / 2`), never with `Math.floor`. Each side of a block says which way the whole thing goes there (engine/smooth.ts),
-  and by that the light bends over it (engine/polish.ts). Nobody sees one turn into the other: fine is what is made by the time it comes
-  before one's eyes, so ask for it in time (`readies`, `soon`, `may`), and one builder makes all of it (`sculptor` in work/pool.ts).
+- **Light bends over a V3 vehicle, and from right before it its blocks are half as big** (game/fines.ts; `?fine=none`: neither). In a round
+  it has its own blocks, as those are what it has to lose (`drives`); who stands before one's eyes on the first screen, in the wardrobe and
+  on the podium is finer, with all they wear (`lookOf`). Nothing is modelled twice: the same shapes are asked about places in between
+  (`finely`, engine/volume.ts), so write a slope by where it is (`z < 4 + x / 2`), never with `Math.floor`. Each side of a block says which
+  way the whole goes there (engine/smooth.ts) and is lit by that (engine/polish.ts). It goes by names: what somebody wears has its own as it
+  is handed to the chip (`upload`). Nobody sees one turn into the other, so ask in time (`readies`, `soon`, `may`); one builder makes it all.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

@@ -183,8 +183,9 @@ export class Renderer {
   cut = false;
   /** Whether it is under the ice, or a part of it is. */
   sunk = false;
-  /** What is drawn in finer blocks than its own, by what it is a picture of (`Handle.of`): that is so for who
-   * stands right before the eye to be looked at, as before a round and after it. */
+  /** What light bends over in this picture (engine/polish.ts), by what it is a picture of (`Handle.of`): that is
+   * what is drawn in place of it. Who stands right before the eye to be looked at, as before a round and after it,
+   * is there in smaller blocks as well. */
   finer: ReadonlyMap<string, Finer> | null = null;
   /** How sharp the picture is drawn, 1 being as sharp as the screen: it may change with every one. */
   scale = 1;
@@ -583,7 +584,7 @@ export class Renderer {
     const fine = h.of ? this.finer?.get(h.of) : undefined;
     if (fine) {
       all.may = PASS.fine | PASS.glass | sunk;
-      all.draw(fine.h, mul(m, fine.small), lx, ly);
+      all.draw(fine.h, fine.small ? mul(m, fine.small) : m, lx, ly);
     } else if (this.tries && h.of) {
       all.may = PASS.fine;
       all.draw(h, m);

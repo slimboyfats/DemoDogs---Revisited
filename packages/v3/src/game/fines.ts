@@ -16,6 +16,9 @@ import type { Vehicle } from './vehicle';
 /** How many cells there are to a block along each side of what stands before one's eyes. With the light bent
  * over them three look as two do, and take three times as long to make. */
 export const GRAIN = 2;
+/** In a round everything has the blocks it has to lose: there the light bends over those, as smaller ones cost a
+ * phone more than one sees of them from there. */
+const OWN = 1;
 /** How pressing it is (`Pool.do`): what somebody will only look at some day comes after all that is missing in
  * the picture, and what they look at next before nearly all of that. */
 const RANK = { some: 0.5, next: -3.5e6 } as const;
@@ -56,9 +59,10 @@ export const HATTED: Look = [...HATS, ...SIGNS].flatMap(hatOf);
 export const coatsFor = (make: Make): Look =>
   ofSort('paint').map((p) => called(make, p as Paint, null));
 
-/** All the parts of a vehicle, or a thing, in finer blocks, from when somebody asks for them. */
+/** All the parts of a vehicle, or a thing, in blocks `n` times as small, from when somebody asks for them. */
 interface Lot {
   readonly name: string;
+  readonly n: number;
   rank: number;
   /** Once it is made: its parts until they are on the chip, none for one that looks like one before it. */
   parts: readonly (Mesh | null)[] | null;
@@ -78,16 +82,22 @@ const SMALL: Mat4 = scaling(1 / GRAIN);
  * well: a block of a vehicle is as broad there as eleven points of a phone, and all that is round is
  * steps. The same shapes say what it looks like, asked about places in between (`finely` in engine/volume.ts),
  * and the light bends over it (engine/polish.ts). It is only there to be looked at: what a vehicle has to
- * lose are its own blocks, and those are what one sees of it in a round.
+ * lose are its own blocks. Those are what one sees of it in a round, in the same light (`drives`).
  *
  * Nobody sees that one of them turns into another one. Whoever stands there is seen in these from the first
  * picture on, with all they have on, or else as they are for as long as they stand there. So it is asked for
  * before anything else, and by the time somebody looks at another vehicle that is there as well.
  */
 export class Fines {
-  /** `?fine=none`: nothing is there in any other blocks than its own. */
+  /** `?fine=none`: nothing is there in any other blocks than its own, and light bends over none of them. */
   on = false;
   private readonly lots = new Map<string, Lot>();
+  /** All that drives in a round, by the same names; which of that nobody was asked for yet; how much of it is not
+   * on the chip yet; and what there is. */
+  private readonly round = new Map<string, Lot>();
+  private next: string[] = [];
+  private missing = 0;
+  private lit = new Map<string, Finer>();
   /** What nobody looks at yet and somebody may some day: made one after another. */
   private some: string[] = [];
   /** Those that stand there, by what they and all they have on are called: what each is seen in, if it is in
@@ -107,6 +117,31 @@ export class Fines {
   /** And at these maybe, the first of them first: they are made while there is nothing else to do. */
   may(names: Look): void {
     if (this.on && this.pool.many) this.some = [...new Set(names)];
+  }
+
+  /** These drive in the round that comes next. They are made before all that somebody only may look at; `now`:
+   * it begins. */
+  drives(r: Renderer, names: Look, now = false): void {
+    if (!this.on) return;
+    const { round } = this;
+    for (const l of [...round.values()]) if (!names.includes(l.name)) this.forgets(r, l);
+    this.next = now ? [] : [...new Set(names)].filter((name) => !round.has(name));
+    if (now) for (const name of names) this.lot(name, RANK.next, OWN);
+    this.lights();
+  }
+
+  /** What is seen in that light in a round: all of those that is there by now. One more a picture goes to the
+   * chip, or all at once where there are no builders, as nobody waits for a picture there. */
+  fights(r: Renderer): ReadonlyMap<string, Finer> {
+    while (this.missing && this.brings(r, this.round) && !this.pool.many);
+    return this.lit;
+  }
+
+  /** What is on the chip of those that drive. */
+  private lights(): void {
+    const all = [...this.round.values()];
+    this.lit = new Map(all.flatMap((l) => [...(l.lies ?? [])]));
+    this.missing = all.filter((l) => !l.lies).length;
   }
 
   /** The same for whoever waits for it: until all of it is made, or it is too late for that. */
@@ -159,12 +194,22 @@ export class Fines {
   /** One more a picture of those that nobody looks at yet goes to the chip, and one more is asked for if the
    * builders have nothing else to do. */
   private looksAhead(r: Renderer): void {
-    const { lots, some, pool } = this;
-    const made = [...lots.values()].find((l) => l.parts);
-    if (made) {
-      this.lays(r, made);
-      this.thins(r);
-    } else if (some.length && !pool.load) this.lot(some.shift()!, RANK.some);
+    const { lots, round, next, some, pool } = this;
+    if (this.brings(r, round) || this.brings(r, lots) || pool.load) return;
+    if (next.length) this.lot(next.shift()!, RANK.some, OWN);
+    else if (some.length) this.lot(some.shift()!, RANK.some);
+  }
+
+  /** The first of them that is made and not there yet goes to the chip, if there is one. */
+  private brings(r: Renderer, all: ReadonlyMap<string, Lot>): boolean {
+    for (const l of all.values()) {
+      if (!l.parts) continue;
+      this.lays(r, l);
+      if (l.n === OWN) this.lights();
+      else this.thins(r);
+      return true;
+    }
+    return false;
   }
 
   /** A round begins, and needs the room: only what whoever plays here drives stays there, `mine`. */
@@ -176,18 +221,24 @@ export class Fines {
       if (!l.lies || !mine.includes(l.name)) this.forgets(r, l);
   }
 
+  /** Where one of them is kept. */
+  private shelf({ n }: Pick<Lot, 'n'>): Map<string, Lot> {
+    return n === OWN ? this.round : this.lots;
+  }
+
   /** One of them, that is asked for if it was not yet. */
-  private lot(name: string, rank: number): void {
-    const { lots } = this;
+  private lot(name: string, rank: number, n = GRAIN): void {
+    const lots = this.shelf({ n });
     const had = lots.get(name);
     if (had) {
       had.rank = Math.min(had.rank, rank);
       return;
     }
-    const l: Lot = { name, rank, parts: null, lies: null, waits: [], last: 0 };
+    const l: Lot = { name, n, rank, parts: null, lies: null, waits: [], last: 0 };
     lots.set(name, l);
+    if (n === OWN) this.missing++;
     this.pool.do(
-      { kind: 'fine', name, n: GRAIN },
+      { kind: 'fine', name, n },
       ({ fine }) => {
         // (nobody may want it any more by now)
         if (lots.get(name) !== l) return sent(...fine);
@@ -203,7 +254,8 @@ export class Fines {
     if (!l.parts) return;
     const lies = l.parts.flatMap((mesh, i) => {
       const of = l.name in THINGS ? l.name : partOf(l.name, i);
-      return mesh ? [[of, { h: r.upload(mesh, PASS.fine), small: SMALL }] as const] : [];
+      const small = l.n === OWN ? null : SMALL;
+      return mesh ? [[of, { h: r.upload(mesh, PASS.fine), small }] as const] : [];
     });
     l.lies = new Map(lies);
     sent(...l.parts);
@@ -211,7 +263,7 @@ export class Fines {
   }
 
   private forgets(r: Renderer, l: Lot): void {
-    this.lots.delete(l.name);
+    this.shelf(l).delete(l.name);
     for (const { h } of l.lies?.values() ?? []) r.release(h);
     if (l.parts) sent(...l.parts);
     for (const is of l.waits.splice(0)) is();

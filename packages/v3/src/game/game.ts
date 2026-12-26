@@ -839,7 +839,9 @@ export class Game {
     this.view.jump();
     this.stocks.strips((m) => this.finery.coat(m));
     if (bout) this.magnets.readies([...l, ...this.vehicles]);
-    if (bout) this.fines.may([...besides(this.mark.make, this.finery.mine.paint), ...HATTED]);
+    if (!bout) return;
+    this.fines.drives(this.r, this.driving());
+    this.fines.may([...besides(this.mark.make, this.finery.mine.paint), ...HATTED]);
   }
 
   /** One is let down on to its springs at a place, out of the air from so high up. */
@@ -926,6 +928,7 @@ export class Game {
       }
       if (!bout.tricks.row(v)) this.arms.give(v, 'missile', ARMED.first);
     }
+    this.fines.drives(this.r, this.driving(), true);
     // whoever was picked a moment ago is whole by now
     this.magnets.clear();
     this.starts.begins();
@@ -2928,11 +2931,12 @@ export class Game {
     return area;
   }
 
-  /** What is drawn in finer blocks in this picture: whoever people drive as they stand right before the eye, and
-   * when a cup is over everybody. */
+  /** What light bends over in this picture: everybody in a round of an arena, and whoever stands right before the eye
+   * in finer blocks as well, which are those that people drive, and when a cup is over everybody. */
   private finer(): Renderer['finer'] {
     const { r, fines, finery, podium, stacks } = this;
-    if (!this.bout || stacks || !(this.view.near || podium)) return null;
+    if (!this.bout) return null;
+    if (stacks || !(this.view.near || podium)) return fines.fights(r);
     const all = podium ? this.vehicles : this.people;
     return fines.stands(
       r,
@@ -2946,6 +2950,18 @@ export class Game {
     const { finery } = this;
     return all.flatMap((v) =>
       lookOf(v.name as Make, finery.head(v), called(v.name, finery.coat(v.name), null)),
+    );
+  }
+
+  /** All that is to be seen of whoever is in a round. */
+  private driving(): Look {
+    const { finery } = this;
+    return this.vehicles.flatMap((v) =>
+      lookOf(
+        v.name as Make,
+        finery.head(v),
+        called(v.name, finery.coat(v.name), this.sides.coat(v)),
+      ),
     );
   }
 

@@ -194,6 +194,58 @@ it('gives back the room as a round begins, but for what one drives oneself', () 
   expect(jobs).toHaveLength(0);
 });
 
+describe('whoever is in a round', () => {
+  it('has its own blocks in that light: made before all one may look at, and all of it there as it begins', () => {
+    const { fines, r, jobs, asked } = there();
+    fines.may(['wasp']);
+    fines.drives(r, ['bigpaw', 'mule@1', 'tank@0', 'mule@1']);
+    // one looks at somebody else on the first screen meanwhile
+    const looks = (): unknown => fines.stands(r, []);
+    looks();
+    expect(asked()).toEqual(['bigpaw']);
+    expect([jobs[0]!.job.n, jobs[0]!.rank() > 0]).toEqual([1, true]);
+    jobs[0]!.does(3);
+    looks();
+    looks();
+    expect(asked()).toEqual(['mule@1']);
+    // off to the lights: that presses now, and so does what nobody was asked for yet
+    fines.leaves(r, []);
+    fines.drives(r, ['bigpaw', 'mule@1', 'tank@0'], true);
+    expect(asked()).toEqual(['mule@1', 'tank@0']);
+    expect(jobs.every((j) => j.rank() < 0)).toBe(true);
+    const seen = fines.fights(r);
+    expect([...seen.keys()]).toEqual(['bigpaw#0', 'bigpaw#1', 'bigpaw#2']);
+    expect([...seen.values()].every((f) => f.small === null)).toBe(true);
+    expect(fines.fights(r)).toBe(seen);
+    // one more a picture goes to the chip
+    for (const j of [...jobs]) j.does();
+    expect([fines.fights(r).size, fines.fights(r).size]).toEqual([4, 5]);
+    expect(jobs).toHaveLength(0);
+  });
+
+  it('keeps that for as long as it is in one after another, and nobody else does', () => {
+    const { fines, r, jobs, chip } = there();
+    fines.drives(r, ['mule@1', 'tank@0'], true);
+    const [mule, tank] = [...jobs];
+    mule!.does();
+    fines.fights(r);
+    fines.drives(r, ['mule@1', 'wasp@0']);
+    expect([...fines.fights(r).keys()]).toEqual(['mule@1#0']);
+    // that one is of no use to anybody now
+    expect(tank!.rank()).toBe(Infinity);
+    tank!.does();
+    fines.drives(r, ['wasp@0'], true);
+    expect([fines.fights(r).size, chip.size]).toEqual([0, 0]);
+  });
+
+  it('is as it always is if nobody asks for more', () => {
+    const { fines, r, jobs } = there();
+    fines.on = false;
+    fines.drives(r, TRUCK, true);
+    expect([fines.fights(r).size, jobs.length]).toEqual([0, 0]);
+  });
+});
+
 it('has no more on the chip than there is room for, and what is looked at stays', () => {
   const { fines, r, jobs, chip } = there();
   const sees = (name: string): void => {
