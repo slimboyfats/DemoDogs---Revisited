@@ -1,6 +1,7 @@
 import { cube, pow, sq } from '../engine/exact';
 import type { Vec3 } from '../engine/math';
 import type { Camera, Renderer } from '../engine/renderer';
+import { List, Swarm } from '../engine/swarm';
 import { AS_IT_IS, lootOn, type Loot } from '../fx/loot';
 import { pulled } from '../fx/pulls';
 import type { Arena, Home } from '../world/pitch';
@@ -86,9 +87,9 @@ export class Scrap {
   readonly x = new Float32Array(MOST);
   readonly y = new Float32Array(MOST);
   readonly z = new Float32Array(MOST);
-  private readonly vx = new Float32Array(MOST);
-  private readonly vy = new Float32Array(MOST);
-  private readonly vz = new Float32Array(MOST);
+  readonly vx = new Float32Array(MOST);
+  readonly vy = new Float32Array(MOST);
+  readonly vz = new Float32Array(MOST);
   /** What it is made of, and a number of its own: how it lies and how light it is. */
   readonly m = new Uint8Array(MOST);
   readonly own = new Uint8Array(MOST);
@@ -268,13 +269,21 @@ export class Scrap {
     const told = this.along(s, vx, vy);
     const each = cube(s.model.scale);
     const per = this.per(s);
+    let { due } = s;
     for (let i = 0; i < cells.length; i++) {
       const m = cells[i]!;
       if (!m) continue;
       // where it was only matters to one that is worth a cube
-      if (s.due + each < per) s.due += each;
-      else told(...s.place(i), m);
+      if (due + each < per) {
+        due += each;
+        continue;
+      }
+      s.due = due;
+      const at = s.place(i);
+      told(at[0], at[1], at[2], m);
+      ({ due } = s);
     }
+    s.due = due;
   }
 
   /** One flies off that way, as high as it does in this world. */
@@ -973,58 +982,77 @@ export class Scrap {
 
   draw(r: Renderer, { at, heading = 0, away, tilt }: Camera): void {
     const { time, vehicles, sides, clearer } = this.game;
-    const dyes = vehicles.map((v) => sides.of(v));
-    const { cubes } = r;
+    DYES.length = 0;
+    for (const v of vehicles) DYES.push(sides.of(v));
+    const ex = at[0];
+    const ey = at[1];
     const fx = Math.sin(heading);
     const fy = Math.cos(heading);
     // what is behind the eye need not be sent
     const back = -away * Math.cos(tilt) - 12;
     const loot = clearer ? this.sweet : AS_IT_IS;
-    for (let i = 0; i < MOST; i++) {
-      const is = this.is[i]!;
+    const { of, tones } = loot;
+    const glows = Math.floor(loot.shines * 255) << 24;
+    const { floats: f, bytes: b } = ROWS.empties(this.n);
+    const { x: xs, y: ys, z: zs, is: does, own: owns, m, since } = this;
+    let left = this.n;
+    for (let i = 0; i < MOST && left; i++) {
+      const is = does[i]!;
       if (is === Is.Gone) continue;
-      const x = this.x[i]!;
-      const y = this.y[i]!;
-      const far = (x - at[0]) * fx + (y - at[1]) * fy - back;
+      left--;
+      const x = xs[i]!;
+      const y = ys[i]!;
+      const far = (x - ex) * fx + (y - ey) * fy - back;
       if (far < 0) continue;
-      const own = this.own[i]!;
+      const own = owns[i]!;
       const lies = is === Is.Lying;
+      let big = sizeOf(own);
+      if (lies) {
+        const stays = (since[i]! + STAYS.for - time) / STAYS.fades;
+        big *= Math.max(0.1, Math.min(loot.lies, stays));
+        if (clearer && far > SPECKS.from) {
+          const t = Math.min(1, (far - SPECKS.from) / (SPECKS.to - SPECKS.from));
+          big *= own % SPECKS.of ? 1 - t : 1 + t * (SPECKS.big - 1);
+          if (big < 0.5) continue;
+        }
+      }
+      const o = ROWS.n++ * 8;
+      f[o] = x;
+      f[o + 1] = y;
+      f[o + 2] = zs[i]!;
+      f[o + 3] = big;
+      f[o + 4] = lies ? (own - 128) * 0.0022 : own + time * (3 + (own & 3));
+      f[o + 5] = lies ? 0 : own + time * (4 + ((own >> 2) & 3));
+      f[o + 6] = 0;
       // what is somebody's is in their colour, and all else in those of what is to be had
-      const dye = this.dyed(i, is, dyes);
-      const m = dye ? tinted(dye, this.m[i]!) : loot.of[this.m[i]!]!;
-      const [shines, tone] = dye ? [0, own & 3] : [loot.shines, loot.tones[own & 3]!];
-      if (is === Is.Pulled) {
-        const [vx, vy, vz] = [this.vx[i]!, this.vy[i]!, this.vz[i]!];
-        pulled(cubes, x, y, this.z[i]!, vx, vy, vz, sizeOf(own), m, shines, tone, own, far);
-        continue;
-      }
-      const turn = lies ? (own - 128) * 0.0022 : own + time * (3 + (own & 3));
-      const tip = lies ? 0 : own + time * (4 + ((own >> 2) & 3));
-      const stays = lies ? this.since[i]! + STAYS.for - time : STAYS.fades;
-      let big = sizeOf(own) * Math.max(0.1, Math.min(lies ? loot.lies : 1, stays / STAYS.fades));
-      if (lies && clearer && far > SPECKS.from) {
-        const t = Math.min(1, (far - SPECKS.from) / (SPECKS.to - SPECKS.from));
-        big *= own % SPECKS.of ? 1 - t : 1 + t * (SPECKS.big - 1);
-        if (big < 0.5) continue;
-      }
-      cubes.add(x, y, this.z[i]!, big, turn, tip, m, shines, tone);
+      const dye = this.dyed(i, is);
+      b[o + 7] = dye
+        ? Swarm.paint(tinted(dye, m[i]!), own & 3)
+        : Swarm.paint(of[m[i]!]!, tones[own & 3]!) | glows;
+      if (is === Is.Pulled) pulled(ROWS, this, i, far);
     }
+    r.cubes.takes(ROWS);
   }
 
   /** In whose colour one is: of whoever pulls it, of the side in whose dome it is, or yet of whoever
    * has just lost it, as long as it flies. What lies about is nobody's. */
-  private dyed(i: number, is: Is, dyes: readonly (Dye | null)[]): Dye | null {
-    if (is === Is.Pulled) return dyes[this.by[i]!]!;
+  private dyed(i: number, is: Is): Dye | null {
+    if (is === Is.Pulled) return DYES[this.by[i]!]!;
     const { game } = this;
     if (this.home[i]! >= 0) return game.sides.home(this.home[i]!);
     if (is === Is.Lying || this.until[i]! < game.time) return null;
     const whose = this.whose[i]!;
-    if (whose >= 0) return dyes[whose] ?? null;
+    if (whose >= 0) return DYES[whose] ?? null;
     // out of a planet it was the other side's than whoever's it is now
     const by = game.vehicles[this.owed[i]!];
     return whose === PLANETS && by ? game.sides.home(1 - by.team) : null;
   }
 }
+
+/** What they are to be drawn as, laid down here one after another, and in whose colour what each of the
+ * vehicles has is. */
+const ROWS = new List();
+const DYES: (Dye | null)[] = [];
 
 const REACH = sq(OWED.reach);
 
