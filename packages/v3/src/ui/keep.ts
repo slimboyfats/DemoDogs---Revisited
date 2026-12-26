@@ -5,6 +5,7 @@ import { stash, stashOf, type Stash } from '../game/locker';
 import { isTally, type Tally } from '../game/tally';
 import { ALL } from '../game/unpacks';
 import type { Rules } from '../world/pitch';
+import { landNext } from './land';
 
 /** A cup that was begun, and what the one here drives in it. */
 export type Begun = Cup & { readonly make: string };
@@ -216,10 +217,14 @@ export function forgets(on: boolean): void {
   keeps = !on;
 }
 
+/** What the page opens with the next time, as it is written down. */
+let land: string | undefined;
 export function keep(what: Kept): void {
   if (!keeps) return;
   try {
     localStorage.setItem(NAME, JSON.stringify(what));
+    const next = landNext(what);
+    if (next && next !== land) localStorage.setItem(`${NAME}.land`, (land = next));
   } catch {
     // a page that may keep nothing plays all the same
   }

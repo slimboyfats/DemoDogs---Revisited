@@ -24,8 +24,10 @@ export class Full {
     /** Told what is wanted from now on. */
     private readonly keeps: (wants: number) => void,
   ) {
-    for (const b of document.querySelectorAll('[data-full]'))
+    for (const b of document.querySelectorAll<HTMLElement>('[data-full]')) {
       b.addEventListener('click', () => void this.turns());
+      b.hidden = false;
+    }
     document.addEventListener('fullscreenchange', () => {
       document.body.classList.toggle('full', this.on);
       // sent off with a swipe it is not to come back by itself
