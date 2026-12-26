@@ -90,8 +90,8 @@ export const UNIT = {
   u_even: 15,
   u_clouds: 16,
   u_mirror: 17,
-  u_deep: 18,
-  u_past: 19,
+  // each blade of grass that stands, as that was worked out for this picture
+  u_sown: 18,
   // what `u_from` is, read point by point and never between them
   u_own: 20,
   u_sites: 21,
