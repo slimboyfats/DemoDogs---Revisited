@@ -1,4 +1,4 @@
-import { bind, corners, Program, shows, texture } from './gl';
+import { bind, corners, Program, sets, shows, texture } from './gl';
 import { HEAD } from './shaders';
 
 /** One picture on the sheet: its upper left corner there and how wide and high it is, in the sheet's own
@@ -56,7 +56,7 @@ export class Signs {
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
-    private readonly units: { readonly u_sheet: number },
+    private readonly units: { readonly u_signs: number },
   ) {
     this.program = new Program(gl, 'signs', SIGN_VS, SIGN_FS, units);
     this.tex = texture(gl, gl.LINEAR);
@@ -122,7 +122,7 @@ export class Signs {
    * dark seam. */
   private spoken(does: () => void): void {
     const { gl } = this;
-    bind(gl, this.units.u_sheet, this.tex);
+    bind(gl, this.units.u_signs, this.tex);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     does();
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -277,16 +277,16 @@ export class Signs {
     const { vao, buffer } = this.vaos[this.turn]!;
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, this.floats, gl.DYNAMIC_DRAW, 0, n * SIZE);
-    shows(gl, units.u_sheet, tex);
+    shows(gl, units.u_signs, tex);
     const p = this.program.use();
     p.three('u_page', 2 / page.w, 2 / page.h, width / page.w);
     p.two('u_one', 1 / sheet.w, 1 / sheet.h);
-    for (const what of [gl.DEPTH_TEST, gl.CULL_FACE]) gl.disable(what);
-    gl.enable(gl.BLEND);
+    for (const what of [gl.DEPTH_TEST, gl.CULL_FACE]) sets(gl, what, false);
+    sets(gl, gl.BLEND, true);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     corners(gl, vao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
-    gl.disable(gl.BLEND);
+    sets(gl, gl.BLEND, false);
   }
 
   /** Draw one nobody sees, so that the first one that is seen is not the first there is. */
@@ -332,7 +332,7 @@ void main() {
 /** What is on the sheet, in its colour; or a box with round corners and an edge, both ending softly, its
  * sides upright or not; or a ring, of which there is so much. */
 export const SIGN_FS = `${HEAD}
-uniform mediump sampler2D u_sheet;
+uniform mediump sampler2D u_signs;
 in vec2 v_uv;
 in vec2 v_off;
 flat in vec4 v_box;
@@ -342,7 +342,7 @@ flat in mediump vec4 v_rim;
 out vec4 o_color;
 void main() {
   if (v_box.w < 0.0) {
-    o_color = textureLod(u_sheet, v_uv, 0.0) * v_color;
+    o_color = textureLod(u_signs, v_uv, 0.0) * v_color;
     return;
   }
   if (v_more.w > 0.0) {

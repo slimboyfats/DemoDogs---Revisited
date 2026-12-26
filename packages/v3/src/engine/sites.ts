@@ -26,91 +26,146 @@ const STEPS = 8;
 /** So many new ones are told of one by one, more of them by whole rows of the table. */
 const FEW = 8;
 
+/** What is kept of each thing for the next picture is a row of so many numbers, as looking for those in some
+ * hundreds of small objects all over the place takes far longer than what is done with them. First comes how
+ * near it is (in steps), how many parts there are of it, and of how many rectangles. */
+const KEPT = 32;
+const [NEAR, MANY, MUCH, HEAD] = [0, 1, 2, 4] as const;
+/** Then its parts: some runs of one mesh that go in the same call, those that are short or the others. Of each it
+ * is told in which call it goes (two to a page, first the one for those that are long), where in the list its runs
+ * begin, how many there are and how long the longest is. There are no more of them than there is room for: a thing,
+ * its glass and those who sit on it come to six. */
+const PART = 4;
+const [LOT, FROM, RUNS, LONG] = [0, 1, 2, 3] as const;
+/** And how long all that holds is in another list: for blocks that may be bigger than the first of these
+ * numbers and no bigger than the second, and for an eye that is not so far (squared) from where it was. */
+const HOLDS = 6;
+const [OVER, UP_TO, EYE, SO_FAR] = [0, 1, 2, 5] as const;
+
 /** What a thing is from afar, as `Afar` in world/solid.ts has it: its pictures in bigger and bigger blocks. */
 type Looks = readonly { readonly size: number; readonly n: number; readonly h: Handle }[];
 
-/** Some runs of one thing that go in the same call: those of one mesh that are short, or the others. */
-interface Part {
-  h: Handle;
-  /** Which call that is: two to a page, first the one for those that are long. */
-  lot: number;
-  from: number;
-  n: number;
-  long: number;
-  /** How many rectangles they are. */
-  much: number;
-}
-
-/** What goes in one call. */
-interface Lot {
-  readonly page: Page;
-  /** Its number. */
-  readonly k: number;
-  /** How many runs there are of each step, and then where the next one of that goes. */
-  readonly at: Int32Array;
-  long: number;
-}
-
 const stretch = new Int32Array(8);
+
+/** The lists of all of them, for so many things and runs. */
+class Lists {
+  /** `KEPT` numbers to a thing. */
+  kept = new Int32Array(0);
+  /** `HOLDS` to one. */
+  holds = new Float64Array(0);
+  /** Two to a run, as they go to the chip: its first rectangle, and whose it is and how many there are. */
+  runs = new Float32Array(1 << 13);
+  /** How many runs there are in there, those of things that were worked out anew since among them. */
+  end = 0;
+  private spare = new Float32Array(1 << 13);
+
+  /** Have room for the `at`th thing. */
+  has(at: number): void {
+    const n = this.holds.length / HOLDS;
+    if (at < n) return;
+    const more = Math.max(256, n * 2);
+    const { kept, holds } = this;
+    this.kept = new Int32Array(more * KEPT);
+    this.kept.set(kept);
+    this.holds = new Float64Array(more * HOLDS);
+    this.holds.set(holds);
+  }
+
+  /** Have room for so many runs more: where it runs out, those nobody needs any more are left out, and the list is
+   * made longer if it is still not half empty then. */
+  fits(more: number): void {
+    const { kept, runs, end } = this;
+    if ((end + more) * 2 <= runs.length) return;
+    let { spare: to } = this;
+    let all = more;
+    for (let o = 0; o < kept.length; o += KEPT)
+      for (let k = o + HEAD, last = k + kept[o + MANY]! * PART; k < last; k += PART)
+        all += kept[k + RUNS]!;
+    let { length } = to;
+    while (all * 4 > length) length *= 2;
+    if (length > to.length) to = new Float32Array(length);
+    let at = 0;
+    for (let o = 0; o < kept.length; o += KEPT)
+      for (let k = o + HEAD, last = k + kept[o + MANY]! * PART; k < last; k += PART) {
+        const from = kept[k + FROM]! * 2;
+        const n = kept[k + RUNS]!;
+        for (let i = 0; i < n * 2; i++) to[at * 2 + i] = runs[from + i]!;
+        kept[k + FROM] = at;
+        at += n;
+      }
+    this.spare = runs.length === to.length ? runs : new Float32Array(to.length);
+    this.runs = to;
+    this.end = at;
+  }
+
+  /** One run more. */
+  add(first: number, word: number): void {
+    const o = this.end++ * 2;
+    this.runs[o] = first;
+    this.runs[o + 1] = word;
+  }
+}
 
 /**
  * Something that stands where it stands, and what there is to draw of it as it is seen from afar. That
  * holds until it looks another way, or the eye has gone some of the way to it.
  */
 export class Site {
-  readonly parts: Part[] = [];
-  /** How many of those parts hold. */
-  n = 0;
-  runs = new Float32Array(16);
   /** What of it one sees through, and how many of its own blocks go to one of that along each side: that is
    * drawn with all other glass (`Renderer.glazes`). */
   glass: { readonly h: Handle; readonly n: number } | null = null;
-  /** How near it was. */
-  step = 0;
-  /** What it was worked out from: its picture and those of it from afar as they were; for blocks bigger
-   * than `over` and no bigger than `to`; and where the eye was, and how far off that it may be. */
+  /** What it was worked out from: its picture, and those of it from afar. */
   private h: Handle | null = null;
   private looks: Looks | null = null;
-  private over = 0;
-  private to = 0;
-  private readonly eye: [number, number, number] = [0, 0, 0];
-  private room = 0;
-  private many = 0;
 
   constructor(
     /** Its place in the table. */
     readonly at: number,
     private readonly m: Mat4,
-  ) {}
+    private readonly lists: Lists,
+    /** Told of each call something of it goes in, before it does. */
+    private readonly goes: (page: Page, lot: number) => void,
+  ) {
+    lists.has(at);
+    lists.kept.fill(0, at * KEPT, (at + 1) * KEPT);
+  }
 
   /** Whether what was worked out is right for these pictures of it, from there, where blocks may be so big. */
   holds(h: Handle, looks: Looks | null, least: number, eye: Vec3): boolean {
-    if (h !== this.h || looks !== this.looks || least <= this.over || least > this.to) return false;
-    const { eye: was, room } = this;
-    const x = eye[0] - was[0];
-    const y = eye[1] - was[1];
-    const z = eye[2] - was[2];
-    return x * x + y * y + z * z < room * room;
+    if (h !== this.h || looks !== this.looks) return false;
+    const l = this.lists.holds;
+    const o = this.at * HOLDS;
+    if (least <= l[o + OVER]! || least > l[o + UP_TO]!) return false;
+    const x = eye[0] - l[o + EYE]!;
+    const y = eye[1] - l[o + EYE + 1]!;
+    const z = eye[2] - l[o + EYE + 2]!;
+    return x * x + y * y + z * z < l[o + SO_FAR]!;
   }
 
   /** Forget what there was of it: these are its pictures now, its middle is at `x`, `y`, `z`, and the eye there. */
   begins(h: Handle, looks: Looks | null, x: number, y: number, z: number, eye: Vec3): void {
     this.h = h;
     this.looks = looks;
-    this.over = -1;
-    this.to = Infinity;
-    this.n = this.many = 0;
     this.glass = null;
-    for (let i = 0; i < 3; i++) this.eye[i] = eye[i]!;
+    const { holds, kept } = this.lists;
     const off = Math.hypot(x - eye[0], y - eye[1], z - eye[2]);
-    this.room = Math.max(off * ROOM.much, ROOM.least);
-    this.step = Math.min(STEPS - 1, Math.floor(off / STEP));
+    const room = Math.max(off * ROOM.much, ROOM.least);
+    const o = this.at * HOLDS;
+    holds[o + OVER] = -1;
+    holds[o + UP_TO] = Infinity;
+    for (let i = 0; i < 3; i++) holds[o + EYE + i] = eye[i]!;
+    holds[o + SO_FAR] = room * room;
+    const k = this.at * KEPT;
+    kept[k + NEAR] = Math.min(STEPS - 1, Math.floor(off / STEP));
+    kept[k + MANY] = kept[k + MUCH] = 0;
   }
 
   /** What there is of it holds only where blocks may be bigger than `over` and no bigger than `to`. */
   within(over: number, to: number): void {
-    if (over > this.over) this.over = over;
-    if (to < this.to) this.to = to;
+    const l = this.lists.holds;
+    const o = this.at * HOLDS;
+    if (over > l[o + OVER]!) l[o + OVER] = over;
+    if (to < l[o + UP_TO]!) l[o + UP_TO] = to;
   }
 
   /** It is drawn as the first of these whose blocks are as big as they may be. */
@@ -127,11 +182,20 @@ export class Site {
   shows(h: Handle, n: number): void {
     if (h.glass) this.glass = { h: h.glass, n };
     if (!h.count) return;
-    const bits = around(this.m, n, h.middle, this.eye, this.room);
+    const { lists, at } = this;
+    const { holds } = lists;
+    const o = at * HOLDS;
+    const eye: Vec3 = [holds[o + EYE]!, holds[o + EYE + 1]!, holds[o + EYE + 2]!];
+    const bits = around(this.m, n, h.middle, eye, Math.sqrt(holds[o + SO_FAR]!));
     const many = stretches(h.sides, bits, stretch, RUN);
-    const whose = (this.at * WHOSE + n * QUARTERS) * WHOSE;
+    let most = 0;
+    for (let p = 0; p < many; p++) most += Math.ceil(stretch[p * 2 + 1]! / RUN);
+    lists.fits(most);
+    const { kept } = lists;
+    const k = at * KEPT;
+    const whose = (at * WHOSE + n * QUARTERS) * WHOSE;
     for (let turn = 0; turn < 2; turn++) {
-      const from = this.many;
+      const from = lists.end;
       let long = 0;
       let much = 0;
       for (let p = 0; p < many; p++) {
@@ -139,35 +203,30 @@ export class Site {
         for (const to = q + stretch[p * 2 + 1]!; q < to; q += RUN) {
           const l = Math.min(to - q, RUN);
           if (l > SHORT === turn > 0) continue;
-          this.run(q, whose + l);
+          lists.add(q, whose + l);
           long = Math.max(long, l);
           much += l;
         }
       }
       if (!much) continue;
-      const part = { h, lot: h.page.id * 2 + turn, from, n: this.many - from, long, much };
-      const was = this.parts[this.n++];
-      if (was) Object.assign(was, part);
-      else this.parts.push(part);
+      const part = k + HEAD + kept[k + MANY]! * PART;
+      if (part === k + KEPT) throw new Error('too many parts of one thing');
+      const lot = h.page.id * 2 + turn;
+      this.goes(h.page, lot);
+      kept[part + LOT] = lot;
+      kept[part + FROM] = from;
+      kept[part + RUNS] = lists.end - from;
+      kept[part + LONG] = long;
+      kept[k + MANY]!++;
+      kept[k + MUCH]! += much;
     }
   }
+}
 
-  private run(first: number, word: number): void {
-    const o = this.many++ * 2;
-    if (o === this.runs.length) {
-      const more = new Float32Array(o * 2);
-      more.set(this.runs);
-      this.runs = more;
-    }
-    this.runs[o] = first;
-    this.runs[o + 1] = word;
-  }
-
-  /** A mesh is no more: nothing of it is drawn. */
-  forget(h: Handle): void {
-    for (let k = 0; k < this.n; k++) if (this.parts[k]!.h === h) this.parts[k]!.n = 0;
-    if (this.glass?.h === h) this.glass = null;
-  }
+/** What goes in one call: out of which page, and its number. */
+interface Lot {
+  readonly page: Page;
+  readonly k: number;
 }
 
 /**
@@ -184,11 +243,15 @@ export class Sites {
   private readonly left: number[] = [];
   /** The places the chip has not heard of yet. */
   private readonly fresh: number[] = [];
-  private readonly seen: Site[] = [];
+  private readonly lists = new Lists();
+  /** Those in the picture, by their places. */
+  private seen = new Int32Array(1024);
   private n = 0;
-  /** What there is to be called, by page: those of the pages of what is only far off come last. */
+  /** What there may be to call, those of the pages of what is only far off last; of each of them, by its number,
+   * how many runs there are of each step, and then where the next one of that goes; and the longest of them. */
   private readonly lots: Lot[] = [];
-  private readonly inOrder: Lot[] = [];
+  private counts = new Int32Array(STEPS * 16);
+  private longs = new Int32Array(16);
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -206,24 +269,36 @@ export class Sites {
     for (let row = 0, o = at * FLOATS; row < 3; row++)
       for (let i = 0; i < 4; i++) rows[o++] = m[i * 4 + row]!;
     this.fresh.push(at);
-    return new Site(at, m);
+    return new Site(at, m, this.lists, this.goes);
   }
 
   /** It does not stand there any more. */
-  gives(site: Site): void {
-    this.left.push(site.at);
-    for (let i = 0; i < this.n; i++) if (this.seen[i] === site) this.seen[i]!.n = 0;
-    if (!this.n) this.seen.length = 0;
+  gives({ at }: Site): void {
+    this.left.push(at);
+    this.lists.kept.fill(0, at * KEPT, (at + 1) * KEPT);
   }
 
   /** It is in the picture. */
-  put(site: Site): void {
-    this.seen[this.n++] = site;
+  put({ at }: Site): void {
+    if (this.n === this.seen.length) {
+      const more = new Int32Array(this.n * 2);
+      more.set(this.seen);
+      this.seen = more;
+    }
+    this.seen[this.n++] = at;
   }
 
   /** A mesh is about to go: nothing of it is drawn after all. */
-  forget(h: Handle): void {
-    for (let i = 0; i < this.n; i++) this.seen[i]!.forget(h);
+  forget({ page, first, count }: Handle): void {
+    const { seen, n } = this;
+    const { kept, runs } = this.lists;
+    for (let i = 0; i < n; i++) {
+      const o = seen[i]! * KEPT;
+      for (let k = o + HEAD, last = k + kept[o + MANY]! * PART; k < last; k += PART) {
+        const q = runs[kept[k + FROM]! * 2]! - first;
+        if (kept[k + LOT]! >> 1 === page.id && q >= 0 && q < count) kept[k + RUNS] = 0;
+      }
+    }
   }
 
   /** Nothing is in the picture. */
@@ -233,55 +308,66 @@ export class Sites {
 
   /** The calls for all that is in the picture, the runs being put with those that `all` has picked. */
   calls(all: Batch): Call[] {
-    const { seen, n, lots, inOrder } = this;
-    for (const l of inOrder) {
-      l.at.fill(0);
-      l.long = 0;
-    }
+    const { seen, n, lots, counts, longs } = this;
+    const { kept, runs } = this.lists;
+    counts.fill(0);
+    longs.fill(0);
+    let much = 0;
     for (let i = 0; i < n; i++) {
-      const { parts, n: many, step } = seen[i]!;
-      for (let k = 0; k < many; k++) {
-        const p = parts[k]!;
-        const l = this.lots[p.lot] ?? this.lot(p);
-        l.at[step]! += p.n;
-        if (p.long > l.long) l.long = p.long;
-        all.tally.rectangles += p.much;
+      const o = seen[i]! * KEPT;
+      const step = kept[o + NEAR]!;
+      much += kept[o + MUCH]!;
+      for (let k = o + HEAD, last = k + kept[o + MANY]! * PART; k < last; k += PART) {
+        const lot = kept[k + LOT]!;
+        const long = kept[k + LONG]!;
+        counts[lot * STEPS + step]! += kept[k + RUNS]!;
+        if (long > longs[lot]!) longs[lot] = long;
       }
     }
+    all.tally.rectangles += much;
     const calls: Call[] = [];
-    for (const { page, at, long } of inOrder) {
+    for (const { page, k } of lots) {
       let many = 0;
-      for (let s = 0; s < STEPS; s++) many += at[s]!;
+      for (let c = k * STEPS; c < (k + 1) * STEPS; c++) many += counts[c]!;
       if (!many) continue;
-      const call = all.reserves(page, many, long);
+      const call = all.reserves(page, many, longs[k]!);
       calls.push(call);
-      for (let s = 0, to = call.first; s < STEPS; s++) {
-        const here = at[s]!;
-        at[s] = to;
+      let to = call.first * 2;
+      for (let c = k * STEPS; c < (k + 1) * STEPS; c++) {
+        const here = counts[c]! * 2;
+        counts[c] = to;
         to += here;
       }
     }
+    const { list } = all;
     for (let i = 0; i < n; i++) {
-      const { parts, n: many, step, runs } = seen[i]!;
-      for (let k = 0; k < many; k++) {
-        const p = parts[k]!;
-        const { at } = lots[p.lot]!;
-        all.fills(at[step]!, runs, p.from, p.n);
-        at[step]! += p.n;
+      const o = seen[i]! * KEPT;
+      const step = kept[o + NEAR]!;
+      for (let k = o + HEAD, last = k + kept[o + MANY]! * PART; k < last; k += PART) {
+        const c = kept[k + LOT]! * STEPS + step;
+        let to = counts[c]!;
+        for (let q = kept[k + FROM]! * 2, end = q + kept[k + RUNS]! * 2; q < end; q += 2) {
+          list[to++] = runs[q]!;
+          list[to++] = runs[q + 1]!;
+        }
+        counts[c] = to;
       }
     }
     return calls;
   }
 
-  /** The first of a call there was none of before. */
-  private lot({ h: { page }, lot: k }: Part): Lot {
-    const l = { page, k, at: new Int32Array(STEPS), long: 0 };
-    this.lots[k] = l;
-    this.inOrder.push(l);
+  /** Something goes in a call: is it the first in that one? */
+  private readonly goes = (page: Page, k: number): void => {
+    const { lots } = this;
+    for (let i = 0; i < lots.length; i++) if (lots[i]!.k === k) return;
     const place = ({ page, k }: Lot): number => (page.far ? 1e6 : 0) + k;
-    this.inOrder.sort((a, b) => place(a) - place(b));
-    return l;
-  }
+    lots.push({ page, k });
+    lots.sort((a, b) => place(a) - place(b));
+    while (k >= this.longs.length) {
+      this.longs = new Int32Array(this.longs.length * 2);
+      this.counts = new Int32Array(this.counts.length * 2);
+    }
+  };
 
   /** Tell the chip where those stand it has not heard of, and give back the table. */
   send(): WebGLTexture {

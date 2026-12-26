@@ -136,6 +136,11 @@ export class Blank {
     return true;
   }
 
+  across(_y: number, _room: number, out: Float64Array): void {
+    out[0] = -Infinity;
+    out[1] = Infinity;
+  }
+
   close(): boolean {
     return true;
   }

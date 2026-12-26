@@ -118,30 +118,37 @@ const all = new Uint8Array(FULL);
 /** All four bytes of a column at once, the first of them being the least. */
 const wide = new Uint32Array(all.buffer);
 
-const some = new Uint8Array(COLUMNS * COLUMNS * 2);
-/** The same, both bytes of a column at once. */
-const pairs = new Uint16Array(some.buffer);
+/** How many bytes go to the chip of one that is level: a row for each row of its columns, and after those half
+ * as many for how light they are. */
+export const LEVEL = COLUMNS * 1.5;
+const flat = new Uint8Array(COLUMNS * LEVEL);
+/** So few columns that are alike are written one by one. */
+const FEW = 12;
 
-/** What is on top of each column of a thin one and how light it is, a byte each: all there is to know of one
- * that is level. It lies there until the next one is asked for. */
-export function inTwo(soil: Soil): Uint8Array {
-  let light = LIGHT;
-  for (let j = 0, k = 0; j < COLUMNS; j++) {
-    const row = k;
-    for (let at = rowAt(soil, TOPS, j); k < row + COLUMNS; at += 2) {
+/** All there is to know of one that is level, a byte to a column: what is on top of each of them. How light they
+ * are comes after that as it is told here, two of them to a byte: the painter (`SOIL`) knows of that. It lies
+ * there until the next one is asked for. */
+export function inOne(soil: Soil): Uint8Array {
+  let before = -1;
+  for (let j = 0, k = 0; j < COLUMNS; j++, k += COLUMNS) {
+    let at = rowAt(soil, TOPS, j);
+    // most rows are as the one before
+    if (at === before) {
+      flat.copyWithin(k, k - COLUMNS, k);
+      continue;
+    }
+    before = at;
+    for (let i = 0; i < COLUMNS; at += 2) {
       const own = soil[at]!;
-      const end = row + soil[at + 1]!;
-      // (as in `inFull`: the second of two that share a byte, all pairs, and the first)
-      if (k & 1) pairs[k++] = own | ((soil[light++]! & 0xf0) << 4);
-      for (; k + 1 < end; k += 2) {
-        const two = soil[light++]!;
-        pairs[k] = own | ((two & 0x0f) << 8);
-        pairs[k + 1] = own | ((two & 0xf0) << 4);
-      }
-      if (k < end) pairs[k++] = own | ((soil[light]! & 0x0f) << 8);
+      const end = soil[at + 1]!;
+      if (end - i > FEW) {
+        flat.fill(own, k + i, k + end);
+        i = end;
+      } else while (i < end) flat[k + i++] = own;
     }
   }
-  return some;
+  flat.set(soil.subarray(LIGHT, TOPS), COLUMNS * COLUMNS);
+  return flat;
 }
 
 /** What the stalks of what grows there are made of. */
@@ -185,6 +192,36 @@ function rises(soil: Soil, hills: number): void {
       for (const end = row + soil[at + 1]!; k < end; k++) wide[k]! |= own;
     }
   }
+}
+
+/** So near to a quarter of a square what there is still counts as in it: its picture is a little blurred. */
+const NEAR = 3;
+
+/** In which quarters of a square a column has any of those materials on top, a bit each: the one with the
+ * least of both numbers first, then the next that way along a row. All of them, if it is not a thin one. */
+export function quarters(soil: Soil, among: Uint8Array): number {
+  if (!isThin(soil)) return 15;
+  const half = PAD + SQUARE / 2;
+  let any = 0;
+  let row = 0;
+  let last = -1;
+  for (let j = PAD - NEAR; j < PAD + SQUARE + NEAR && any !== 15; j++) {
+    let at = rowAt(soil, TOPS, j);
+    // (one that is as the one before is told of once)
+    if (at !== last) {
+      last = at;
+      row = 0;
+      for (let from = 0; from < PAD + SQUARE + NEAR; from = soil[at + 1]!, at += 2) {
+        if (!among[soil[at]!]) continue;
+        const to = soil[at + 1]!;
+        if (from < half + NEAR && to > PAD - NEAR) row |= 1;
+        if (to > half - NEAR) row |= 2;
+      }
+    }
+    if (j < half + NEAR) any |= row;
+    if (j >= half - NEAR) any |= row << 2;
+  }
+  return any;
 }
 
 /** What is on top of a column of the square itself, of a thin one, by its number there, row after

@@ -240,6 +240,8 @@ export class Plain {
   /** Which of the world's squares are drawn for themselves in this frame. */
   private own = new Uint8Array(0);
   private cols = 0;
+  /** In which rows of them any is. */
+  private some = new Uint8Array(0);
   /** What of it is not on the graphics chip yet, in points; and what only looks a little better there,
    * and can wait: a stretch of that goes there with each picture. */
   private readonly late: Area[] = [];
@@ -284,7 +286,8 @@ export class Plain {
     }
     if (!whole) return;
     this.cols = Math.ceil((whole.x1 - whole.x0) / SQUARE);
-    this.own = new Uint8Array(this.cols * Math.ceil((whole.y1 - whole.y0) / SQUARE));
+    this.some = new Uint8Array(Math.ceil((whole.y1 - whole.y0) / SQUARE));
+    this.own = new Uint8Array(this.cols * this.some.length);
     this.at.set([whole.x0, whole.y0, 1 / (whole.x1 - whole.x0), 1 / (whole.y1 - whole.y0)]);
     if (this.tex) return;
     this.tex = texture(gl, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR);
@@ -484,49 +487,61 @@ export class Plain {
     const { whole, cols, own } = this;
     if (!whole) return;
     const i = a - whole.x0 / SQUARE;
-    if (i >= 0 && i < cols) own[i + (b - whole.y0 / SQUARE) * cols] = 1;
+    if (i < 0 || i >= cols) return;
+    const j = b - whole.y0 / SQUARE;
+    own[i + j * cols] = this.some[j] = 1;
+  }
+
+  /** A stretch of it is drawn, or a side of a square (one of the two is nothing then). */
+  private run(a: number, b: number, wide: number, high: number): void {
+    const o = this.n++ * 4;
+    if (o === this.list.length) {
+      const more = new Int16Array(o * 2);
+      more.set(this.list);
+      this.list = more;
+    }
+    const { list } = this;
+    list[o] = a;
+    list[o + 1] = b;
+    list[o + 2] = wide;
+    list[o + 3] = high;
   }
 
   /** It is to be drawn wherever that is not so: tell the chip where. */
   tells(): void {
-    const { gl, whole, cols, own } = this;
+    const { gl, whole, cols, own, some } = this;
     this.n = 0;
     if (!whole) return;
     const a0 = whole.x0 / SQUARE;
     const b0 = whole.y0 / SQUARE;
-    let n = 0;
-    const run = (a: number, b: number, wide: number, high: number): void => {
-      if ((n + 1) * 4 > this.list.length) {
-        const more = new Int16Array(this.list.length * 2);
-        more.set(this.list);
-        this.list = more;
-      }
-      const o = n++ * 4;
-      this.list[o] = a;
-      this.list[o + 1] = b;
-      this.list[o + 2] = wide;
-      this.list[o + 3] = high;
-    };
-    for (let k = 0; k < own.length;) {
-      const i = k % cols;
-      const a = a0 + i;
-      const b = b0 + Math.floor(k / cols);
-      if (own[k]) {
-        // its sides, each seen from this one
-        if (i + 1 < cols && !own[k + 1]) run(a + 1, b + 1, 0, -1);
-        if (i > 0 && !own[k - 1]) run(a, b, 0, 1);
-        if (own[k + cols] === 0) run(a + 1, b + 1, -1, 0);
-        if (own[k - cols] === 0) run(a, b, 1, 0);
-        k++;
+    for (let j = 0; j < some.length; j++) {
+      const b = b0 + j;
+      if (!some[j]) {
+        this.run(a0, b, cols, 1);
         continue;
       }
-      let long = 1;
-      while (i + long < cols && !own[k + long]) long++;
-      run(a, b, long, 1);
-      k += long;
+      some[j] = 0;
+      const row = j * cols;
+      for (let i = 0; i < cols;) {
+        const k = row + i;
+        const a = a0 + i;
+        if (own[k]) {
+          // its sides, each seen from this one
+          if (i + 1 < cols && !own[k + 1]) this.run(a + 1, b + 1, 0, -1);
+          if (i > 0 && !own[k - 1]) this.run(a, b, 0, 1);
+          if (own[k + cols] === 0) this.run(a + 1, b + 1, -1, 0);
+          if (own[k - cols] === 0) this.run(a, b, 1, 0);
+          i++;
+          continue;
+        }
+        let long = 1;
+        while (i + long < cols && !own[k + long]) long++;
+        this.run(a, b, long, 1);
+        i += long;
+      }
     }
     own.fill(0);
-    this.n = n;
+    const { n } = this;
     if (!n) return;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.runs);
     gl.bufferData(gl.ARRAY_BUFFER, this.list, gl.STREAM_DRAW, 0, n * 4);

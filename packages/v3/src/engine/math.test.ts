@@ -8,9 +8,11 @@ import {
   lookAt,
   moved,
   mul,
+  narrows,
   perspective,
   rotation,
   scaling,
+  sides,
   translation,
   within,
   type Mat4,
@@ -71,4 +73,46 @@ test('a matrix the other way round undoes what it does', () => {
         expect(sum).toBeCloseTo(c === r ? 1 : 0, 9);
       }
   }
+});
+
+test('a row of places is seen from where to where each of them is by itself', () => {
+  const room = 45;
+  const eyes: [Vec3, Vec3][] = [
+    [
+      [0, -300, 130],
+      [0, 200, 0],
+    ], // due north
+    [
+      [0, 300, 130],
+      [0, -200, 0],
+    ],
+    [
+      [-300, 20, 130],
+      [200, 20, 0],
+    ], // due east
+    [
+      [40, -90, 65],
+      [310, 200, 20],
+    ],
+    [
+      [40, -90, 400],
+      [40, -89, 0],
+    ], // nearly straight down
+  ];
+  let some = 0;
+  for (const [eye, at] of eyes) {
+    const planes = sides(mul(perspective(0.8, 2.6, 10, 16000), lookAt(eye, at, [0, 0, 1])));
+    for (let y = -1000; y <= 1000; y += 125) {
+      const out = new Float64Array([-1000, 1000]);
+      narrows(planes, y, room, out);
+      for (let x = -995; x < 1000; x += 10) {
+        let seen = true;
+        for (let p = 0; p < 20; p += 4)
+          if (planes[p]! * x + planes[p + 1]! * y + planes[p + 3]! < -room) seen = false;
+        if (seen) some++;
+        expect(x >= out[0]! && x <= out[1]!, `${x} of the row ${y}`).toBe(seen);
+      }
+    }
+  }
+  expect(some).toBeGreaterThan(500);
 });

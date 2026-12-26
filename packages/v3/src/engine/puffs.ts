@@ -169,7 +169,7 @@ export class Puffs {
   private kinds = new Uint8Array(0);
   private readonly heads = new Uint32Array(HEAPS.length + 1);
   private lit = new Uint32Array(0);
-  private casts = 0;
+  casts = 0;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     const seen = gl.createBuffer();
