@@ -230,6 +230,21 @@ const THEN: readonly Lesson[] = [
     counts: ({ me }) => Number(me.flips > 0),
   },
   {
+    id: 'leash',
+    says: 'Your mate is on a LEASH: catch things with it',
+    only: 'teams',
+    when: ({ me }, { leashes }) => Boolean(leashes?.of(me)),
+  },
+  {
+    // (that mark is over nobody else: round.ts)
+    id: 'thief',
+    says: 'Pink mark: a thief with YOUR blocks. Hit it!',
+    now: true,
+    when: (_, { robber }) => robber !== null,
+    counts: (_, { sums }) => sums.all.got.back,
+    by: SOME,
+  },
+  {
     id: 'road',
     says: 'JUMP, then hold BOOST: your blocks become a road',
     when: (game, bout) => {
@@ -268,6 +283,9 @@ const UNWRAPPED: Readonly<Record<New, (game: Game, bout: Bout) => readonly Lesso
     },
     ...THEN.filter((l) => l.id === 'crates'),
   ],
+  // (and the others have their jobs from then on: jobs.ts)
+  leash: () =>
+    THEN.filter((l) => l.id === 'leash' || l.id === 'thief').map((l) => ({ ...l, now: true })),
   road: () => THEN.filter((l) => l.id === 'road').map((l) => ({ ...l, now: true })),
   throw: () => NEXT.filter((l) => l.id === 'throw').map((l) => ({ ...l, now: true })),
   change: () => [],
@@ -481,7 +499,7 @@ export class Coach {
 }
 
 /** What is newer than that. */
-const LATER = new Set(['throw', 'road', 'bark']);
+const LATER = new Set(['throw', 'road', 'bark', 'leash', 'thief']);
 
 /** What somebody knows who has played so many rounds before there was anyone to tell them. */
 export const known = (rounds: number): string[] =>
