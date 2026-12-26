@@ -88,7 +88,7 @@ const PADS = [
 /** And in rows (world/rows.ts): the way home through the air, and the way out along the ground. */
 const CANS = both([
   arch([1850, -100], [900, -760], [190, -640], RISES.moon),
-  bend([1840, 90], [1560, 130], [1240, 560]),
+  bend([1490, 0], [1130, 0], [760, -200]),
 ]);
 
 export const MOON_BASE: Arena = {

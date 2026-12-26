@@ -115,7 +115,7 @@ const PADS = [
 /** And in rows (world/rows.ts): the way home through the air, and the way out along the ground. */
 const CANS = both([
   arch([1850, -100], [900, -560], [190, -330]),
-  bend([1840, 90], [1700, 260], [1150, 290]),
+  bend([1490, 0], [1130, 0], [760, 30]),
 ]);
 
 export const GULCH: Arena = {
