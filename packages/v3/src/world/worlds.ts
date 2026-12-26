@@ -366,7 +366,8 @@ const ARENAS = {
   'fair-solo': { ...FAIRS, lay: layFair('solo'), rules: 'solo' },
   gulch: { ...GULCHES, lay: layGulch('teams'), rules: 'teams' },
   'gulch-solo': { ...GULCHES, lay: layGulch('solo'), rules: 'solo' },
-  lake: { ...LAKES, lay: layLake('teams'), rules: 'teams' },
+  // (as much there as anywhere else, and they had won more than half of 64 rounds here)
+  lake: { ...LAKES, lay: layLake('teams'), rules: 'teams', rivals: { pace: 0.9, finds: 0.93 } },
   'lake-solo': { ...LAKES, lay: layLake('solo'), rules: 'solo' },
 } as const satisfies Record<string, World>;
 
