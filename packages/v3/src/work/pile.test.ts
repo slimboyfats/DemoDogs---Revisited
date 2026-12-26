@@ -59,6 +59,15 @@ it('puts away what was made once there is nothing else to do, and only then', as
   expect(shelf.names.length).toBe(3);
 });
 
+it('holds nothing that is big and soon made again', async () => {
+  const shelf = new Shelf();
+  const pile = new Pile(new Cellar(() => shelf, 'one'), 0);
+  makes(pile, thing('stand'));
+  makes(pile, RED);
+  await pile.goes();
+  expect(shelf.names).toEqual([`one ${JSON.stringify(RED)}`]);
+});
+
 it('keeps nothing that comes out another way each time, nor where there is no place for it', async () => {
   const shelf = new Shelf();
   const pile = new Pile(new Cellar(() => shelf, 'one'), 0);
