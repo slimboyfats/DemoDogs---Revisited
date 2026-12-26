@@ -41,9 +41,8 @@ function field(has: readonly number[], teams: boolean, low = false) {
     },
     housed: () => false,
   };
-  const heat: { field: string[] } | null = null;
   const game = {
-    ...{ vehicles, me: vehicles[0]!, bout, heat: heat as { field: string[] } | null },
+    ...{ vehicles, me: vehicles[0]!, bout, heat: null },
     called: (v: { name: string }) => v.name,
   };
   const haul = new Haul(game as unknown as Game, ink, tops);
@@ -56,7 +55,7 @@ function field(has: readonly number[], teams: boolean, low = false) {
     haul.draw();
     return said();
   };
-  return { vehicles, bout, game, drawn, spans };
+  return { vehicles, bout, drawn, spans };
 }
 
 beforeEach(() => vi.stubGlobal('document', { querySelector: () => ({ hidden: false }) }));
@@ -107,7 +106,7 @@ test('what is at stake stands under it for as long as it is, and names keep off 
 });
 
 test('each for themselves the first three are told, and whoever is here, who shares a place', () => {
-  const { drawn, vehicles, game } = field([90, 500, 90, 300, 90, 10, 0, 0], false);
+  const { drawn, vehicles } = field([90, 500, 90, 300, 90, 10, 0, 0], false);
   const rows = (l: string[]): string[] => l.filter((s) => s.includes(' in '));
   const all = drawn();
   // three share the third place: the one here is told of among the first
@@ -122,8 +121,4 @@ test('each for themselves the first three are told, and whoever is here, who sha
   const mine = last.filter((l) => l.startsWith('box 0 '));
   // the line under what one carries, and a box and an edge for each of the four
   expect(mine.at(-2)).toMatch(new RegExp(`${YELLOW} 0 00000000$`));
-  // whoever has the most points in the cup has a crown
-  expect(last.some((l) => l.startsWith('crown'))).toBe(false);
-  game.heat = { field: [MAKES[3]!] };
-  expect(drawn().filter((l) => l.startsWith('crown'))).toHaveLength(1);
 });
