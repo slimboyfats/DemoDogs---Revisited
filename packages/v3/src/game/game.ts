@@ -761,8 +761,9 @@ export class Game {
     this.race = this.startsOf(1, makes);
     this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length, heat?.lasts) : null;
     // (once the time is up there is nothing left to follow, and the show may be as big as it likes)
-    this.fx.matters =
-      arena && this.clearer ? (x, y) => (this.bout?.over ? ALL : matters(this, x, y)) : null;
+    const show = (): boolean => this.podium !== null || this.bout?.over === true;
+    this.fx.matters = arena && this.clearer ? (x, y) => (show() ? ALL : matters(this, x, y)) : null;
+    this.fx.cubes.gilt = this.fx.matters !== null;
     this.crates.glows = !this.clearer;
     this.feud =
       foe && this.bout ? new Feud(this, others.indexOf(foe), this.grudges!.hard(foe)) : null;
