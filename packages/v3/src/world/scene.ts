@@ -832,17 +832,23 @@ export class Scene implements Still {
       if (model.crowd && h === model.h) site.as(model.crowd, least);
     }
     r.sites.put(site);
+    if (site.glass) r.glazes(site.glass.h, this.blown(m, site.glass.n));
   }
 
   /** Draw that one of its looks whose blocks are as big as they may be. */
   private as(looks: Afar['looks'], least: number, m: Mat4, lx = 0, ly = 0): void {
-    const { bigger } = this;
     let k = 0;
     while (k < looks.length - 1 && looks[k]!.size < least) k++;
     const { h, n } = looks[k]!;
+    this.r.far(h, this.blown(m, n), lx, ly);
+  }
+
+  /** Where a picture in blocks `n` times as big goes: it holds until the next is asked for. */
+  private blown(m: Mat4, n: number): Mat4 {
+    const { bigger } = this;
     for (let i = 0; i < 12; i++) bigger[i] = m[i]! * n;
     for (let i = 12; i < 16; i++) bigger[i] = m[i]!;
-    this.r.far(h, bigger, lx, ly);
+    return bigger;
   }
 
   /** Have a builder work out what something that was hurt is from afar. */

@@ -2,7 +2,7 @@ import { THINGS, WHOSE, WIDE, type Batch, type Call } from './batch';
 import { around, stretches } from './facing';
 import { bind, texture } from './gl';
 import type { Mat4, Vec3 } from './math';
-import { PASS, RUN, type Handle, type Page } from './store';
+import { RUN, type Handle, type Page } from './store';
 
 /** The table of where things stand is as broad as that of a picture (engine/batch.ts), and there is room for
  * so many of them: a run says whose it is with twelve bits. */
@@ -62,6 +62,9 @@ export class Site {
   /** How many of those parts hold. */
   n = 0;
   runs = new Float32Array(16);
+  /** What of it one sees through, and how many of its own blocks go to one of that along each side: that is
+   * drawn with all other glass (`Renderer.glazes`). */
+  glass: { readonly h: Handle; readonly n: number } | null = null;
   /** How near it was. */
   step = 0;
   /** What it was worked out from: its picture and those of it from afar as they were; for blocks bigger
@@ -97,6 +100,7 @@ export class Site {
     this.over = -1;
     this.to = Infinity;
     this.n = this.many = 0;
+    this.glass = null;
     for (let i = 0; i < 3; i++) this.eye[i] = eye[i]!;
     const off = Math.hypot(x - eye[0], y - eye[1], z - eye[2]);
     this.room = Math.max(off * ROOM.much, ROOM.least);
@@ -121,7 +125,7 @@ export class Site {
   /** It is drawn as that, `n` of its own blocks to one of those along each side: the sides of it one may see
    * from about there. */
   shows(h: Handle, n: number): void {
-    if (h.glass && h.glass.passes & PASS.far) this.shows(h.glass, n);
+    if (h.glass) this.glass = { h: h.glass, n };
     if (!h.count) return;
     const bits = around(this.m, n, h.middle, this.eye, this.room);
     const many = stretches(h.sides, bits, stretch, RUN);
@@ -162,6 +166,7 @@ export class Site {
   /** A mesh is no more: nothing of it is drawn. */
   forget(h: Handle): void {
     for (let k = 0; k < this.n; k++) if (this.parts[k]!.h === h) this.parts[k]!.n = 0;
+    if (this.glass?.h === h) this.glass = null;
   }
 }
 

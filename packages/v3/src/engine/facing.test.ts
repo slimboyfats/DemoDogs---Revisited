@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { facing, lit, ORDER, sidesOf, stretches, TOPS } from './facing';
-import { DIRS, meshVolume } from './mesher';
+import { DIRS, meshFiner, meshVolume, wayOf } from './mesher';
 import { Volume } from './volume';
 
 const square = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
@@ -12,12 +12,14 @@ const names = (bits: number): string =>
 test('a mesh keeps its rectangles one direction after another', () => {
   const v = new Volume(6, 5, 4);
   for (let i = 0; i < v.cells.length; i += 3) v.cells[i] = 1;
-  const { quads, quadCount } = meshVolume(v);
-  const sides = sidesOf(quads);
-  expect(sides.at(-1)).toBe(quadCount);
-  ORDER.forEach((dir, i) => {
-    for (let q = sides[i]!; q < sides[i + 1]!; q++) expect(quads[q * 4 + 1]! >>> 20).toBe(dir);
-  });
+  // (as it is from afar as well)
+  for (const { quads, quadCount } of [meshVolume(v), meshFiner(v, v.halved())]) {
+    const sides = sidesOf(quads);
+    expect(sides.at(-1)).toBe(quadCount);
+    ORDER.forEach((dir, i) => {
+      for (let q = sides[i]!; q < sides[i + 1]!; q++) expect(wayOf(quads[q * 4 + 1]!)).toBe(dir);
+    });
+  }
 });
 
 test('from up in the south one sees the top, the south and the nearer flank', () => {
