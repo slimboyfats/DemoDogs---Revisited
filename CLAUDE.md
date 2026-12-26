@@ -541,8 +541,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   lilac here and there (`STRATA`), as whoever drives was lost on red, orange and violet. Gold and gems are in the hearts of the
   towers (`ORES`), a lake of white salt lies about each dome (`SALT`). A steam train goes round it all, and the gold
   trains cross it on two lines (`GOLD`) no tower stands on. Judge a change
-  by whole rounds: about 22 rows in one, half of them by whoever drives, 120 towers down, two vehicles squashed, two or
-  three rows that hit a planet.
+  by whole rounds: about 11 rows in one (22 before others left them alone out of their turn: `Stage.yields`), half of them by
+  whoever drives, 60 towers down, one or two rows that hit a planet.
 - **The frozen lake** (world/lake.ts, models/lake.ts, huskies.ts, catfish.ts; on the card for Joel "everything slides, the
   ice breaks where somebody slams down or blows up, and something huge swims under it") has a `Catfish` for its wonder
   (game/catfish.ts; what one sees of it is catfish-look.ts and fx/cod.ts, its body follows its `Trail`). It is after whoever
@@ -695,7 +695,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   `Chase.shows`, which goes round until nobody stands between). **The arena is the game** (Joel, 2026-12-23): races and
   missions are on no screen, nothing new goes into them, but all of them still work by their address (`/?world=canyon`,
   then PLAY) and are tested, as he may want them back; the screens they had are in git before commit "V3: the arena is
-  the game". An arena's card is a picture out of the game (`pnpm v3:shots`, take it again when the arena or the light changes) and its map. `View.spot` tells
+  the game". An arena's card is a picture out of the game (`pnpm v3:shots`, take it again when the arena, the light or what cars look like changes: one of ours, one of theirs and the one great thing; ui/where.ts says where a strip and a column of it have the most to see) and its map. `View.spot` tells
   where on the screen a place of the world is (the arrow over the driver's own vehicle in a crowd, `Game.pointed`).
   Big words lie over the picture only while nobody races; in a race they go in the line at the top (`Hud.say`). It
   has to fit 986x443, 771x306, 750x290 (the Claude app on Joel's phone) and upright 394x712. In a big window with a mouse all of
@@ -800,6 +800,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   drives does themselves (25 things a minute) does not: that is the charm of it.
 - **In a V3 arena its colour says what a thing is to whoever drives**: blue and orange are the sides', gold is worth a lot, black and violet
   is a weapon, white and gold a blast, and what lies free to be had wears colours its ground has none of (`SWEETS`, fx/loot.ts; loot.test.ts).
+  All that burns there is white and gold until it is gone (`Cubes.gilt`), but for what is let go to do harm: a wall of flames is blue if it is
+  ours, as it does nothing to us, and orange if it is theirs.
   Whatever only stands about there is of neither side's colour (world/colours.test.ts; first parked cars, rovers and huts were), and the one great
   thing of an arena is red and white. How hard a block is lies in its material (`tough`), so what is painted anew has one as hard, or a round is
   another one than on a phone that has not got it yet.
@@ -821,11 +823,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   is over whoever has the most (`leader`). Judge by crowds a program looks at (`tells.mjs`, `tells.py`, `tools/w/sides` in the shared folder): 98 of 100 sides told by the car alone, 58 before.
 - **In a round of a V3 arena there is one thing everybody is after: the golden bone** (game/bone.ts, its numbers at the top; game/bone-look.ts; `?bone=none`:
   never). There is one at a time, as at any moment one is to see at one look what the round is about. It comes down about the middle, whoever drives into it has
-  it on the roof, and it comes off only as blocks do, by a hard smash or a shot (`struck`). Home it is 2,000 blocks at one go, about a seventh of what a side has
-  in the end (`WORTH`): enough to turn a round, too little to leave the rest of it alone; where nobody has a home it pays for as long as one holds it. Rivals cut
-  its bearer off on the way home and do not run after them (`cuts`), and carry it slower themselves (`HEAVY`); mates leave it to whoever drives, unless a rival is
-  nearer (`left`). Who gets away with it for certain is one rule (`calls`): then the arrow lets go of them, and so does everybody. All come flying at whoever gets
-  it, so people who just did are left alone for two seconds, and light up instead of blinking (`HOLDS`, `shines`).
+  it on the roof, and it comes off only as blocks do, by a hard smash or a shot (`struck`). It leaps at people who go by it, as loose blocks do (`GRIP`): a thumb misses
+  things by about that much, and on the moon one leaps past them. Home it is 2,000 blocks at one go, about a seventh of what a side has in the end (`WORTH`): enough
+  to turn a round, too little to leave the rest of it alone; where nobody has a home it pays for as long as one holds it. Rivals cut its bearer off on the way home and
+  do not run after them (`cuts`), and carry it slower themselves (`HEAVY`); mates leave it to whoever drives, unless a rival is nearer (`left`). Who gets away with it
+  for certain is one rule (`calls`): then the arrow lets go of them, and so does everybody. All come flying at whoever gets it, so people who just did are left alone
+  for two seconds, and light up instead of blinking (`HOLDS`, `shines`).
   For it half of what stood in the arenas went (about 120 things in each, not 220), and what is left stands on the way between dome and middle, not in the corners,
   and is worth more (`WORTH` in game/scrap.ts): who adds a thing takes another away. Judge a change by whole rounds with and without it, a new driver and a good one
   (`tools/w/bone` in the shared folder): each side gets as many, who gets more of them wins two rounds in three and not all of them, no more than one in four gets

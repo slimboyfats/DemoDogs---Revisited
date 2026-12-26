@@ -9,6 +9,7 @@ import {
   type Vec3,
 } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
+import { List, Swarm } from '../engine/swarm';
 import type { Vehicle } from '../game/vehicle';
 import { CLAW, HOOF, HORNS, PLATE, PLOUGH, SPIKE, STING, WAND } from '../models/gear';
 import { thing } from '../work/shelf';
@@ -21,6 +22,13 @@ const HOOVES = { out: 92, apart: 11, up: 17, waits: 3 } as const;
 /** The coil of the great spring: how thick it is, how often it goes round, and how long it is at its
  * longest. */
 const COIL = { r: 8.5, rounds: 4, each: 11, long: 46 } as const;
+/** Where each of its cubes is about its middle, and how far round that is. */
+const WOUND = Array.from({ length: COIL.rounds * COIL.each }, (_, i) => {
+  const a = (i / COIL.each) * Math.PI * 2;
+  return { a, x: Math.cos(a) * COIL.r, y: Math.sin(a) * COIL.r };
+});
+/** What those are to be drawn as, laid down here one after another (`Swarm.takes`). */
+const ROWS = new List();
 /** The blade of a plough: how far ahead of the nose it is, how much higher up while it waits, and how much
  * smaller it is folded. */
 const BLADE = { x: 16, up: 8, small: 0.52 } as const;
@@ -170,11 +178,19 @@ export class Gear {
     const lay = (z: number): Mat4 => chain(on, translation(x - PLATE.wide / 2, -PLATE.wide / 2, z));
     r.draw(this.plate, lay(top - far - PLATE.high));
     if (waits) r.draw(this.plate, lay(top));
-    const n = COIL.rounds * COIL.each;
+    const n = WOUND.length;
+    const { floats: f, bytes: paints } = ROWS.empties(n);
     for (let i = 0; i < n; i++) {
-      const a = (i / COIL.each) * Math.PI * 2;
-      const at = apply(on, [x + Math.cos(a) * COIL.r, Math.sin(a) * COIL.r, top - (i / n) * far]);
-      r.cubes.add(...at, 4.2, v.a + a, 0, i % 4 ? M.steel : M.chrome, 0, 0);
+      const w = WOUND[i]!;
+      const [u, up] = [x + w.x, top - (i / n) * far];
+      const o = ROWS.n++ * 8;
+      for (let k = 0; k < 3; k++)
+        f[o + k] = on[k]! * u + on[k + 4]! * w.y + on[k + 8]! * up + on[k + 12]!;
+      f[o + 3] = 4.2;
+      f[o + 4] = v.a + w.a;
+      f[o + 5] = f[o + 6] = 0;
+      paints[o + 7] = Swarm.paint(i % 4 ? M.steel : M.chrome, 0);
     }
+    r.cubes.takes(ROWS);
   }
 }

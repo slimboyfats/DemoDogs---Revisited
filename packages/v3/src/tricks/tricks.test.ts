@@ -1,4 +1,6 @@
 import { describe, expect, it, test } from 'vitest';
+import { M } from '../engine/materials';
+import type { Renderer } from '../engine/renderer';
 import { MAKES, type Make } from '../game/garage';
 import { alone, aside, blankGame, foeOf, phones, type Stage } from '../game/testing';
 import { idle, type Controls, type Vehicle } from '../game/vehicle';
@@ -386,6 +388,25 @@ describe('there is something to be done about', () => {
     });
     expect(over).toBe(600);
     expect(not).toBeLessThan(520);
+  });
+
+  it('a trail of fire is of the colour of whoever laid it, as it does nothing to their side', () => {
+    const [ours, theirs] = [0, 1].map((team) => {
+      const pair = new Pair('streak', 3000);
+      const { game } = pair.stage;
+      pair.me.team = team;
+      pair.uses(1, { gas: 1 });
+      const seen = new Set<number>();
+      const add = (...cube: number[]): void => void seen.add(cube[6]!);
+      const cubes = { add, takes: () => undefined };
+      // nothing of the others is in the picture
+      game.fx.seen = (x, y) => Math.hypot(x - pair.me.x, y - pair.me.y) < 600;
+      pair.tricks.draw({ cubes, draw: () => undefined } as unknown as Renderer);
+      return seen;
+    });
+    expect(ours).toContain(M.sideBlue);
+    expect(theirs).toContain(M.sideOrange);
+    for (const m of theirs!) expect(ours).not.toContain(m);
   });
 
   it('all of them: whoever sits in a bubble has none of it', () => {

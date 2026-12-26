@@ -116,6 +116,7 @@ export class Wipe {
     const { style } = this.box;
     style.setProperty('--side', `${side}px`);
     style.setProperty('--wide', `${wide}px`);
+    style.setProperty('--room', `${w - wide}px`);
     style.setProperty('--spare', `${h - wide / SHOT}px`);
     this.blocks = Array.from({ length: nx * ny }, (_, k) => {
       const [i, j] = [k % nx, Math.floor(k / nx)];
@@ -124,7 +125,7 @@ export class Wipe {
       e.style.top = `${j * side}px`;
       e.style.backgroundColor = PAINTS[(k * 5 + j * 3) % PAINTS.length]!;
       // which part of the picture it has, as that would cover the screen
-      e.style.setProperty('--x', `${(w - wide) / 2 - i * side}px`);
+      e.style.setProperty('--x', `${-i * side}px`);
       e.style.setProperty('--y', `${-j * side}px`);
       // any will do that is not the same for its neighbours
       return { e, u: (i + 0.5) / nx, d: ((k * 7 + j * 5) % 13) / 13 };

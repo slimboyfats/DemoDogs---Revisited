@@ -146,22 +146,27 @@ export class Marks {
     return { vao, buffer };
   }
 
+  /** Hand those that changed to the chip. */
+  send(gl: WebGL2RenderingContext): void {
+    if (!this.n) return;
+    const { buffer } = (this.on ??= this.put(gl));
+    if (this.to < 0) return;
+    const at = this.from * SIZE;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, at, this.looks, at, (this.to + 1) * SIZE - at);
+    this.from = Infinity;
+    this.to = -1;
+  }
+
   /** Lay them over what has been drawn, with their own program at work, that is told which of them are
    * meant. */
   draw(gl: WebGL2RenderingContext, p: Program): void {
-    if (!this.n) return;
-    const { vao, buffer } = (this.on ??= this.put(gl));
-    if (this.to >= 0) {
-      const at = this.from * SIZE;
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.bufferSubData(gl.ARRAY_BUFFER, at, this.looks, at, (this.to + 1) * SIZE - at);
-      this.from = Infinity;
-      this.to = -1;
-    }
+    const { on } = this;
+    if (!this.n || !on) return;
     gl.enable(gl.BLEND);
     gl.depthMask(false);
     gl.colorMask(true, true, true, false);
-    corners(gl, vao);
+    corners(gl, on.vao);
     for (const icy of [false, true]) {
       if (!(icy ? this.icy : this.plain)) continue;
       // the darker of what lies there and what is laid over it, or on ice the lighter

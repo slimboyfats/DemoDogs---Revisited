@@ -1,14 +1,22 @@
 import { expect, test } from 'vitest';
 import { Trodden, TRODDEN } from './trodden';
 
-/** A graphics chip that only counts what it is sent. */
-function chip(): { gl: WebGL2RenderingContext; sent: () => number } {
+/** A graphics chip that only counts what it is sent, and says into which of its maps the last went. */
+function chip(): { gl: WebGL2RenderingContext; sent: () => number; into: () => unknown } {
   let n = 0;
-  const gl = new Proxy(
-    {},
-    { get: (_, name) => (name === 'texSubImage2D' ? () => n++ : () => ({})) },
-  ) as WebGL2RenderingContext;
-  return { gl, sent: () => n };
+  let at: unknown = null;
+  let into: unknown = null;
+  const does: Record<string, unknown> = {
+    bindTexture: (_: number, tex: unknown) => void (at = tex),
+    texSubImage2D: () => {
+      n++;
+      into = at;
+    },
+  };
+  const gl = new Proxy(does, {
+    get: (o, name: string) => o[name] ?? ((): object => ({})),
+  }) as unknown as WebGL2RenderingContext;
+  return { gl, sent: () => n, into: () => into };
 }
 
 test('grass lies flat where it was pressed, leans about that, and stands elsewhere', () => {
@@ -50,4 +58,24 @@ test('it gets up again by and by, and then the chip is left alone', () => {
   const before = sent();
   for (let t = 20; t < 30; t++) grass.send(gl, 0, t, true);
   expect(sent()).toBe(before);
+});
+
+test('a picture in four sends all of it, never into the map that was drawn from last', () => {
+  const grass = new Trodden();
+  const { gl, sent, into } = chip();
+  const maps: unknown[] = [];
+  let was = 0;
+  for (let i = 0; i < 48; i++) {
+    grass.press(i * 9, 60, 6, 12);
+    grass.send(gl, 0, 10 + i / 120, false);
+    if (sent() === was) continue;
+    was = sent();
+    expect(i % 4).toBe(0);
+    expect(into()).toBe(grass.tex);
+    maps.push(into());
+  }
+  expect(maps).toHaveLength(12);
+  maps.forEach((m, i) => {
+    if (i > 1) expect(maps.slice(i - 2, i)).not.toContain(m);
+  });
 });

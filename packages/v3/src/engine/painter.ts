@@ -40,7 +40,7 @@ export const FINE = 2;
 const side = (rim: number): string => (SQUARE + rim * 2).toFixed(1);
 
 /** A place in the table of columns: what its top is; how light it is (4 bits), and how many blocks
- * high what grows on it is (4 bits); how high it is. */
+ * high what grows on it is (4 bits); how high it is, or 0 in one that is level (engine/soils.ts). */
 const SOIL = `
 uniform usampler2D u_soil;
 uniform vec2 u_at;             // where the square's corner is in the world
@@ -64,13 +64,14 @@ const spread = (n: number): string => {
  * (engine/kept.ts, `rise`). */
 export const FLOOR_FS = `${HEAD}
 uniform usampler2D u_soil;
+uniform float u_high;          // how high all of it is, if that is alike: then no column says so
 uniform mediump sampler2D u_mats;
 in vec2 v_uv;
 out vec4 o_color;
 void main() {
   uvec4 s = texelFetch(u_soil, ivec2(${PAD.toFixed(1)} + v_uv * ${SQUARE.toFixed(1)}), 0);
   vec3 paint = texelFetch(u_mats, ivec2(s.r, 0), 0).rgb;
-  o_color = vec4(paint * paint * (0.55 + 1.15 * u_sun.z), (float(s.b) - u_level) / ${TOP.toFixed(1)});
+  o_color = vec4(paint * paint * (0.55 + 1.15 * u_sun.z), (float(s.b) + u_high - u_level) / ${TOP.toFixed(1)});
 }`;
 
 /**
@@ -82,6 +83,7 @@ ${LIGHTS}
 ${SOIL}
 ${SHADE}
 ${SHUT}
+uniform float u_high;          // how high all of it is, if that is alike: then no column says so
 uniform sampler2D u_tops;      // the sun's map of what stands still, as it is: how high things are
 uniform sampler2D u_round;
 in vec2 v_uv;
@@ -90,7 +92,7 @@ const vec2 LOOK[10] = ${spread(10)};
 const vec2 SOFT[24] = ${spread(24)};
 void main() {
   vec2 g = v_uv * ${side(RIMS.light)} - ${RIMS.light.toFixed(1)};
-  float z = float(soil(ivec2(floor(g)) + PAD).b) - u_level;
+  float z = float(soil(ivec2(floor(g)) + PAD).b) + u_high - u_level;
   vec2 at = u_at + g;
   vec3 q = throws(vec3(at, z) + u_sun * 0.5 + vec3(0.0, 0.0, 0.35));
   // how high above it what is in the way is, on the whole

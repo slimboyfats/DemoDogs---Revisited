@@ -57,9 +57,17 @@ const GLASS = { x: 1080, y: -820 } as const;
 const SOLAR = { x: 1900, y: -1230, gap: 112, row: 92 } as const;
 /** Tanks and barrels: whoever drives into one sets them all off. */
 const FUEL = { x: 1900, y: 1250 } as const;
-/** The rovers, each in its bay: half way from the dome to the middle, as nothing else stands where all
- * drive most, and one of the two rows right on the straight way. */
-const ROVERS = { x: 1190, y: 40, gap: 84, row: 46 } as const;
+/** The rovers, two in a lot, back to back: three lots along the way from the dome to the middle, by turns
+ * on either side of it. With all six in one place whoever came first had all of them, and there was
+ * nothing on that way for the rest: one got no block for up to ten seconds. */
+const ROVERS = {
+  lots: [
+    [620, -150],
+    [1000, 90],
+    [1380, -150],
+  ],
+  ...{ long: 54, wide: 92, row: 46 },
+} as const;
 /** What they came in, and the crates that came along. */
 const LANDER = { x: 985, y: 1690, r: 112 } as const;
 /** The dish they listen with. */
@@ -78,7 +86,7 @@ const BIG_PADS = [
 ] as const;
 const SMALL_PADS = [
   [420, 0],
-  [ROVERS.x + 230, 0],
+  [1420, 0],
   [BASE.x - 380, BASE.y],
   [GLASS.x + 320, GLASS.y],
   [DISH.x - 420, DISH.y],
@@ -142,17 +150,15 @@ function floors(x: number, y: number, roll: number): number {
   deep = oblong(x - FUEL.x, y - FUEL.y, 246, 142);
   if (deep > 0) return deep < 13 ? striped(x, y, roll) : poured(x, y, roll);
   // where the rovers stand: a bay for each
-  let u = x - ROVERS.x;
-  let v = y - ROVERS.y;
-  deep = oblong(u, v, 136, 92);
-  if (deep > 0) {
-    if (deep < 6) return of(M.line, 0.4 + roll * 0.3);
-    const bay = Math.abs(((u + ROVERS.gap * 8.5) % ROVERS.gap) - 0) < 3 && Math.abs(v) > 14;
-    return bay ? of(M.line, 0.4 + roll * 0.3) : poured(x, y, roll);
+  for (let k = 0; k < LOTS.length; k += 2) {
+    const v = y - LOTS[k + 1]!;
+    deep = oblong(x - LOTS[k]!, v, ROVERS.long, ROVERS.wide);
+    if (deep > 0)
+      return deep < 6 || Math.abs(v) < 3 ? of(M.line, 0.4 + roll * 0.3) : poured(x, y, roll);
   }
   // the panels: each row on a strip of its own
-  u = x - SOLAR.x;
-  v = y - SOLAR.y;
+  const u = x - SOLAR.x;
+  const v = y - SOLAR.y;
   if (Math.abs(u) < 214 && Math.abs(v) < 122 && Math.abs(((v + 460) % SOLAR.row) - 46) > 26)
     return 0;
   if (oblong(u, v, 214, 122) > 0) return plated(x, y, roll);
@@ -203,6 +209,8 @@ const DOMES_AT = [
   { i: 2, x: BASE.x + BASE.apart, y: BASE.y },
   { i: 1, x: BASE.x, y: BASE.y + BASE.apart },
 ] as const;
+/** The middle of each lot of the rovers, two numbers for each: every block asks. */
+const LOTS = new Float64Array(ROVERS.lots.flat());
 /** Where the floor of each is and how far it goes, three numbers for each: every block asks. */
 const UNDER = new Float64Array(
   DOMES_AT.flatMap(({ i, x, y }) => [x, y, DOMES[i].r * LUNAR.dome + 20]),
@@ -217,13 +225,16 @@ const SEAS = toned([M.mareDeep, M.mareDark, M.mare, M.mareLight, M.moonPale]);
 const LANDS = { broad: 830, seas: 0.5, high: 0.52, low: 0.29 } as const;
 const SUN = new Leans(MOON_DAY);
 
+const [L1, L2, L3] = ROVERS.lots;
 /** Where the dogs went to and fro with their rovers: two ruts, from one thing to the next. */
 const ruts = new Ways(
   (
     [
       [[PAD.r, 0], [BASE.x - 180, BASE.y - 60], -120],
       [[PAD.r, 0], [GLASS.x - 230, GLASS.y], 130],
-      [[BASE.x + 168, BASE.y - 90], [ROVERS.x, ROVERS.y + 104], 50],
+      [[PAD.r, 0], [L1[0] - ROVERS.long, L1[1]], 30],
+      [[L1[0] + ROVERS.long, L1[1]], [L2[0] - ROVERS.long, L2[1]], -40],
+      [[L2[0] + ROVERS.long, L2[1]], [L3[0] - ROVERS.long, L3[1]], 40],
       [[BASE.x + 180, BASE.y + 180], [LANDER.x + 60, LANDER.y - 130], -60],
       [[BASE.x + 240, BASE.y], [FUEL.x - 250, FUEL.y - 30], 90],
       [[GLASS.x + 230, GLASS.y], [SOLAR.x - 220, SOLAR.y], -70],
@@ -572,11 +583,9 @@ class MoonBase extends Pitch {
     for (let i = 0; i < 4; i++) this.both('fuel', FUEL.x - 123 + i * 82, FUEL.y, 1.571);
     for (let i = 0; i < 4; i++)
       this.both('barrel-red', FUEL.x + (i % 2 ? 164 : -164), FUEL.y + (i < 2 ? 84 : -84), i);
-    for (let i = 0; i < 6; i++) {
-      const up = i < 3 ? 1 : -1;
-      const u = ROVERS.x + ((i % 3) - 1) * ROVERS.gap;
-      this.both(`rover${(i * 2) % 3}`, u, ROVERS.y + up * ROVERS.row, up * 1.571);
-    }
+    for (const [i, [x, y]] of ROVERS.lots.entries())
+      for (const up of [1, -1])
+        this.both(`rover${(i * 2 + (up < 0 ? 0 : 1)) % 3}`, x, y + up * ROVERS.row, up * 1.571);
     this.both('lander', LANDER.x, LANDER.y, 0.4);
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2 + 0.3;

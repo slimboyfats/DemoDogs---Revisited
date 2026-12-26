@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { Patch } from '../world/ground';
 import { M } from './materials';
 import { PAD, SQUARE } from './painter';
-import { COLUMNS, full, inFull, isThin, thin, topOf } from './soil';
+import { COLUMNS, full, inFull, inTwo, isThin, thin, topOf } from './soil';
 
 /** A stretch of ground of so many things, all of it `high`, but for where a hill is. */
 function patch(kinds: number, hill = 0, high = 12): Patch {
@@ -25,6 +25,18 @@ test('a square is told thinly, and comes to the same in full', () => {
     expect(isThin(few)).toBe(true);
     // (it lies where the next one will, so it is looked at before that)
     expect(Buffer.compare(inFull(few), full(p))).toBe(0);
+  }
+});
+
+test('one that is level comes to the same in two bytes a column', () => {
+  const striped = patch(3);
+  for (let k = 0; k < striped.top.length; k++) striped.top[k] = (k % COLUMNS) % 7 < 3 ? 3 : 4;
+  for (const p of [patch(1), patch(16), patch(200), striped]) {
+    const [two, all] = [inTwo(thin(p)!), full(p)];
+    expect(two).toHaveLength(all.length / 2);
+    for (let k = 0; k < p.top.length; k++)
+      if (two[k * 2] !== all[k * 4] || two[k * 2 + 1] !== all[k * 4 + 1])
+        expect.fail(`column ${k} is another one`);
   }
 });
 

@@ -12,22 +12,34 @@ const BANDS = 4;
 /** It gets up by so many of 255 at a time: nobody sees less than that, and it is a lot to go over. */
 const STEP = 6;
 const ROWS = SIDE / BANDS;
+/** So many maps of it does the chip have. */
+const MAPS = 3;
 
 /**
  * Where grass is pressed down just now, about where one looks: by wheels, feet and blasts. It gets up
- * again by itself, a band of the map at a time, and only such a band goes to the chip in a frame.
+ * again by itself, a band of the map at a time. The chip gets all of it at once, with every fourth
+ * picture at the most, and has three maps by turns: with a band of it each picture it was told as much, but
+ * always of the map it was still drawing from.
  */
 export class Trodden {
   private readonly flat = new Uint8Array(SIDE * SIDE);
   /** The same four at a time, to find what is pressed among all that is not. */
   private readonly quick = new Uint32Array(this.flat.buffer);
-  /** When each band was last seen to, whether anything in it is pressed, and whether the chip knows
-   * of that. */
+  /** When each band was last seen to, and whether anything in it is pressed. */
   private readonly seen = new Float64Array(BANDS);
   private readonly any = new Uint8Array(BANDS);
-  private readonly told = new Uint8Array(BANDS).fill(1);
   private band = 0;
-  private tex: WebGLTexture | null = null;
+  /** Whether there is anything the chip has not been told of yet, and how many pictures ago it was last
+   * told of any. */
+  private news = false;
+  private since = 0;
+  private readonly maps: WebGLTexture[] = [];
+  private turn = 0;
+
+  /** The map as the chip was last told of it. */
+  get tex(): WebGLTexture | null {
+    return this.maps[this.turn] ?? null;
+  }
 
   /** How flat it is at a place, 0 to 1. */
   at(x: number, y: number): number {
@@ -54,6 +66,7 @@ export class Trodden {
         if (k <= flat[i]!) continue;
         flat[i] = k;
         this.any[(i / (SIDE * ROWS)) | 0] = 1;
+        this.news = true;
       }
     }
   }
@@ -64,19 +77,20 @@ export class Trodden {
 
   clear(): void {
     this.flat.fill(0);
-    this.told.fill(this.tex ? 0 : 1);
     this.any.fill(0);
+    this.news = true;
   }
 
   /** Have the grass get up for as long as has passed since, and the chip know of it, on `unit`. What
    * is not seen to in this frame is in one of the next; `all`: everything is. */
   send(gl: WebGL2RenderingContext, unit: number, now: number, all: boolean): void {
-    if (!this.tex) {
-      this.tex = texture(gl, gl.LINEAR, gl.LINEAR, gl.REPEAT);
+    const { maps } = this;
+    while (maps.length < MAPS) {
+      maps.push(texture(gl, gl.LINEAR, gl.LINEAR, gl.REPEAT));
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, SIDE, SIDE);
-      this.told.fill(0);
+      this.news = true;
+      this.since = BANDS;
     }
-    bind(gl, unit, this.tex);
     for (let n = 0; n < (all ? BANDS : 1); n++) {
       const band = (this.band = (this.band + 1) % BANDS);
       const up = Math.floor(((now - this.seen[band]!) * 255) / LASTS);
@@ -85,17 +99,15 @@ export class Trodden {
       // what is less than a step is left for the next time
       if (up < 0 || !this.any[band]) this.seen[band] = now;
       else if (rises) this.seen[band]! += (up * LASTS) / 255;
-      if (this.told[band] && !this.any[band]) continue;
-      this.told[band] = this.any[band] ? 0 : 1;
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      const at = band * ROWS;
-      const { flat } = this;
-      gl.texSubImage2D(
-        gl.TEXTURE_2D,
-        ...([0, 0, at, SIDE, ROWS] as const),
-        ...([gl.RED, gl.UNSIGNED_BYTE, flat, at * SIDE] as const),
-      );
     }
+    if (++this.since < BANDS && !all) return;
+    if (!this.news) return;
+    this.news = false;
+    this.since = 0;
+    this.turn = (this.turn + 1) % MAPS;
+    bind(gl, unit, maps[this.turn]!);
+    const { TEXTURE_2D: to, RED, UNSIGNED_BYTE } = gl;
+    gl.texSubImage2D(to, 0, 0, 0, SIDE, SIDE, RED, UNSIGNED_BYTE, this.flat);
   }
 
   private rise(band: number, up: number): void {
@@ -111,5 +123,6 @@ export class Trodden {
       }
     }
     this.any[band] = any;
+    this.news = true;
   }
 }

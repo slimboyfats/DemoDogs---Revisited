@@ -2,7 +2,7 @@ import { M } from '../engine/materials';
 import { apply, type Mat4, type Vec3 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
 import type { Vehicle } from '../game/vehicle';
-import type { Effects } from './effects';
+import type { Effects, Flame } from './effects';
 
 /** What there is to be seen of the tricks of each make. */
 
@@ -367,8 +367,9 @@ export function lights(fx: Effects, { x, y, z, a, spec }: Shown): void {
  * of them does that. */
 const FLAME = { n: 6, high: 34, wide: 7, fast: 1.5 } as const;
 
-/** One flame of a wall of them, as high as `k` says (0 to 1): cubes that go up in it one after another, gold at
- * its foot and red at its tip, smaller and smaller. `t`: its own time, so that no two are alike. */
+/** One flame of a wall of them, as high as `k` says (0 to 1): cubes that go up in it one after another, brightest at
+ * its foot, smaller and smaller. `t`: its own time, so that no two are alike; `of`: what whoever laid it boosts
+ * with, as it burns only their foes. */
 export function blazes(
   r: Renderer,
   fx: Effects,
@@ -377,6 +378,7 @@ export function blazes(
   z: number,
   k: number,
   t: number,
+  of: Flame,
 ): void {
   const { n, high, wide, fast } = FLAME;
   for (let i = 0; i < n; i++) {
@@ -386,7 +388,7 @@ export function blazes(
     const a = (Math.floor(on) * 2.4 + i * 1.9) % 6.28;
     const out = wide * (1 - p * 0.7);
     const sways = Math.sin(t * 9 + i) * 3 * p;
-    const m = p < 0.22 ? M.fireGold : p < 0.62 ? M.orange : M.signalRed;
+    const m = of[p < 0.1 ? 0 : p < 0.45 ? 1 : 2];
     r.cubes.add(
       x + Math.cos(a) * out + sways,
       y + Math.sin(a) * out,
@@ -409,7 +411,7 @@ export function blazes(
     vz: 50 + fx.cubes.roll() * 50,
     size: 3 + fx.cubes.roll() * 4,
     life: 0.5 + fx.cubes.roll() * 0.5,
-    m: fx.cubes.roll() < 0.5 ? M.orange : M.coal,
+    m: fx.cubes.roll() < 0.5 ? of[1] : M.coal,
     glow: 0.3,
     fall: -30,
   });

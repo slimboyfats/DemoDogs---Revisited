@@ -123,7 +123,7 @@ export class Bits implements Flown {
     f[o + BURNT] = c.burnt ?? -1;
     const tone = c.streak ? 2 : 1 + (i % 3);
     // what burns has the colour of how hot it is: only how light or dark it is is told of it
-    const own = c.burnt === undefined;
+    const own = (c.burnt ?? -1) < 0;
     const glow = ((own ? Swarm.glow(c.m) : 0) + (c.glow ?? 0)) / 2;
     this.bytes[o + PAINT] =
       ((own ? Swarm.paint(c.m, tone) : Math.round((TONES[tone]! / 1.2) * 255)) |

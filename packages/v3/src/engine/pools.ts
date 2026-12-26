@@ -61,8 +61,8 @@ export class Pools {
     this.data.set(of, o);
   }
 
-  /** Lay them over what has been drawn, with their own program at work, and forget them. */
-  draw(gl: WebGL2RenderingContext): void {
+  /** Hand them to the chip. */
+  send(gl: WebGL2RenderingContext): void {
     if (!this.n) return;
     this.on ??= [0, 1, 2].map(() => {
       const vao = gl.createVertexArray();
@@ -81,16 +81,20 @@ export class Pools {
       return { vao, buffer };
     });
     this.turn = (this.turn + 1) % 3;
-    const { vao, buffer } = this.on[this.turn]!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.on[this.turn]!.buffer);
     gl.bufferData(gl.ARRAY_BUFFER, this.data, gl.DYNAMIC_DRAW, 0, this.n * SIZE);
+  }
+
+  /** Lay them over what has been drawn, with their own program at work, and forget them. */
+  draw(gl: WebGL2RenderingContext): void {
+    if (!this.n) return;
     // what is there, times this; and, for light, as it was besides
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.DST_COLOR, gl.SRC_ALPHA, gl.ZERO, gl.ONE);
     gl.depthMask(false);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(-1, -60);
-    corners(gl, vao);
+    corners(gl, this.on![this.turn]!.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.n);
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.depthMask(true);
