@@ -83,6 +83,23 @@ export class Chains {
     return worth;
   }
 
+  /** What the leash of somebody sweeps up (leash.ts) is worth as much as the next smash of theirs would be and keeps a
+   * chain from tearing, but is no smash of its own: a row of them would be one long chain that nobody had to do anything
+   * for. There are `much` times as many cubes in it besides; gives back how many there were. */
+  swept(v: Vehicle, s: Solid, much = 1): number {
+    if ('fuse' in s || this.counted.has(s) || s.model.kind.tough) return 0;
+    const { scrap } = this.bout;
+    const worth = scrap.worth(s);
+    if (worth < CHAINS.least) return 0;
+    this.counted.add(s);
+    const who = this.game.who(v);
+    const x = this.now(who);
+    const times = much * Math.min(x, 1 + CHAINS.more / worth);
+    if (times > 1) scrap.enriches(s, times);
+    if (x > 1) this.all[who]!.till = this.game.time + CHAINS.lasts;
+    return worth;
+  }
+
   /** Somebody smashed another, and had `n` cubes off them: how many more there are for that. */
   foe(v: Vehicle, n: number): number {
     const x = this.goes(this.game.who(v));

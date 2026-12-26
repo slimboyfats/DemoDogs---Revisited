@@ -11,17 +11,21 @@ import { turn, type Stand } from '../world/course';
 import { airOf } from '../world/worlds';
 import type { Solid } from '../world/solid';
 import { eyeOf } from './chase';
+import { Dawdler } from './dawdles';
 import { domeOver, TEAMS } from './domes';
 import { Evens } from './evens';
 import { Fetcher } from './fetcher';
 import { Finish } from './finish';
 import type { Game } from './game';
+import { Leashes } from './leash';
 import { FULL, Load } from './load';
+import { Lure } from './lures';
 import type { Mind } from './minds';
 import { Bone } from './bone';
 import { Pads } from './pads';
 import { finds } from './arms';
 import { LIGHTS, type Planet } from './planet';
+import { Present } from './present';
 import { EDGE, PLANETS, Scrap } from './scrap';
 import { Drops } from './drops';
 import { Below } from './below';
@@ -38,10 +42,12 @@ import { Twists } from './twists';
 import { Tricks } from '../tricks/tricks';
 import type { Prey, Tuned, Vehicle } from './vehicle';
 import { allOf } from './pair';
+import { Jobs } from './jobs';
+import { Wings } from './wings';
 import { wonderIn, type Wonder } from './wonder';
 
 /** Seconds a round goes on for. */
-const LASTS: Readonly<Record<Rules, number>> = { teams: 120, solo: 105 };
+export const LASTS: Readonly<Record<Rules, number>> = { teams: 120, solo: 105 };
 /** The last so many seconds are what a round is about: whatever is brought home then counts double. Where
  * there are no homes nothing does: that had whoever drove lose more often, and the lead change no more. */
 const FINALE = { left: 20, times: 2 } as const;
@@ -239,6 +245,15 @@ export class Bout {
   readonly stakes: Stakes;
   /** The one thing everybody is after, unless it is left out (`?bone=none`). */
   readonly bone: Bone | null;
+  /** What whoever drives and a mate have between them, and who keeps by whom for it (`?leash=none`: neither). */
+  readonly leashes: Leashes | null;
+  readonly wings: Wings;
+  /** What each of those who are against people is there for (jobs.ts). */
+  readonly jobs: Jobs;
+  /** What brings whoever is new here something new, if this round does (unpacks.ts). */
+  readonly present: Present | null;
+  /** What is to be seen before the very first round of somebody. */
+  readonly lure: Lure | null;
   /** How it comes to its end. */
   readonly finish: Finish;
   /** What happens in this round and did not in the last one. */
@@ -258,6 +273,8 @@ export class Bout {
   private readonly struck = new WeakMap<Vehicle, { part: number; last: number; ends: number }>();
   /** What each has had just now out of what the others have brought home, and when it last did. */
   private readonly loots: ({ readonly n: number; readonly at: number } | undefined)[] = [];
+  /** When whoever plays here was last told, by the alarm, that somebody is in their planet. */
+  private wailed = -Infinity;
   private hunted: { readonly v: Vehicle; readonly till: number } | null = null;
   /** How much each of the others has had out of the planet at home since that was last told, and when
    * it was. */
@@ -304,6 +321,12 @@ export class Bout {
     this.left = lasts;
     this.brief = lasts / LASTS[rules];
     this.bone = game.boned ? new Bone(game, this) : null;
+    this.wings = new Wings(game, this);
+    this.jobs = new Jobs(game, this);
+    this.leashes = game.leashed && rules === 'teams' ? new Leashes(game, this) : null;
+    const { wraps, first } = game.box;
+    this.present = wraps ? new Present(game, this, wraps, this.starts(all - 1)) : null;
+    this.lure = first ? new Lure(game, this) : null;
     this.knocks = arena.homes.map(() => []);
     this.flared = arena.homes.map(() => -9);
     [this.brings, this.gets, this.steals, this.hauls] = [0, 1, 2, 3].map(() =>
@@ -321,9 +344,10 @@ export class Bout {
     return this.left <= (this.teams ? FINALE.left : LATE);
   }
 
-  /** How many each one counts for that is brought home now. */
+  /** How many each one counts for that is brought home now: in somebody's very first round one is one until
+   * it is over, or who was far ahead of them loses it in the last seconds and never knows why. */
   get times(): number {
-    return this.teams && this.late ? FINALE.times : 1;
+    return this.teams && this.late && !this.game.box.first ? FINALE.times : 1;
   }
 
   /** What each side has brought home. */
@@ -362,7 +386,10 @@ export class Bout {
   }
 
   mind(i: number): Mind {
-    return new Fetcher(this.game, this, i);
+    const { game } = this;
+    const mind = new Fetcher(game, this, i);
+    const first = game.vehicles.findIndex((v) => this.foes(v, game.people[0]!));
+    return game.box.first && i === first ? new Dawdler(game, this, mind) : mind;
   }
 
   /** Whether something is only there to look at, or stands behind the edge, where nobody gets. */
@@ -560,6 +587,7 @@ export class Bout {
       if (game.waiting || !game.race.running || this.over) continue;
       const heavy = 1 - (1 - HEAVY) * Math.min(1, load.on / FULL);
       v.help = heavy * this.evens.pace(v) * this.tricks.pace(v) * (this.bone?.pace(v) ?? 1);
+      if (this.leashes) v.help *= this.wings.pace(v);
       if (!this.teams) load.sets(dt);
       if (v.leapt) this.leaps(v);
       if (v.lands) this.lands(v);
@@ -577,11 +605,15 @@ export class Bout {
         this.raids(v, i);
       }
     }
+    if (game.waiting) this.lure?.step(dt);
     if (game.waiting || !game.race.running) return;
     this.tricks.step(dt);
     this.great?.step(dt);
     if (tick % 2) this.throws.step(dt * 2);
     if (tick % 2) this.bone?.step(dt * 2);
+    if (tick % 2) this.wings.step(dt * 2);
+    if (tick % 2) this.leashes?.step(dt * 2);
+    this.present?.step(dt);
     if (this.over) {
       this.after += dt;
       return;
@@ -605,7 +637,7 @@ export class Bout {
     const { game, left } = this;
     const at = (t: number): boolean => was > t && left <= t;
     if (at(60)) game.news.push({ text: 'ONE MINUTE', big: true, extra: true });
-    if (this.teams && at(FINALE.left)) {
+    if (at(FINALE.left) && this.times > 1) {
       game.news.push({ text: 'HOME COUNTS DOUBLE!', big: true, tone: 'good' });
       game.noise('prize', game.me.x, game.me.y);
     }
@@ -727,6 +759,7 @@ export class Bout {
     }
     // what is still out there has to come back first
     if (load.out) return;
+    this.jobs.keeps(who);
     // a tune for one who drives here, and the more of it the more that is
     if (v === game.me && !this.hauls[who]) game.noise('home', v.x, v.y, 1, load.n * this.times);
     const rate = UNLOADS.rate + UNLOADS.part * load.n;
@@ -824,6 +857,7 @@ export class Bout {
     const n = this.scrap.raids(v, who, bare * this.tricks.digs(v), deep);
     if (!n) return;
     loots[who] = { n: (loot?.n ?? 0) + n, at: time };
+    this.jobs.took(who, n);
     const keep = Math.max(RAIDS.keeps, 1 - (n * PLOUGHS * 0.5) / v.spec.mass);
     v.vx *= keep;
     v.vy *= keep;
@@ -833,7 +867,10 @@ export class Bout {
     game.fx.jolt(x, y, Math.min(7, 1 + n * 0.04));
     if (game.fx.seen(x, y)) bang(game.fx, x, y, z + 34, 0.8);
     if (v === me) game.felt = 1;
-    if (loot || v.team === me.team) return;
+    // once in a while is enough to be told, and whoever is at home sees it
+    if (loot || v.team === me.team || time < this.wailed + RAIDS.told) return;
+    if (this.housed(me, me.x, me.y)) return;
+    this.wailed = time;
     game.noise('alarm', me.x, me.y, 0.7);
   }
 
@@ -859,13 +896,17 @@ export class Bout {
     }
   }
 
-  /** Whoever has what the one here had until just now, for as long as it can best be had back. */
+  /** Whoever has what the one here had until just now, or their side at home, for as long as it can best be had back. */
   get robber(): Vehicle | null {
-    const { debts } = this;
+    const { debts, jobs } = this;
     const { me, calms } = this.game;
-    const by = debts.robber(me, calms ? CHASES.least : DEBTS.least);
-    if (!by || this.housed(by, by.x, by.y)) return null;
-    return calms && Math.hypot(by.x - me.x, by.y - me.y) > CHASES.far ? null : by;
+    const near = (by: Vehicle | null): Vehicle | null => {
+      if (!by || this.housed(by, by.x, by.y)) return null;
+      return calms && Math.hypot(by.x - me.x, by.y - me.y) > CHASES.far ? null : by;
+    };
+    return (
+      near(debts.robber(me, calms ? CHASES.least : DEBTS.least)) ?? near(jobs.thief(CHASES.least))
+    );
   }
 
   /** Whoever has just had a piece of the planet at home, for as long as it can still be had back. */
@@ -913,6 +954,9 @@ export class Bout {
     const { load } = v;
     const safe = this.housed(v, v.x, v.y);
     if (!load || ((safe || this.tricks.shields(v)) && v.alive)) return;
+    // whoever is caught on the way home from a raid gives back all of that
+    const back = this.jobs.caught(v, by);
+    if (back > n) [n, part] = [back, 1];
     if (v.alive) load.heap.struck(v, x, y, Math.min(1, 0.45 + n / 90));
     const [who, to] = [game.who(v), safe ? -1 : game.who(by)];
     const roll = (): number => game.roll();
@@ -1263,6 +1307,8 @@ export class Bout {
       this.throws.draw(r);
       this.roads.draw(r);
       this.bone?.draw(r);
+      this.leashes?.draw(r);
+      this.present?.draw(r);
       this.great?.draw(r);
       if (!game.waiting) this.below.draw(r);
     }
@@ -1300,6 +1346,10 @@ export class Bout {
     yield* this.throws.print();
     yield* this.roads.print();
     if (this.bone) yield* this.bone.print();
+    yield* this.wings.print();
+    yield* this.jobs.print();
+    if (this.leashes) yield* this.leashes.print();
+    if (this.present) yield* this.present.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;
   }
 }

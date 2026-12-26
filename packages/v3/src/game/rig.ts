@@ -1,6 +1,15 @@
 import type { Handle, Renderer } from '../engine/renderer';
 import type { Volume } from '../engine/volume';
-import { chain, hung, moved, rotation, translation, type Mat4, type Vec3 } from '../engine/math';
+import {
+  chain,
+  hung,
+  moved,
+  mul,
+  rotation,
+  translation,
+  type Mat4,
+  type Vec3,
+} from '../engine/math';
 import type { Part, Vehicle } from '../models/kit';
 import type { Pose } from '../models/place';
 import type { Assembled } from '../work/jobs';
@@ -9,6 +18,8 @@ import { GUNS } from './seats';
 
 /** What vehicles of one make share while they are whole. */
 export interface Stock {
+  /** What it is among all the makes there are: `called` in stocks.ts. */
+  readonly of: string;
   readonly vehicle: Vehicle;
   readonly models: readonly Model[];
   /** The later pictures of parts that run round, a track's links. */
@@ -16,19 +27,33 @@ export interface Stock {
 }
 
 /** `under`: the same make without its coat of paint, for one that has one. */
-export function makeStock(r: Renderer, { vehicle, shaped }: Assembled, under?: Vehicle): Stock {
+export function makeStock(
+  r: Renderer,
+  { vehicle, shaped }: Assembled,
+  of: string,
+  under?: Vehicle,
+): Stock {
   const seen = new Map<Volume, Model>();
-  const model = (name: string, v: Volume, plain?: Volume): Model => {
+  const model = (name: string, v: Volume, finer = '', plain?: Volume): Model => {
     let m = seen.get(v);
-    if (!m) seen.set(v, (m = makeModel(r, name, shaped.get(v)!, { hold: 'loose' }, 1, plain)));
+    if (!m) {
+      m = makeModel(r, name, shaped.get(v)!, { hold: 'loose' }, 1, plain, finer);
+      seen.set(v, m);
+    }
     return m;
   };
+  const { parts } = vehicle;
+  let n = parts.length;
   return {
-    vehicle,
-    models: vehicle.parts.map((p, i) => model(p.name, p.vol, under?.parts[i]!.vol)),
-    frames: vehicle.parts.map((p) => (p.frames ?? []).map((v) => model(p.name, v).h)),
+    ...{ of, vehicle },
+    models: parts.map((p, i) => model(p.name, p.vol, partOf(of, i), under?.parts[i]!.vol)),
+    frames: parts.map((p) => (p.frames ?? []).map((v) => model(p.name, v, partOf(of, n++)).h)),
   };
 }
+
+/** What one picture of a make is called where others are made of it (game/fines.ts), the `i`th of them
+ * (`picturesOf` in models/kit.ts): the first of those that look the same speaks for all of them. */
+export const partOf = (make: string, i: number): string => `${make}#${i}`;
 
 /** Nobody drives any of these any more, nor will. */
 export function dropStock(r: Renderer, { models, frames }: Stock): void {
@@ -44,6 +69,10 @@ export function dropStock(r: Renderer, { models, frames }: Stock): void {
 /** One part of a vehicle on the road: it has blocks to lose, and can come off. */
 export class RigPart extends Solid {
   readonly joint: Mat4 = translation(0, 0, 0);
+  /** From a place about its vehicle, as that stands there still and level, to the same place in this part:
+   * in its own blocks, and as seen from the joint it turns about. */
+  readonly inside: Mat4;
+  private readonly within: Mat4;
   /** Left at home: it is not there, and does not come back. */
   off = false;
 
@@ -54,6 +83,13 @@ export class RigPart extends Solid {
     public frames: readonly Handle[],
   ) {
     super(model, translation(0, 0, 0));
+    const { at, pivot, flip } = part;
+    this.within = chain(
+      rotation(2, flip ? -Math.PI : 0),
+      translation(-at[0], -at[1], -at[2]),
+      on?.within ?? translation(0, 0, 0),
+    );
+    this.inside = chain(translation(...pivot), this.within);
   }
 }
 
@@ -122,6 +158,13 @@ export class Rig {
   }
 
   private at: Mat4 = translation(0, 0, 0);
+
+  /** Whatever is bolted on to a part goes where that goes, and turns and tips as it does: this takes a place
+   * about the vehicle, as it stands there still and level, to where that is now. */
+  bolts(name: string, out: Mat4): Mat4 {
+    const p = this.part(name);
+    return mul(p.m, p.inside, out);
+  }
 
   /** Where a part belongs, whether it is there or not. */
   hang({ part: p, on }: RigPart): Mat4 {

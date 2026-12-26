@@ -10,7 +10,7 @@ import { tint, WHITE, type Ink } from './ink';
 import { APART, Room } from './room';
 import { Score } from './score';
 import { Counts } from './sums';
-import { Tag, worth, type Has } from './tag';
+import { Tag, worth, type Badge, type Has } from './tag';
 
 /** How far off somebody still has a mark. How much a rival has is told of those who are near, and where
  * two sides play from so many cubes on (`rich`) from anywhere: that is what there is to be had. Fewer than
@@ -67,6 +67,14 @@ export function leader(all: number, has: (k: number) => number, was: number): nu
   return best;
 }
 
+/** What each of those with a job has in its mark. */
+const BADGES = { hunter: 'horns', thief: 'mask', guard: 'shield' } as const;
+function badge(game: Game, v: Vehicle): Badge | null {
+  if (game.feud?.foe === v) return 'horns';
+  const job = game.bout?.jobs.of(v);
+  return job ? BADGES[job] : null;
+}
+
 /**
  * What lies over the picture of a round in an arena: what both sides have and how long it goes on
  * (score.ts), what one carries oneself (haul.ts), one mark over each of the others (tag.ts), and whom
@@ -94,7 +102,7 @@ export class Round {
   ) {
     this.score = new Score(ink, tops);
     this.haul = new Haul(game, ink, tops);
-    this.counts = new Counts(game, ink);
+    this.counts = new Counts(game, ink, tops);
     this.room = new Room(tops);
   }
 
@@ -112,9 +120,8 @@ export class Round {
     this.tags = game.vehicles.flatMap((v, who) => {
       if (v === game.me) return [];
       const color = bout.teams ? TEAMS[v.team]!.color : GARAGE[v.name].color;
-      const foe = game.feud?.foe === v;
       const name = v.driven ? game.called(v) : '';
-      const tag = new Tag(ink, name, color, v.team === game.me.team, foe);
+      const tag = new Tag(ink, name, color, v.team === game.me.team, badge(game, v));
       return [{ tag, who, v, far: 0, has: null, leads: false, x: 0, y: 0 }];
     });
     this.counts.knows(game.vehicles.map((v) => game.called(v)));
@@ -132,7 +139,7 @@ export class Round {
       if (!bout.teams) this.crowns(bout);
     }
     this.names(w, h, spot);
-    this.counts.draw(w, h, this.tops.low, spot, all);
+    this.counts.draw(w, h, spot, all);
     this.locks(w, h, spot);
     this.score.draw(bout);
     this.haul.draw();

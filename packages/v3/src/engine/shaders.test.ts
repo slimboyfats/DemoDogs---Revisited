@@ -3,6 +3,7 @@ import { ROUGHLY } from './digits';
 import { ABOUT_VS, CALM_FS, lensFS } from './lens';
 import { MOTES_FS } from './motes';
 import { COAT_FS, coatVS, groundFS, groundVS } from './painter';
+import { polishFS } from './polish';
 import { PUFF_FS } from './puffs';
 import * as S from './shaders';
 import { SKY_FS } from './skies';
@@ -47,7 +48,7 @@ describe('what the shaders ask of a chip', () => {
 
   it('has a colour worked out in as many bits as it needs, and no more', () => {
     // (a phone takes twice as long over the others, and nothing here ever shows that)
-    const all = [S.blockFS(), S.thingFS(), S.FAR_FS, S.paneFS(), S.CUBE_FS, S.HALO_FS];
+    const all = [S.blockFS(), polishFS(), S.thingFS(), S.FAR_FS, S.paneFS(), S.CUBE_FS, S.HALO_FS];
     for (const fs of [
       ...all,
       groundFS(),
@@ -80,6 +81,7 @@ describe('what the shaders ask of a chip', () => {
     };
     const pairs = {
       block: [S.blockVS(true), S.blockFS(true)],
+      fine: [S.blockVS(), polishFS()],
       thing: [S.thingVS(true), S.thingFS(true)],
       far: [S.FAR_VS, S.FAR_FS],
       pane: [S.blockVS(true), S.paneFS(true)],

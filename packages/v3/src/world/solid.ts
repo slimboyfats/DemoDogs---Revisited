@@ -76,13 +76,15 @@ export function makeModel(
   kind: Kind,
   scale = 1,
   under?: Volume,
+  /** What whoever makes finer pictures calls it (game/fines.ts). */
+  of = '',
 ): Model {
   weights.set(vol, weight);
   return {
     name,
     vol,
     under,
-    h: r.upload(mesh, rough ? PASS.picture | PASS.sun : PASS.all),
+    h: r.upload(mesh, rough ? PASS.picture | PASS.sun : PASS.all, of),
     rough: rough && r.upload(rough, PASS.above),
     count,
     kind,

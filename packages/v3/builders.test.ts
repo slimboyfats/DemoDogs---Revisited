@@ -20,9 +20,10 @@ it('has them at work in a page that is one file before the page itself is read',
   const page = output.find((o) => o.fileName === 'index.html') as Rolldown.OutputAsset;
   const main = output.find((o) => o.type === 'chunk') as Rolldown.OutputChunk;
   const scripts = [...String(page.source).matchAll(/<script([^>]*)>(.*?)<\/script>/gs)];
-  // (the page's own waits for the end of the page, wherever it stands)
-  const inIt = scripts.filter(([, about]) => !about!.includes('type="module"'));
   const { script, made } = await builders();
+  const at = scripts.findIndex(([, about]) => about === ' type="text/plain" id="builders"');
+  const inIt = scripts.slice(at, at + 2);
+  // what is of no type is done there and then, while the page's own waits for the end of the page
   expect(inIt.map(([, about]) => about)).toEqual([' type="text/plain" id="builders"', '']);
   const [theirs, calls] = inIt.map(([, , says]) => says!);
   // a browser is to take none of it for the end of it

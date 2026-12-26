@@ -33,6 +33,14 @@ const ROWS = new List();
 /** The blade of a plough: how far ahead of the nose it is, how much higher up while it waits, and how much
  * smaller it is folded. */
 const BLADE = { x: 16, up: 8, small: 0.52 } as const;
+/** How far behind the nose the horns and the sting begin; how much further in the sting is where one picks a
+ * vehicle: it points at whoever looks at it there, and would go out of the picture; and for how many blocks more
+ * ahead there has to be room there for the horns, that go out to the sides as well. */
+const NOSE = { horns: 6, sting: 9, in: 20, out: 16 } as const;
+/** And so far ahead of its nose goes the gun a tank has anyway. */
+const BARREL = 26;
+/** Where the ring for the bubbles stands: so far before its tail, and so far under the top of it. */
+const RING = { x: 8, under: 8 } as const;
 
 /** What is worn for each kind of trick, if that is anything one sees. */
 const WORN = {
@@ -51,6 +59,27 @@ const ALL = [...Object.values(WORN), 'shell', 'target'] as const;
 type Piece = (typeof ALL)[number];
 /** Nobody sees the shadow of these. */
 const THIN: ReadonlySet<Piece> = new Set(['wand', 'target']);
+
+/** How far one goes beyond its hull with all it has on, as one looks at it from near by: ahead of its nose and
+ * behind its tail; and up to how high over the ground what it wears for its trick goes, and its hat. */
+export interface Juts {
+  readonly ahead: number;
+  readonly behind: number;
+  readonly up: number;
+  readonly hat: number;
+}
+/** That of a make that is so high; null: it wears nothing for its trick. */
+export function jutsOf(make: Make | null, high: number, hat: number): Juts {
+  const NONE: Juts = { ahead: 0, behind: 0, up: 0, hat };
+  const kind = make && TRICKS[make].kind;
+  if (kind === 'rush') return { ...NONE, ahead: HORNS.long - NOSE.horns + NOSE.out };
+  if (kind === 'darts') return { ...NONE, ahead: STING.long - NOSE.sting - NOSE.in };
+  if (kind === 'plough') return { ...NONE, ahead: (BLADE.x + PLOUGH.deep / 2) * BLADE.small };
+  if (kind === 'gun') return { ...NONE, ahead: BARREL };
+  if (kind === 'kick') return { ...NONE, behind: HOOVES.waits + HOOF.long - 6 };
+  if (kind === 'spring') return { ...NONE, behind: 6 + PLATE.wide / 2 };
+  return kind === 'bubble' ? { ...NONE, up: high - RING.under + WAND.high } : NONE;
+}
 
 /** What the builders have to make for one to be seen with its gear on. */
 export function gearOf(make: Make): readonly string[] {
@@ -86,30 +115,34 @@ export class Gear {
     let h = this.pieces.get(what);
     if (!h) {
       const passes = THIN.has(what) ? PASS.picture : PASS.picture | PASS.sun;
-      this.pieces.set(what, (h = this.r.upload(thing(`arms-${what}`).mesh, passes)));
+      const name = `arms-${what}`;
+      this.pieces.set(what, (h = this.r.upload(thing(name).mesh, passes, name)));
     }
     return h;
   }
 
-  /** One is ready, or at it: what it wears for that. `v`: as it is shown. */
-  wears(r: Renderer, kind: Kind, v: Vehicle, time: number): void {
+  /** One is ready, or at it: what it wears for that. `v`: as it is shown; `near`: where one is picked. All
+   * of it is bolted on: it goes wherever that part of the vehicle goes it is on, or it looks as if it only
+   * flew along. */
+  wears(r: Renderer, kind: Kind, v: Vehicle, time: number, near = false): void {
     const { long } = v.spec.hull;
-    const on = v.frames(0, 1, this.at);
+    const on = v.bolts(this.at);
     if (kind === 'rush') {
-      const x = long - 6;
+      const x = long - NOSE.horns;
       r.draw(this.piece('horns'), chain(on, translation(x, -HORNS.wide / 2, 1)));
     } else if (kind === 'kick') this.hooves(r, v, 0);
     else if (kind === 'spring') this.coil(r, v, 0.12, true);
     else if (kind === 'bubble') {
       const sways = rotation(1, 0.12 * Math.sin(time * 3));
-      const to = translation(-long + 8, 0, v.high - 8);
+      const to = translation(-long + RING.x, 0, v.high - RING.under);
       r.draw(
         this.piece('wand'),
         chain(on, to, sways, translation(-WAND.deep / 2, -WAND.wide / 2, 0)),
       );
-    } else if (kind === 'darts')
-      r.draw(this.piece('sting'), chain(on, translation(long - 9, -STING.wide / 2, 4)));
-    else if (kind === 'trail') pilots(r, on, long, time);
+    } else if (kind === 'darts') {
+      const x = long - NOSE.sting - (near ? NOSE.in : 0);
+      r.draw(this.piece('sting'), chain(on, translation(x, -STING.wide / 2, 4)));
+    } else if (kind === 'trail') pilots(r, on, long, time);
     else if (kind === 'plough') this.blade(r, v, 0);
     else if (kind === 'throw') this.claws(r, v);
     else if (kind === 'roll') this.spikes(r, v);
@@ -121,7 +154,7 @@ export class Gear {
     const k = small + (1 - small) * down;
     const { deep, wide } = PLOUGH;
     const at = [v.spec.hull.long + x * k, -(wide / 2) * k, 2 + up * (1 - down)] as const;
-    const m = chain(v.frames(0, 1, this.at), translation(...at));
+    const m = chain(v.bolts(this.at), translation(...at));
     for (let i = 0; i < 12; i++) m[i]! *= k;
     // its arms are behind it
     r.draw(this.piece('plough'), chain(m, translation(-deep / 2, 0, 0)));
@@ -139,26 +172,24 @@ export class Gear {
       }
   }
 
-  /** Spikes out of the hubs of its wheels. */
+  /** Spikes out of the hubs of its wheels: they turn with those, and steer. */
   private spikes(r: Renderer, v: Vehicle): void {
-    const on = v.frames(0, 1, this.at);
     const { feet, hull, wheel } = v.spec;
-    for (const { x, y } of feet) {
+    const rig = v.settle();
+    for (const { x, y, part } of feet) {
+      if (!part || rig.part(part).gone) continue;
       const side = Math.sign(y);
-      const to = translation(x, side * (hull.wide + 1), wheel - v.rises);
-      const round = rotation(0, (side * v.ran) / wheel);
+      const hub = translation(x, side * (hull.wide + 1), wheel);
       const out = rotation(2, (side * Math.PI) / 2);
-      r.draw(
-        this.piece('spike'),
-        chain(on, to, out, round, translation(0, -SPIKE.wide / 2, -SPIKE.wide / 2)),
-      );
+      const to = translation(0, -SPIKE.wide / 2, -SPIKE.wide / 2);
+      r.draw(this.piece('spike'), chain(rig.bolts(part, this.at), hub, out, to));
     }
   }
 
   /** The two hooves of one, `out` 0 to 1. */
   hooves(r: Renderer, v: Vehicle, out: number): void {
     const { long } = v.spec.hull;
-    const on = v.frames(0, 1, this.at);
+    const on = v.bolts(this.at);
     const from = -long - HOOVES.waits;
     const far = out * HOOVES.out;
     for (const side of [-1, 1]) {
@@ -191,7 +222,7 @@ export class Gear {
 
   /** The great spring of one, so long: under it, or tucked in at its tail while it waits. */
   coil(r: Renderer, v: Vehicle, long: number, waits = false): void {
-    const on = v.frames(0, 1, this.at);
+    const on = v.bolts(this.at);
     const x = waits ? -v.spec.hull.long - 6 : -4;
     const top = waits ? 26 : 6;
     const far = Math.max(5, long * COIL.long);

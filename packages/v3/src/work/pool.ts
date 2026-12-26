@@ -25,6 +25,9 @@ const WHOLE = 12;
 const LONGS: ReadonlySet<Job['kind']> = new Set([
   ...(['thing', 'vehicle', 'painted', 'plain', 'beyond'] as const),
 ]);
+/** What is seen from near by (game/fines.ts) takes longer yet: whoever is at that has enough to do, and all the
+ * ground is for the others. */
+const LONGEST = 20;
 /** What only has to be fetched is next to nothing: the more of that is asked for at a time the better. */
 const LIGHT = 1 / 8;
 /** From this rank on nobody waits for a job. In a round no more than half of the builders are at long ones
@@ -57,6 +60,9 @@ interface Builder {
  */
 export class Pool {
   private readonly builders: Builder[] = [];
+  /** Who sculpts all that is seen from near by. A browser gets faster at what it has done before, so whoever
+   * has made a vehicle has one of those in little more than half the time, and a hat in a third. */
+  private sculptor: Builder | null = null;
   private readonly waiting: Waiting[] = [];
   private readonly out = new Map<number, Given>();
   private next = 1;
@@ -106,6 +112,7 @@ export class Pool {
   private loses(b: Builder): void {
     const { builders, waiting, out } = this;
     builders.splice(builders.indexOf(b), 1);
+    if (this.sculptor === b) this.sculptor = null;
     for (const [id, it] of out)
       if (it.by === b) {
         out.delete(id);
@@ -177,7 +184,7 @@ export class Pool {
   /** Whether one more of them may be at something long that nobody waits for. */
   private idles(): boolean {
     let n = 1;
-    for (const { hands } of this.out.values()) if (hands === WHOLE) n++;
+    for (const { hands } of this.out.values()) if (hands >= WHOLE) n++;
     return !this.fights || n <= Math.max(1, this.builders.length >> 1);
   }
 
@@ -199,18 +206,22 @@ export class Pool {
       }
       if (!waiting.length || (b.busy >= HANDS.usual && low >= under)) return;
       const { job, copied } = waiting[best]!;
-      const long = !LONGS.has(job.kind) ? 1 : low < LEISURE ? LONG : WHOLE;
+      // (a vehicle as it is seen from near by is put away by itself: that may be there or not)
+      const alone = job.kind === 'fine';
+      const long = alone ? LONGEST : !LONGS.has(job.kind) ? 1 : low < LEISURE ? LONG : WHOLE;
       if (long === WHOLE && !this.idles()) return;
       const [w] = waiting.splice(best, 1);
       const id = this.next++;
-      const looks = this.looks && isKept(job);
+      if (alone || job.kind === 'vehicle') this.sculptor ??= b;
+      const by = alone ? this.sculptor! : b;
+      const looks = (this.looks || alone) && isKept(job);
       // (what there is in a world alone is not there before all of that is)
-      const light = looks && (!('world' in job) || this.laid.has(job.world));
+      const light = looks && !alone && (!('world' in job) || this.laid.has(job.world));
       const hands = light ? LIGHT : long;
-      this.out.set(id, { ...w!, hands, by: b });
-      b.busy += hands;
+      this.out.set(id, { ...w!, hands, by });
+      by.busy += hands;
       // what is handed over for good is gone if that one never comes, and somebody else is to do it
-      b.w.postMessage({ id, job, looks }, copied || !b.here ? [] : given(job));
+      by.w.postMessage({ id, job, looks }, copied || !by.here ? [] : given(job));
     }
   }
 }

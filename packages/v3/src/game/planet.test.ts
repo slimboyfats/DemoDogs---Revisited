@@ -1,8 +1,8 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Vec3 } from '../engine/math';
 import type { Fetcher } from './fetcher';
 import { FULL } from './load';
-import { alone, aside, blankGame, type Stage } from './testing';
+import { alone, aside, blankGame, foeOf, type Stage } from './testing';
 import { idle, type Vehicle } from './vehicle';
 
 const gas = { gas: 1 } as const;
@@ -98,6 +98,33 @@ describe('a raid', () => {
     expect(raids(1 - stage.me.team, 0, 1.5)).toBe(0);
   });
 
+  it('sounds the alarm once in a while, and not for one who is at home', () => {
+    stage.again('bruiser');
+    const { game, me } = stage;
+    const { x, y } = stage.has(me.team, 6000);
+    const foe = foeOf(game);
+    const in_ = x > 0 ? 0 : Math.PI;
+    const noise = vi.spyOn(game, 'noise');
+    /** Their foe goes right through it while whoever drives is somewhere: how often one hears of that. */
+    const heard = (atX: number, atY: number): number => {
+      noise.mockClear();
+      for (let i = 0; i < 160; i++) {
+        stage.put(me, atX, atY, 0);
+        stage.put(foe, x - Math.cos(in_) * (400 - i * 5), y, in_, 620);
+        stage.goes(1 / 120, () => ({}), foe);
+      }
+      return noise.mock.calls.filter(([what]) => what === 'alarm').length;
+    };
+    expect(heard(0, 700)).toBe(1);
+    stage.goes(1, () => ({}));
+    expect(heard(0, 700)).toBe(0);
+    stage.goes(12, () => ({}));
+    expect(heard(x, y + 110)).toBe(0);
+    stage.goes(1, () => ({}));
+    expect(heard(0, 700)).toBe(1);
+    noise.mockRestore();
+  });
+
   it('is told of as one, however many come one after another', () => {
     stage.again('bruiser');
     const { me, game } = stage;
@@ -117,8 +144,8 @@ describe('a raid', () => {
   it('is followed by something else, for one that nobody drives', () => {
     // Pepper likes nothing better
     const { game } = stage;
-    // and none of those who are parked has a trick to let go at it
-    game.tricks = false;
+    // and none of those who are parked has a trick to let go at it, nor is it the thief of its side
+    game.tricks = game.jobs = false;
     const pepper = (): Vehicle | undefined =>
       game.vehicles.find((v) => v.name === 'streak' && v.team !== game.me.team);
     for (const make of ['bruiser', 'tank', 'mule', 'mech', 'wasp'] as const) {
@@ -187,6 +214,9 @@ describe('what comes out of a crate', () => {
   /** The driver uses it on somebody who carries 600, right ahead: how many are left on them. */
   const uses = (kind: 'twister' | 'glove', far: number, seconds: number): number => {
     const stage = alone('bruiser');
+    // on somebody who is there for nothing in particular: a guard is off home at once
+    stage.game.jobs = false;
+    stage.again('bruiser');
     const { me, game } = stage;
     const foe = game.vehicles.find((v) => v.team !== me.team)!;
     stage.put(me, 0, 700, 0);

@@ -448,7 +448,9 @@ export class Hud {
       this.boss(null);
     }
     this.wrong(!mission && !bout && mark.wrong > 1 && mark.time === null);
-    const own = (me.alive && bout?.tricks.first(me) && bout.tricks.row(me)) || null;
+    // (what is in a present yet is on no button)
+    const wrapped = bout?.present?.holds('trick');
+    const own = (me.alive && !wrapped && bout?.tricks.first(me) && bout.tricks.row(me)) || null;
     const arm = me.alive && !own ? me.special : null;
     this.armed(arm?.kind ?? own?.kind ?? '');
     // only some are counted: of fire the button itself is the tank, and there is one plane

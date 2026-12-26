@@ -1,13 +1,15 @@
 import { landOf, type Hills } from '../engine/afar';
-import { cut, settle, shatter, type Bit, type Broken, type Root } from '../engine/breaking';
-import type { Mesh } from '../engine/mesher';
+import { settle, shatter, type Bit, type Broken, type Root } from '../engine/breaking';
+import { meshVolume, type Mesh } from '../engine/mesher';
 import { rowsOf, type Rows } from '../engine/plain';
 import { distant, shaped, type Distant, type Shaped } from '../engine/shaped';
-import { Volume } from '../engine/volume';
+import { smoothed } from '../engine/smooth';
+import { Fine, finely, Volume } from '../engine/volume';
 import { GARAGE, MAKES, type Kin, type Make } from '../game/garage';
 import type { Paint } from '../game/prizes';
 import { listsOf, seatsOf, type Seats } from '../game/seats';
-import type { Vehicle } from '../models/kit';
+import { picturesOf, type Vehicle } from '../models/kit';
+import { clad } from '../models/liveries';
 import { coated } from '../models/paints';
 import { portrayed, type Sitter } from '../models/portraits';
 import { CROWDS } from '../models/stadium';
@@ -44,6 +46,10 @@ export type Job =
   | { kind: 'vehicle'; make: Kin }
   /** The same in a coat of paint one won. */
   | { kind: 'painted'; make: Make; paint: Paint }
+  /** All the parts of that in blocks `n` times as small and with the light bent over them, or of one of the
+   * THINGS (game/fines.ts). `name`: a make, `+` its coat of paint, `@` its side. In its own blocks (1) it is
+   * driven, and what runs round is there as well. */
+  | { kind: 'fine'; name: string; n: number }
   /** A small picture of something there is to win, so many points wide and high and with a line round
    * it. */
   | { kind: 'portrait'; who: Sitter; w: number; h: number; line: number }
@@ -61,8 +67,6 @@ export type Job =
       propped: boolean;
     }
   | { kind: 'shatter'; cells: Uint8Array; size: Size; n: number; seed: number }
-  /** Cut into cubes, about so many blocks along each side (game/magnets.ts). */
-  | { kind: 'cut'; cells: Uint8Array; size: Size; edge: number }
   /** Lay in what is needed for a world, the `n`th thing of that (stock.ts); only a builder has a
    * cellar. */
   | { kind: 'stock'; world: WorldName; n: number };
@@ -81,12 +85,14 @@ export interface Done {
   beyond: Hills;
   vehicle: Assembled;
   painted: Assembled;
+  /** One for each part, in the order it has them in (`picturesOf`); none for one that looks like one before
+   * it. */
+  fine: { readonly fine: readonly (Mesh | null)[] };
   portrait: { readonly dots: Uint8ClampedArray };
   square: SquareMade;
   lot: { readonly squares: readonly SquareMade[] };
   settle: Broken;
   shatter: { readonly bits: readonly Bit[] };
-  cut: { readonly bits: readonly Bit[] };
   /** Of how many, and whether it lies there now. */
   stock: { readonly many: number; readonly kept: boolean };
 }
@@ -106,6 +112,28 @@ function assemble(vehicle: Vehicle): Assembled {
   for (const p of vehicle.parts)
     for (const v of [p.vol, ...(p.frames ?? [])]) if (!all.has(v)) all.set(v, shaped(v));
   return { vehicle, shaped: all };
+}
+
+/** A vehicle as it is called there. */
+function dressed(name: string): Vehicle {
+  const [own, side] = name.split('@') as [string, string?];
+  const [make, paint = null] = own.split('+') as [Make, Paint?];
+  const bare = GARAGE[make].model();
+  const all = paint ? coated(bare, make, paint) : bare;
+  return side ? clad(all, make, paint, Number(side)) : all;
+}
+
+function fineOf(name: string, n: number): (Mesh | null)[] {
+  const all = finely(n, () => {
+    if (name in THINGS) return [THINGS[name]!()];
+    const made = dressed(name);
+    return n > 1 ? made.parts.map((p) => p.vol) : picturesOf(made);
+  });
+  return all.map((v, i) => {
+    if (all.indexOf(v) < i) return null;
+    const own = v instanceof Fine ? v.opened() : v;
+    return smoothed(own, meshVolume(own, { plain: true }));
+  });
 }
 
 /** What the ground of a world is made of, for the one last asked about. */
@@ -156,6 +184,8 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
       }
       case 'painted':
         return assemble(coated(GARAGE[job.make].model(), job.make, job.paint));
+      case 'fine':
+        return { fine: fineOf(job.name, job.n) };
       case 'portrait':
         return { dots: portrayed(job.who, job.w, job.h, job.line) };
       case 'square':
@@ -175,8 +205,6 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
         );
       case 'shatter':
         return { bits: shatter(volumeOf(job.cells, job.size), job.n, job.seed) };
-      case 'cut':
-        return { bits: cut(volumeOf(job.cells, job.size), job.edge) };
       case 'stock':
         return { many: 0, kept: false };
     }
@@ -215,6 +243,7 @@ export function owned(done: Done[Job['kind']]): ArrayBuffer[] {
   if ('vol' in done) shape(done);
   else if ('looks' in done) far(done);
   else if ('colours' in done) give(done.colours);
+  else if ('fine' in done) done.fine.forEach(mesh);
   else if ('dots' in done) out.push(done.dots.buffer as ArrayBuffer);
   else if ('cake' in done) out.push(done.corners, done.order.buffer as ArrayBuffer);
   else if ('vehicle' in done) {

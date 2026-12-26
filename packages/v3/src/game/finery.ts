@@ -33,7 +33,7 @@ export class Finery {
   private readonly dealt = new Map<Kin, Wear>();
   /** The coats of paint of this round: they are on before it begins, and stay on. */
   private readonly coats = new Map<Kin, Paint>();
-  private readonly hats: Hats;
+  readonly hats: Hats;
   private last = 0;
   private dt = 0;
   /** How far one is with showing a trail, in seconds, and how often some of it came out. */
@@ -78,7 +78,8 @@ export class Finery {
 
   /** What one of them has on its head: a sign, or a hat. */
   head(v: Pick<Vehicle, 'name'>): Hat | Sign | null {
-    return (this.game.bout && this.signs.get(v.name)) ?? this.of(v).hat;
+    const { bout } = this.game;
+    return (bout && (this.signs.get(v.name) ?? bout.jobs.wears(v))) ?? this.of(v).hat;
   }
 
   /** The paint one of a make is in, for this round. */
@@ -119,7 +120,8 @@ export class Finery {
 
   /** The hat of one of them; `is`: it as the picture has it. */
   draw(v: Vehicle, is: Vehicle): void {
-    this.hats.draw(v, is, this.head(v), this.dt);
+    const { me, ears } = this.game;
+    this.hats.draw(v, is, this.head(v), this.dt, v === me ? ears.grows : 0);
   }
 
   /** How high over the ground one of them goes up to, hat and all; without one it is nothing. */

@@ -40,21 +40,28 @@ export const FINE = 2;
 
 const side = (rim: number): string => (SQUARE + rim * 2).toFixed(1);
 
+/** The table of columns, squares one below the other (engine/soils.ts), and what is told of the one that is painted:
+ * how high all of it is, if that is alike, as no column says so then, or 0; and in which row it begins. */
+const HIGH_AT = `
+uniform usampler2D u_soil;
+uniform vec2 u_high;
+`;
+
 /** A place in the table of columns: what its top is; how light it is (4 bits), and how many blocks
- * high what grows on it is (4 bits); how high it is. Of a square that is level (`u_high`) there is only what is
+ * high what grows on it is (4 bits); how high it is. Of a square that is level (`u_high.x`) there is only what is
  * on top of each column, as nothing grows on it, and how light they are comes after all of those, two to a point
  * (engine/soil.ts, `inOne`). */
-const SOIL = `
-uniform usampler2D u_soil;
+const SOIL = `${HIGH_AT}
 uniform vec2 u_at;             // where the square's corner is in the world
 const int PAD = ${PAD};
 const int SIDE = ${SQUARE + PAD * 2};
 uvec4 soil(ivec2 c) {
-  return texelFetch(u_soil, clamp(c, ivec2(0), ivec2(SIDE - 1)), 0);
+  c = clamp(c, ivec2(0), ivec2(SIDE - 1));
+  return texelFetch(u_soil, ivec2(c.x, c.y + int(u_high.y)), 0);
 }
 // how light a column of a level one is, 0 to 15: none that lies outside the table
 uint light(ivec2 c) {
-  uint two = texelFetch(u_soil, ivec2((c.x >> 1) + (c.y & 1) * (SIDE >> 1), SIDE + (c.y >> 1)), 0).r;
+  uint two = texelFetch(u_soil, ivec2((c.x >> 1) + (c.y & 1) * (SIDE >> 1), SIDE + (c.y >> 1) + int(u_high.y)), 0).r;
   return (c.x & 1) == 0 ? two & 15u : two >> 4;
 }
 `;
@@ -72,15 +79,15 @@ const spread = (n: number): string => {
 /** A square of the ground from above, under all that stands on it: its colour as lit, and its height
  * (engine/kept.ts, `rise`). */
 export const FLOOR_FS = `${HEAD}
-uniform usampler2D u_soil;
-uniform float u_high;          // how high all of it is, if that is alike: then no column says so
+${HIGH_AT}
 uniform mediump sampler2D u_mats;
 in vec2 v_uv;
 out vec4 o_color;
 void main() {
-  uvec4 s = texelFetch(u_soil, ivec2(${PAD.toFixed(1)} + v_uv * ${SQUARE.toFixed(1)}), 0);
+  ivec2 c = ivec2(${PAD.toFixed(1)} + v_uv * ${SQUARE.toFixed(1)});
+  uvec4 s = texelFetch(u_soil, ivec2(c.x, c.y + int(u_high.y)), 0);
   vec3 paint = texelFetch(u_mats, ivec2(s.r, 0), 0).rgb;
-  o_color = vec4(paint * paint * (0.55 + 1.15 * u_sun.z), (float(s.b) + u_high - u_level) / ${TOP.toFixed(1)});
+  o_color = vec4(paint * paint * (0.55 + 1.15 * u_sun.z), (float(s.b) + u_high.x - u_level) / ${TOP.toFixed(1)});
 }`;
 
 /**
@@ -92,7 +99,6 @@ ${LIGHTS}
 ${SOIL}
 ${SHADE}
 ${SHUT}
-uniform float u_high;          // how high all of it is, if that is alike: then no column says so
 uniform sampler2D u_tops;      // the sun's map of what stands still, as it is: how high things are
 uniform sampler2D u_round;
 in vec2 v_uv;
@@ -101,7 +107,7 @@ const vec2 LOOK[10] = ${spread(10)};
 const vec2 SOFT[24] = ${spread(24)};
 void main() {
   vec2 g = v_uv * ${side(RIMS.light)} - ${RIMS.light.toFixed(1)};
-  float z = float(soil(ivec2(floor(g)) + PAD).b) + u_high - u_level;
+  float z = float(soil(ivec2(floor(g)) + PAD).b) + u_high.x - u_level;
   vec2 at = u_at + g;
   vec3 q = throws(vec3(at, z) + u_sun * 0.5 + vec3(0.0, 0.0, 0.35));
   // how high above it what is in the way is, on the whole
@@ -136,7 +142,8 @@ in vec2 v_uv;
 out vec4 o_color;
 bool same(uvec4 a, uvec4 b) { return a.b == b.b && (a.g >> 4) == 0u; }
 void main() {
-  ivec2 c = ivec2(gl_FragCoord.xy);
+  // (it lies beside others of its sort)
+  ivec2 c = ivec2(v_uv * float(SIDE));
   uvec4 own = soil(c);
   o_color = vec4(float(own.r) / 255.0, 1.0, 0.0, 1.0);
   // nearly everywhere there is but one
@@ -189,7 +196,8 @@ uniform mediump sampler2D u_lit;       // the light, worked out before
 uniform mediump sampler2D u_even;      // what the ground is of about each block, and by how much
 uniform vec3 u_grows;          // how many points of the picture go to a block; what the stalks of what grows
                                // in this square are made of, and how high the highest of it is
-uniform float u_high;          // how high all of it is, if that is alike: then nothing grows there
+uniform vec2 u_cell;           // the light and what the ground is of lie beside those of others: how many come before
+                               // its own, and what part of all of them one is
 in vec2 v_uv;
 out vec4 o_color;
 // how far behind it a thing hides the ground, for each block it is high: the eye looks down so steeply
@@ -227,7 +235,7 @@ void main() {
   ivec2 c = ivec2(floor(g));
   uvec4 S = soil(c);
   uint base = S.b;
-  bool level = u_high > 0.0;
+  bool level = u_high.x > 0.0;       // then nothing grows there
   if (level) S.g = light(c);
 
   // ---- what grows to the south of a place hides it: the first of it one meets on the way down
@@ -286,7 +294,7 @@ void main() {
     for (int j = 0; j < 4; j++) {
       ivec2 p = i + ivec2(j & 1, j >> 1);
       uvec4 t = soil(p);
-      vec4 e = texelFetch(u_even, p, 0);
+      vec4 e = texelFetch(u_even, ivec2(p.x + int(u_cell.x) * SIDE, p.y), 0);
       if (t.b != base || tall(t) > 0.0) near[j] = 0.0;
       of[j] = int(e.r * 255.0 + 0.5);
       sure[j] = e.g;
@@ -320,7 +328,8 @@ void main() {
   color *= 1.0 + 0.16 * edge;
 
   // ---- its light
-  lit = texture(u_lit, (at + ${(RIMS.light - PAD).toFixed(1)}) / ${side(RIMS.light)}).rg;
+  vec2 l = (at + ${(RIMS.light - PAD).toFixed(1)}) / ${side(RIMS.light)};
+  lit = texture(u_lit, vec2((l.x + u_cell.x) * u_cell.y, l.y)).rg;
   // small things throw small shadows
   vec2 way = normalize(u_sun.xy);
   float rise = u_sun.z / length(u_sun.xy);

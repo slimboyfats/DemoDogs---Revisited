@@ -157,7 +157,7 @@ export class Twists {
     const { game, bout } = this;
     const { party, twisted, luck } = game;
     const roll = (): number => (game.roll() + (party ? 0 : luck)) % 1;
-    if (game.twist.includes('none')) return [];
+    if (game.twist.includes('none') || game.lacks('change')) return [];
     const asked = TWISTS.filter((t) => game.twist.includes(t));
     const deck = TWISTS.filter(
       (t) => !(t === 'raid' && !bout.teams) && !(t === 'moon' && game.world.air.slams),

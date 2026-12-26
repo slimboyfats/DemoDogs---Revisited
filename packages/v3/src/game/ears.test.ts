@@ -1,5 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { apply, dot, identity, sub, type Vec3 } from '../engine/math';
+import { HEADS } from '../models/hats';
 import type { Noise } from './game';
+import { NOTHING, type Wear } from './prizes';
 import { alone, aside, foeOf, party, thumb } from './testing';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
@@ -331,6 +334,130 @@ describe("up on a road of one's own blocks", () => {
     expect(me.road).not.toBeNull();
     expect(comes).toBeGreaterThan(20);
     expect(heard).toBe(0);
+  });
+});
+
+describe('the dog that hears it', () => {
+  /** Where its foot and the top of its head are in one picture, and where its hat sits, how big and which way
+   * up, with something so near right behind it and so much of a bark; the vehicle lies as `lies` says. */
+  const looks = (
+    near: number,
+    barks: number,
+    lies: object = {},
+  ): Record<'foot' | 'top' | 'hat' | 'up', Vec3> => {
+    const { me, finery } = game;
+    const heed = vi.spyOn(ears, 'heed', 'get');
+    heed.mockReturnValue(near || barks ? { x: me.x - 400, y: me.y, near, barks } : null);
+    // its head is all the way round, or back again, by then
+    stage.goes(0.2, () => ({}));
+    Object.assign(me, lies);
+    me.settle();
+    me.load!.rides(me);
+    ears.turns(me);
+    const { m, part } = me.rig.part('dog');
+    const [foot, top] = [apply(m, part.pivot), apply(m, [5.5, 6, 12.2])];
+    ears.wears(me);
+    // and a hat that was in the air over it is down again
+    for (let i = 0; i < 20; i++) {
+      game.time += 0.1;
+      finery.begins();
+      finery.draw(me, me);
+    }
+    const drawn = vi.spyOn(game.r, 'draw');
+    finery.draw(me, me);
+    const [, on] = drawn.mock.calls.at(-1)!;
+    const [x, y, z] = HEADS.tophat;
+    const hat = apply(on, [x, y, z]);
+    const up = sub(apply(on, [x, y, z + 1]), hat);
+    drawn.mockRestore();
+    heed.mockRestore();
+    me.unsettle();
+    return { foot, top, hat, up };
+  };
+  const long = (a: Vec3): number => Math.hypot(...a);
+  const apart = (a: Vec3, b: Vec3): number => long(sub(a, b));
+
+  it.each(['bruiser', 'bigpaw', 'mule', 'puffer', 'skitter', 'mech'] as const)(
+    'never leaves its seat, and what it wears is as big as ever on top of its head: %s',
+    (make) => {
+      stage.again(make);
+      const { me } = game;
+      game.finery.mine = { ...NOTHING, hat: 'tophat' };
+      stage.put(me, 0, 700, 0);
+      for (const n of [0, 400]) {
+        stage.loads(me, n);
+        stage.goes(1, () => ({}));
+        const calm = looks(0, 0);
+        for (const [near, barks] of [
+          [0.4, 0],
+          [0.6, 1],
+          [0.9, 0.5],
+        ] as const) {
+          const now = looks(near, barks);
+          expect(apart(now.foot, calm.foot)).toBeLessThan(1.5);
+          expect(long(now.up)).toBeCloseTo(long(calm.up), 5);
+          // its head is bigger, and the hat is up there with it or stays on what hides that dog
+          const grows = apart(now.top, now.foot) - apart(calm.top, calm.foot);
+          expect(grows).toBeGreaterThan(2);
+          const hidden = apart(calm.hat, calm.top) > 1;
+          if (!hidden) expect(apart(now.hat, now.top)).toBeLessThan(1.5);
+          else expect(apart(now.hat, calm.hat)).toBeLessThan(12);
+        }
+      }
+      game.finery.mine = NOTHING;
+    },
+  );
+
+  it('lays its ears back under a hat, if they stand up: they would come through that', () => {
+    const { finery, r } = game;
+    /** What one sees of it in a bark. */
+    const sees = (make: 'bigpaw' | 'bruiser', hat: Wear['hat']): unknown => {
+      stage.again(make);
+      const { me } = game;
+      finery.mine = { ...NOTHING, hat };
+      const heed = vi.spyOn(ears, 'heed', 'get');
+      heed.mockReturnValue({ x: 0, y: 0, near: 0.6, barks: 1 });
+      const drawn = vi.spyOn(r, 'draw');
+      // its head is all the way round by the second picture
+      for (let i = 0; i < 2; i++) {
+        stage.goes(0.2, () => ({}));
+        me.settle();
+        ears.turns(me);
+        drawn.mockClear();
+        me.rig.draw(r, ears.lays(me.running));
+        ears.wears(me);
+        me.unsettle();
+      }
+      const at = me.rig.parts.indexOf(me.rig.part('dog'));
+      const seen = drawn.mock.calls[at]![0];
+      for (const spy of [heed, drawn]) spy.mockRestore();
+      finery.mine = NOTHING;
+      const dog = me.rig.part('dog');
+      return seen === dog.model.h ? 'as ever' : dog.frames.indexOf(seen);
+    };
+    expect(sees('bigpaw', null)).toBe('as ever');
+    expect(sees('bigpaw', 'tophat')).toBe(0);
+    expect(sees('bruiser', 'tophat')).toBe('as ever');
+  });
+
+  it('in a mech has its hat on top of the pile, however that lies', () => {
+    stage.again('mech');
+    const { me } = game;
+    game.finery.mine = { ...NOTHING, hat: 'tophat' };
+    stage.put(me, 0, 700, 0);
+    stage.loads(me, 600);
+    stage.goes(1, () => ({}));
+    // on its feet, leaning, and upside down half way through a flip
+    for (const lies of [{}, { roll: 0.2, pitch: -0.1 }, { flips: 0.5, goes: 1, flipped: 0 }]) {
+      const { hat } = looks(0, 0, lies);
+      // seen from the mech: how far ahead of its middle that is, how far to a side, and how high up
+      const on = me.frames(0, 1, identity());
+      const d = sub(hat, [on[12]!, on[13]!, on[14]!]);
+      const [ahead, aside_, high] = [0, 4, 8].map((k) => dot(d, [on[k]!, on[k + 1]!, on[k + 2]!]));
+      expect(high).toBeCloseTo(me.load!.high(0, 0), 3);
+      expect(Math.hypot(ahead!, aside_!)).toBeLessThan(12);
+    }
+    game.finery.mine = NOTHING;
   });
 });
 

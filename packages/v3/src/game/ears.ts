@@ -1,4 +1,4 @@
-import { chain, rotation, scaling, translation } from '../engine/math';
+import { chain, identity, rotation, scaling, translation } from '../engine/math';
 import { turn } from '../world/course';
 import type { Bout } from './bout';
 import type { Game } from './game';
@@ -35,9 +35,9 @@ const EVERY = 4;
 /** How far into the picture something has to be to be seen in it, and how far if one did not see it so far:
  * a sign for it is not to come and go. */
 const EDGE = { out: 0.03, in: 0.08 } as const;
-/** How the dog at the wheel shows it: how soon its head is round, a second; how much bigger that is by the
- * time it is there, and in a bark; and how far up it goes. */
-const HEAD = { round: 16, big: 0.55, barks: 0.8, up: 5, jumps: 7 } as const;
+/** How the dog at the wheel shows it: how soon its head is round, a second; and how much bigger that is by the
+ * time it is there, and in a bark. It never leaves its seat, or it is a dog in the air over a car. */
+const HEAD = { round: 16, big: 0.55, barks: 0.8 } as const;
 
 /** What the dog at the wheel looks at: where that is; how near it is to being there, up to 1, and 0 for
  * somebody who is only behind one yet; and how much of a bark there is just now. It is the same one each
@@ -96,6 +96,9 @@ export class Ears {
   private round = 0;
   private a = 0;
   private drawn = 0;
+  /** How much bigger it is for that in this picture, and where the dog is when it is as big as ever. */
+  private big = 1;
+  private readonly turned = identity();
   private readonly now = { x: 0, y: 0, near: 0, barks: 0 };
 
   constructor(private readonly game: Game) {}
@@ -263,26 +266,38 @@ export class Ears {
     const { time } = this.game;
     const dt = Math.max(0, Math.min(0.1, time - this.drawn));
     this.drawn = time;
+    this.big = 1;
     this.round += (Number(heed !== null) - this.round) * Math.min(1, dt * HEAD.round);
     if (this.round < 0.02) return;
     if (heed) this.a = Math.atan2(heed.y - is.y, heed.x - is.x);
     const s = is.rig.part('dog');
     if (!s || s.gone) return;
     const { near = 0, barks = 0 } = heed ?? {};
-    const { m } = s;
-    const [px, py, pz] = s.part.pivot;
+    const { m, part } = s;
+    const [px, py, pz] = part.pivot;
+    const to = translation(px, py, pz);
+    const from = translation(-px, -py, -pz);
     const by = turn(Math.atan2(m[1]!, m[0]!), this.a) * this.round;
-    const big = 1 + (HEAD.big * near + HEAD.barks * barks) * this.round;
-    const up = HEAD.up * near * this.round + HEAD.jumps * Math.sin(barks * Math.PI);
-    m.set(
-      chain(
-        m,
-        translation(px, py, pz + up),
-        rotation(2, by),
-        scaling(big),
-        translation(-px, -py, -pz),
-      ),
-    );
+    this.big = 1 + (HEAD.big * near + HEAD.barks * barks) * this.round;
+    this.turned.set(chain(m, to, rotation(2, by), from));
+    m.set(chain(this.turned, to, scaling(this.big), from));
+  }
+
+  /** Which picture one sees of each of its parts, by how far they have run: ears that stand up lie back under
+   * a hat while its head is big, or they would come through that. */
+  lays(running: Vehicle['running']): Vehicle['running'] {
+    const { finery, me } = this.game;
+    return this.big > 1 && finery.head(me) ? { ...running, dog: 1 } : running;
+  }
+
+  /** And once it is drawn it is as big as ever again: what it wears is no bigger for that. */
+  wears(is: Vehicle): void {
+    if (this.big !== 1) is.rig.part('dog').m.set(this.turned);
+  }
+
+  /** By how much of its own height its head is higher up for that: what it wears sits on top of it. */
+  get grows(): number {
+    return this.big - 1;
   }
 }
 

@@ -4,6 +4,7 @@ import {
   colorTarget,
   corners,
   drop,
+  onto,
   type Program,
   sets,
   shows,
@@ -26,16 +27,17 @@ void main() {
 }`;
 
 /** Its coarser copies, side by side from the first one on: `u_size` is how many points of it `u_part`
- * is. Each point of them is what all those it stands for come to, out of the picture itself: one go
- * does for all, where one after another each would have to wait for the one before. (Of four points
- * that touch the chip tells the middle by itself.) */
+ * is, and `u_corner` where they begin. Each point of them is what all those it stands for come to, out of the
+ * picture itself: one go does for all, where one after another each would have to wait for the one before. (Of
+ * four points that touch the chip tells the middle by itself.) */
 export const ROW_FS = `${HEAD}
 uniform sampler2D u_from;
 uniform vec4 u_part;
 uniform vec2 u_size;
+uniform vec2 u_corner;
 out vec4 o_color;
 void main() {
-  ivec2 at = ivec2(gl_FragCoord.xy);
+  ivec2 at = ivec2(gl_FragCoord.xy - u_corner);
   ivec2 n = ivec2(u_size) >> 1;
   int reads = 1;
   for (int k = 0; k < ${String(COPIES)} && at.x >= n.x; k++) {
@@ -65,14 +67,20 @@ void main() {
  * is, or drawn; or not at all. */
 export type Way = 'taken' | 'drawn' | 'none';
 
-/** Where copies belong: about a corner of a flat picture, or on a page of a book of them. */
+/** A flat picture, or a book of them, that parts of a sheet belong in, and the unit it is on. */
 export interface Into {
   readonly tex: WebGLTexture;
-  /** The unit it is on. */
   readonly unit: number;
+  readonly book: boolean;
+}
+
+/** A part of a sheet: its corner there, how big it is, and where it belongs, the corner of that and the page of a book. */
+export interface Part {
   readonly x: number;
   readonly y: number;
-  readonly page: number | null;
+  readonly w: number;
+  readonly h: number;
+  readonly to: Readonly<{ x: number; y: number; page: number }>;
 }
 
 /** What it is tried out with: as big as a square of the ground is painted, and in this colour. */
@@ -104,8 +112,12 @@ export class Halves {
   way(book: boolean): Way {
     let way = this.found.get(book);
     if (!way) {
+      // (whoever asks goes on where they were)
+      const { gl } = this;
+      const on = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
       way = (['taken', 'drawn'] as const).find((w) => this.works(w, book)) ?? 'none';
       this.found.set(book, way);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, on);
     }
     return way;
   }
@@ -118,76 +130,68 @@ export class Halves {
     return t;
   }
 
-  /** What is on the sheet of that size goes to its page, and the first `halves` copies of it with it,
-   * the first of them as it is. */
-  page(into: Into, size: number, halves: number, way = this.way(true)): void {
-    const from = this.sheet(size, size);
-    this.lay(way, from, 0, into, 0, size, size);
-    if (halves > 1) this.coarser(way, from, into, size, size, halves);
-  }
-
-  /** What is on a sheet, `w` by `h` of it, goes to its place in a flat picture with all its copies. As
-   * it is it is always drawn there: every chip draws into a picture, and some do not copy into one. */
-  flat(from: Target, into: Into, w: number, h: number, halves: number): void {
-    this.lay('drawn', from, 0, into, 0, w, h);
-    const way = this.way(false);
-    if (way !== 'none') this.coarser(way, from, into, w, h, halves);
-  }
-
-  /** The coarser copies of what is on a sheet, `w` by `h` of it, each to its place. */
-  private coarser(way: Way, from: Target, into: Into, w: number, h: number, halves: number): void {
+  /**
+   * Parts of a sheet that was drawn on last go each to its place, and so many copies of each of them, itself being the
+   * first, every one half as fine as the one before. A sheet is done with before the next: to go from one to another is
+   * what a phone has least time for.
+   */
+  lays(
+    from: Target,
+    l: readonly Part[],
+    into: Into,
+    halves: number,
+    way = this.way(into.book),
+  ): void {
     const { gl, unit } = this;
-    // side by side they are no wider than the picture itself
-    const row = this.sheet(from.w, h >> 1);
-    let wide = 0;
-    for (let k = 1; k < halves; k++) wide += w >> k;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, row.fbo);
-    gl.viewport(0, 0, wide, h >> 1);
+    const own = way === 'none' ? 'drawn' : way;
+    for (const q of l) this.lay(own, from, q.x, q.y, q, into, 0);
+    if (halves < 2 || way === 'none') return;
+    // side by side the coarser ones are no wider than what they are of: so they lie where that did, on a sheet half as
+    // high
+    const row = this.sheet(from.w, from.h >> 1);
+    onto(gl, row);
     const p = this.programs.row.use();
     shows(gl, unit.from, from.tex);
-    p.four('u_part', 0, 0, w / from.w, h / from.h);
-    p.two('u_size', w, h);
-    this.whole();
-    let x = 0;
-    for (let k = 1; k < halves; k++) {
-      this.lay(way, row, x, into, k, w >> k, h >> k);
-      x += w >> k;
+    for (const { x, y, w, h } of l) {
+      let wide = 0;
+      for (let k = 1; k < halves; k++) wide += w >> k;
+      gl.viewport(x, y >> 1, wide, h >> 1);
+      p.four('u_part', x / from.w, y / from.h, w / from.w, h / from.h);
+      p.two('u_size', w, h);
+      p.two('u_corner', x, y >> 1);
+      this.whole();
     }
+    for (const q of l)
+      for (let k = 1, x = q.x; k < halves; x += q.w >> k++)
+        this.lay(way, row, x, q.y >> 1, q, into, k);
   }
 
-  /** What is on a sheet so far to the right goes to its place, as the copy `k` of what is there. (The
-   * sheet is the one that was drawn on last.) */
-  private lay(
-    way: Way,
-    from: Target,
-    left: number,
-    into: Into,
-    k: number,
-    w: number,
-    h: number,
-  ): void {
+  /** What is there on a sheet goes to its place, as the copy `k` of a part. */
+  private lay(way: Way, from: Target, x: number, y: number, q: Part, into: Into, k: number): void {
     const { gl, unit: units, programs } = this;
-    const { tex, unit, page } = into;
-    const x = into.x >> k;
-    const y = into.y >> k;
+    const { tex, unit, book } = into;
+    const [w, h] = [q.w >> k, q.h >> k];
+    const { page } = q.to;
+    const left = q.to.x >> k;
+    const up = q.to.y >> k;
     if (way === 'taken') {
-      if (page === null) {
-        bind(gl, unit, tex);
-        gl.copyTexSubImage2D(gl.TEXTURE_2D, k, x, y, left, 0, w, h);
-      } else {
+      if (book) {
         bindArray(gl, unit, tex);
-        gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, k, x, y, page, left, 0, w, h);
+        gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, k, left, up, page, x, y, w, h);
+      } else {
+        bind(gl, unit, tex);
+        gl.copyTexSubImage2D(gl.TEXTURE_2D, k, left, up, x, y, w, h);
       }
       return;
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     const at = gl.COLOR_ATTACHMENT0;
-    if (page === null) gl.framebufferTexture2D(gl.FRAMEBUFFER, at, gl.TEXTURE_2D, tex, k);
-    else gl.framebufferTextureLayer(gl.FRAMEBUFFER, at, tex, k, page);
-    gl.viewport(x, y, w, h);
+    if (book) gl.framebufferTextureLayer(gl.FRAMEBUFFER, at, tex, k, page);
+    else gl.framebufferTexture2D(gl.FRAMEBUFFER, at, gl.TEXTURE_2D, tex, k);
+    gl.viewport(left, up, w, h);
     const p = programs.half.use();
     shows(gl, units.from, from.tex);
-    p.four('u_part', left / from.w, 0, w / from.w, h / from.h);
+    p.four('u_part', x / from.w, y / from.h, w / from.w, h / from.h);
     this.whole();
   }
 
@@ -206,15 +210,18 @@ export class Halves {
     corners(gl, this.empty);
     const from = this.sheet(size, size);
     gl.bindFramebuffer(gl.FRAMEBUFFER, from.fbo);
-    const [r, g, b] = color;
-    gl.clearColor(r / 255, g / 255, b / 255, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.clearBufferfv(
+      gl.COLOR,
+      0,
+      color.map((v) => v / 255),
+    );
     const seen = book ? unit.book : unit.from;
     const tex = book
       ? pages(gl, seen, size, 3, halves)
       : texture(gl, gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR);
     if (!book) gl.texStorage2D(gl.TEXTURE_2D, halves, gl.RGBA8, size, size);
-    this.page({ tex, unit: seen, x: 0, y: 0, page: book ? 1 : null }, size, halves, way);
+    const to = { x: 0, y: 0, page: 1 };
+    this.lays(from, [{ x: 0, y: 0, w: size, h: size, to }], { tex, unit: seen, book }, halves, way);
     const out = colorTarget(gl, halves, 1);
     gl.bindFramebuffer(gl.FRAMEBUFFER, out.fbo);
     gl.viewport(0, 0, halves, 1);

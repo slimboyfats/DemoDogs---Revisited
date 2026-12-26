@@ -50,6 +50,9 @@ export class Coats {
   private readonly batch: Batch;
   /** Those asked for in this frame that are to be painted. */
   private readonly wanted: Coat[] = [];
+  /** The first and the last row of the table with any of what is painted now. */
+  private from = 0;
+  private to = 0;
   private frame = 0;
 
   constructor(
@@ -133,6 +136,8 @@ export class Coats {
     const { batch, wanted } = this;
     this.frame++;
     this.painted = 0;
+    this.from = COAT_ROWS;
+    this.to = 0;
     let again = 0;
     for (const c of wanted) {
       if (c.done && some && c.due > some.now) continue;
@@ -143,6 +148,8 @@ export class Coats {
       batch.may = PASS.coat;
       batch.own[0] = c.at - c.h.base;
       batch.draw(c.h, c.m);
+      this.from = Math.min(this.from, Math.floor(c.at / ROW));
+      this.to = Math.max(this.to, Math.floor((c.at + c.h.faces - 1) / ROW));
       this.painted++;
     }
     wanted.length = 0;
@@ -163,9 +170,13 @@ export class Coats {
     batch.send(things);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.viewport(0, 0, ROW, COAT_ROWS);
+    // nothing but those rows: a phone that is not told of it fetches all of the table first, and puts all of it back
+    gl.scissor(0, this.from, ROW, this.to - this.from + 1);
+    sets(gl, gl.SCISSOR_TEST, true);
     sets(gl, gl.DEPTH_TEST, false);
     sets(gl, gl.CULL_FACE, false);
     batch.show(p, calls);
+    sets(gl, gl.SCISSOR_TEST, false);
     batch.clear();
   }
 }

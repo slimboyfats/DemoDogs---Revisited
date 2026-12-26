@@ -3,14 +3,16 @@ import type { Camera, Renderer } from './engine/renderer';
 import { Effects } from './fx/effects';
 import { Chase, dawn, eyeOf, type Seen } from './game/chase';
 import { domeOver } from './game/domes';
-import { DROP, DT, STEP } from './game/game';
+import { lookOf, lookOn, type Fines, type Look } from './game/fines';
+import { DT, SITS, STEP } from './game/game';
 import { GARAGE, type Make } from './game/garage';
 import { Hats } from './game/hats';
 import type { Hat } from './game/prizes';
 import type { Stock } from './game/rig';
 import { shades } from './game/shade';
+import { Swaps } from './game/swaps';
 import { idle, Vehicle } from './game/vehicle';
-import { gearIn } from './tricks/gear';
+import { gearIn, type Juts, jutsOf } from './tricks/gear';
 import { TRICKS } from './tricks/table';
 import type { Arena } from './world/pitch';
 import { down } from './world/rising';
@@ -29,6 +31,13 @@ const SWELLS = { takes: 0.75, apart: 0.16, swing: 1.6 } as const;
 /** For so many seconds at the most one waits for a moment in which nothing moves. */
 const WAITS = 0.35;
 const IDLE = idle();
+
+/** What is different for whoever is new here: they look at it from where there is room for what flies on to
+ * what they drive (ui/poster.ts), and that has no trick yet (game/unpacks.ts). */
+interface Fresh {
+  readonly lure: boolean;
+  readonly plain: boolean;
+}
 
 /**
  * What the first picture of an arena takes, one bit after another, for as long as nobody sees anything yet and
@@ -71,9 +80,18 @@ export class Opening implements Seen {
   /** Seconds since one sees it, and since when the rest comes up. */
   time = 0;
   private up = Infinity;
-  private readonly fx: Effects;
+  readonly fx: Effects;
   private readonly hats: Hats;
   private readonly chase = new Chase(this);
+  private readonly swaps = new Swaps(
+    this,
+    () => this.hats,
+    () => this.camera,
+    (v) => {
+      this.fines.sits();
+      this.lands(v);
+    },
+  );
   private on = false;
   private each: (dt: number) => void = () => undefined;
   private calms: (() => void) | null = null;
@@ -82,15 +100,18 @@ export class Opening implements Seen {
   private due = 0;
 
   constructor(
-    private readonly r: Renderer,
+    readonly r: Renderer,
     readonly world: Scene,
     /** What a make looks like that whoever is here drives, and the hat they have on. */
     private readonly stock: (make: Make) => Stock,
     private readonly hat: Hat | null,
     make: Make,
+    private readonly fines: Fines,
+    private readonly fresh: Fresh = { lure: false, plain: false },
   ) {
     const { arena, dust } = worldOf(world.name);
     this.bout = { arena: arena! };
+    this.chase.fresh = fresh.lure;
     this.fx = new Effects((x, y) => world.height(x, y));
     if (dust) this.fx.dusts = dust;
     this.fx.cubes.gilt = true;
@@ -103,17 +124,34 @@ export class Opening implements Seen {
     return this.me;
   }
 
-  /** Another vehicle comes down there. */
-  looks(make: Make): void {
-    if (make !== this.me.name) this.me = this.stands(make, DROP);
+  get juts(): Juts {
+    const { me, hats, hat, fresh } = this;
+    return jutsOf(fresh.plain ? null : (me.name as Make), me.high, hats.tall(me, hat));
   }
 
-  private stands(make: Make, drop = 0): Vehicle {
+  /** What there is to be seen of one that stands there. */
+  wears(make: Make): Look {
+    return lookOf(make, this.hat, this.stock(make).of);
+  }
+
+  /** Another vehicle comes down there. */
+  looks(make: Make): void {
+    if (make === this.me.name) return;
+    this.swaps.leaves(this.me, this.hat, !this.fresh.plain);
+    this.chase.glides(() => (this.me = this.stands(make)));
+    this.swaps.comes(this.me);
+  }
+
+  private stands(make: Make): Vehicle {
     const { x, y, a } = this.bout.arena.poses;
     const v = new Vehicle(make, GARAGE[make].spec, this.stock(make), x, y, a);
     v.rig.bare();
-    v.z = this.world.height(x, y) + drop;
+    v.z = this.world.height(x, y);
     return v;
+  }
+
+  private lands({ x, y, z }: Vehicle, thump: number = SITS): void {
+    this.fx.thump(x, y, z, thump, this.world.land.top(x, y));
   }
 
   private get camera(): Camera {
@@ -172,14 +210,16 @@ export class Opening implements Seen {
     this.draw(dt);
     this.each(dt);
     const stands = this.time > this.up + SWELLS.takes;
-    if (stands && (this.time > this.till || this.world.calm)) this.calms?.();
+    const still = this.world.calm && !this.swaps.on;
+    if (stands && (this.time > this.till || still)) this.calms?.();
   };
 
   private step(): void {
     const { me, fx, world } = this;
     this.time += STEP;
+    this.swaps.step(DT);
     const thump = me.step(DT, IDLE, (x, y) => world.height(x, y));
-    if (thump > 0) fx.thump(me.x, me.y, me.z, thump, world.land.top(me.x, me.y));
+    if (thump > 0) this.lands(me, thump);
     this.chase.poses(STEP);
     fx.step(DT);
   }
@@ -193,11 +233,13 @@ export class Opening implements Seen {
     world.land.want(area, cam.at[0], cam.at[1], cam);
     r.prepare(cam);
     Object.assign(r.hole, { x: me.x, y: me.y, z: me.z, r: 0, clear: 0 });
+    r.finer = this.fines.stands(r, [lookOn(me, this.hat), ...this.swaps.looks]);
     world.draw(this.time, area, 0);
     me.settle().draw(r, me.running);
     this.hats.draw(me, me, this.hat, dt);
-    gearIn(r).wears(r, TRICKS[me.name as Make].kind, me, this.time);
+    if (!this.fresh.plain) gearIn(r).wears(r, TRICKS[me.name as Make].kind, me, this.time, true);
     shades(r, me, world.height(me.x, me.y), true);
+    this.swaps.draw(r);
     this.domes(cam);
     this.fx.draw(r);
     r.rush = 0;

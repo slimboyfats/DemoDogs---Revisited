@@ -1,6 +1,7 @@
 import { carries, weigh, type Weight } from './breaking';
 import { shatters } from './materials';
 import { empties as noFaces, meshFiner, meshVolume, type Mesh } from './mesher';
+import { empties as noLeans } from './smooth';
 import { spent } from './spent';
 import type { Volume } from './volume';
 
@@ -128,6 +129,7 @@ export function empties(): void {
   spent(places);
   places = new Uint8Array(4096 * 3);
   noFaces();
+  noLeans();
 }
 
 /** Where the blocks are that show. */

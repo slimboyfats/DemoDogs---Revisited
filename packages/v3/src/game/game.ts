@@ -15,7 +15,8 @@ import { TRACER } from '../models/shots';
 import type { Sign } from '../models/signs';
 import { Errands } from '../work/errands';
 import type { Pool } from '../work/pool';
-import { thing } from '../work/shelf';
+import { isPainted, thing } from '../work/shelf';
+import { type Juts, jutsOf } from '../tricks/gear';
 import { EARTH } from '../world/air';
 import { turn, type Stand } from '../world/course';
 import { Days } from '../world/moods';
@@ -26,13 +27,14 @@ import { worldOf } from '../world/worlds';
 import { Ahead } from './ahead';
 import { Arms, CALLED } from './arms';
 import { Between } from './between';
-import { Bout, sideOf } from './bout';
+import { Bout, LASTS, sideOf } from './bout';
 import { eyeOf } from './chase';
 import { Crates, type Crate } from './crates';
 import { GARAGE, type Kin, type Make } from './garage';
 import { Feud, type Grudges } from './feud';
 import { evened, fieldOf } from './field';
 import { Finery } from './finery';
+import { besides, Fines, HATTED, lookOf, lookOn, type Look } from './fines';
 import { Freezes } from './freezes';
 import { Healing } from './healing';
 import { Lobs } from './lobs';
@@ -42,7 +44,6 @@ import type { Mind } from './minds';
 import { berth, pace } from './pack';
 import { Pieces, type Piece } from './pieces';
 import { Deeds, HORNS, type Deed, type Hat } from './prizes';
-import { Magnets } from './magnets';
 import { matters } from './matters';
 import { Podium } from './podium';
 import { Race, type Entry } from './race';
@@ -51,7 +52,8 @@ import { shades } from './shade';
 import { Sides } from './sides';
 import { CUTS, Stacks } from './stacks';
 import { Starts } from './starts';
-import { Stocks } from './stocks';
+import { called, Stocks } from './stocks';
+import { Swaps } from './swaps';
 import { Rival, type Nature, type Sight } from './rival';
 import { Rolling } from './rolling';
 import { Ruins, SLAB } from './ruins';
@@ -59,6 +61,7 @@ import { WALLS } from './smash';
 import { bump, touch, type Touch } from './touching';
 import { Tracks } from './tracks';
 import type { Twist } from './twists';
+import { EVERYTHING, type New, type Unpacked } from './unpacks';
 import { FALL, idle, STRIDE, Vehicle, type Controls, type Floor, type Prey } from './vehicle';
 import { Ears } from './ears';
 import { Veil } from './veil';
@@ -135,6 +138,8 @@ const ABOUT = { side: 470, down: 240, up: 310, ahead: 0.35 } as const;
 const WORKS = 12;
 /** From how high a vehicle that was picked comes down on the grid. */
 export const DROP = 52;
+/** One that is picked comes down as if it had fallen so fast, by what one sees, hears and feels of it. */
+export const SITS = 190;
 /** How hard one must come at a wall to go through it, and how much of its way each block of the wall
  * takes from it. */
 const HOUSES = { breach: 95, each: 5 } as const;
@@ -281,7 +286,6 @@ export interface Noise {
     | 'lap'
     | 'finish'
     | 'time'
-    | 'snap'
     | 'suspense'
     | 'triumph'
     | 'bark'
@@ -290,6 +294,7 @@ export interface Noise {
     | 'flame'
     | 'saw'
     | 'cut'
+    | 'snap'
     | 'clang'
     | 'flare'
     | 'plane'
@@ -399,6 +404,10 @@ export class Game {
   bout: Bout | null = null;
   /** Which of several rounds it is, if it is not one by itself. */
   heat: Heat | null = null;
+  /** What there is to this round. The page is asked for it as a round is lined up, for whoever plays
+   * here alone may not have unpacked everything yet; friends have it all, and so has a round of a cup. */
+  box = EVERYTHING;
+  unpacks = (): Unpacked => EVERYTHING;
   /** What there is between whoever plays here alone and the dogs, if the page keeps it; and who has it
    * in for them in this round. */
   grudges: Grudges | null = null;
@@ -455,12 +464,22 @@ export class Game {
   readonly mender: Mender;
   private readonly healing: Healing;
   /** Those that are put together before one's eyes. */
-  readonly magnets = new Magnets(this);
+  readonly swaps: Swaps = new Swaps(
+    this,
+    () => this.finery.hats,
+    () => this.view.camera(),
+    (v) => {
+      this.fines.sits();
+      this.landed(v, SITS);
+    },
+  );
   /** Who shoots off as the lights turn green. */
   readonly starts = new Starts(this);
   private readonly owners = new WeakMap<Solid, Vehicle>();
   /** What everyone wears, and what the one here has done in this round to win more of it. */
   readonly finery: Finery;
+  /** What is looked at from right before it is there in smaller blocks as well, if the page says so. */
+  fines: Fines;
   /** What is whose, for all to see. */
   readonly sides = new Sides(this);
   readonly deeds = new Deeds();
@@ -496,6 +515,10 @@ export class Game {
   /** Whether what goes on before the eyes of whoever drives comes one after another, and what is said is
    * about them (stage.ts, matters.ts): told not to by `?calm=none` (`calms`). */
   calm = true;
+  /** Whether whoever drives and a mate are on one leash (leash.ts): `?leash=none` (`leashed`). */
+  leash = true;
+  /** Whether each of three rivals is there for something else (jobs.ts): `?jobs=none` (`jobbed`). */
+  jobs = true;
   /** How many whoever plays alone in an arena wants there to be, if they say so (field.ts). */
   crowd: number | null = null;
   /** Whether what matters stands out in the picture and all else steps back (fx/loot.ts, `Effects.matters`):
@@ -518,6 +541,7 @@ export class Game {
     this.finery = new Finery(this);
     this.fx = new Effects((x, y) => this.world.height(x, y));
     this.fx.dusts = worldOf(world.name).dust ?? PALE;
+    this.fines = new Fines(pool);
     this.shows = new Shows(this.fx, (x, y) => this.noise('burst', x, y, 0.3));
     this.pieces = new Pieces(r);
     const wet = (x: number, y: number): number => this.world.wet(x, y);
@@ -674,18 +698,33 @@ export class Game {
   /** How good the others are: for those who play together as whoever leads them wants it, whatever
    * is set on this phone. */
   get skill(): number {
-    return (this.party ?? this).rivals;
+    return (this.party ?? this).rivals * this.box.rivals;
+  }
+
+  /** Whether something is not there yet. */
+  lacks(what: New): boolean {
+    return this.box.lacks.has(what);
   }
 
   /** Whether an arena has what changes it in the middle of this round. `?change=none` is for whoever
    * plays by themselves: friends have to have one and the same round. */
   get changing(): boolean {
-    return this.changes || this.party !== null;
+    return (this.changes && !this.lacks('change')) || this.party !== null;
   }
 
   /** The same for the golden bone. */
   get boned(): boolean {
-    return this.bones || this.party !== null;
+    return (this.bones && !this.lacks('bone')) || this.party !== null;
+  }
+
+  /** And for the leash. */
+  get leashed(): boolean {
+    return this.leash || this.party !== null;
+  }
+
+  /** And for what each of the rivals is there for. */
+  get jobbed(): boolean {
+    return this.jobs || this.party !== null;
   }
 
   /** Whether rounds are easy to follow. `?calm=none` is for whoever plays by themselves, as that is. */
@@ -757,7 +796,6 @@ export class Game {
     const crew = typeof who === 'string' ? [who] : who.crew;
     this.podium = this.stacks = null;
     this.late = 0;
-    this.magnets.clear();
     this.heat = heat;
     for (const v of this.vehicles) for (const q of v.rig.parts) q.free(this.r);
     if (!this.fresh || party) {
@@ -765,6 +803,7 @@ export class Game {
       this.clear();
     }
     this.party = party;
+    this.box = party || heat ? EVERYTHING : this.unpacks();
     this.errands.after = party ? WORKS : 0;
     if (party) {
       // nothing of what was here before may be left in it
@@ -776,7 +815,8 @@ export class Game {
     this.bout = null;
     this.mission = orders ? new Mission(this, orders, crew.length) : null;
     const was = heat?.field ?? [];
-    const foe = party || !arena ? null : (this.grudges?.against(crew[0]!, was) ?? null);
+    const alone = arena && !party && this.box.whole;
+    const foe = (alone && this.grudges?.against(crew[0]!, was)) || null;
     const all = arena ? fieldOf(rules, crew.length, party ? null : this.crowd) : FIELD;
     const field = this.mission?.mates(crew) ?? this.field(all - crew.length, crew, was, foe);
     const side = (i: number): number => sideOf(i, all, crew.length);
@@ -785,7 +825,8 @@ export class Game {
     this.first = others.length;
     this.mine = this.first + (party?.mine ?? 0);
     this.race = this.startsOf(1, makes);
-    this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length, heat?.lasts) : null;
+    const lasts = heat?.lasts ?? LASTS[rules] * this.box.brief;
+    this.bout = arena ? new Bout(this, arena, rules, makes.length, crew.length, lasts) : null;
     // (once the time is up there is nothing left to follow, and the show may be as big as it likes)
     const show = (): boolean => this.podium !== null || this.bout?.over === true;
     this.fx.matters = arena && this.clearer ? (x, y) => (show() ? ALL : matters(this, x, y)) : null;
@@ -833,8 +874,32 @@ export class Game {
     this.slowed = -9;
     this.news.length = 0;
     this.view.jump();
-    this.stocks.strips((m) => this.finery.coat(m));
-    if (bout) this.magnets.readies([...l, ...this.vehicles]);
+    this.stocks.strips((m) => this.finery.coat(m), this.swaps.stays);
+    if (!bout) return;
+    this.fines.drives(this.r, this.driving());
+    this.fines.may([...besides(this.mark.make, this.finery.mine.paint), ...HATTED]);
+  }
+
+  /** Whether the one here wears what it has for its trick. */
+  private get geared(): boolean {
+    const { bout, me } = this;
+    return bout !== null && bout.tricks.first(me) && bout.tricks.ready(me);
+  }
+
+  /** How far the one here goes beyond its hull. */
+  get juts(): Juts {
+    const { me, finery } = this;
+    const hat = finery.hats.tall(me, finery.head(me));
+    return jutsOf(this.geared ? (me.name as Make) : null, me.high, hat);
+  }
+
+  /** Whoever drives here has picked another one: that comes down where the last one stands (swaps.ts), and
+   * the picture goes over to it. All else is as if it had always been lined up. */
+  picks(make: Make, heat: Heat | null = null): void {
+    const { me, swaps, finery, view } = this;
+    swaps.leaves(me, finery.head(me), this.geared);
+    view.chase.glides(() => this.lineUp(make, heat));
+    swaps.comes(this.me);
   }
 
   /** One is let down on to its springs at a place, out of the air from so high up. */
@@ -906,22 +971,26 @@ export class Game {
     this.fresh = false;
     this.since = -Infinity;
     this.view.near = false;
+    this.fines.leaves(this.r, lookOn(this.me, this.finery.head(this.me)));
     this.races++;
     const { bout, vehicles } = this;
     if (!this.party) this.days.passes(this.world.name);
     if (!bout) return;
-    if (this.calms) this.crates.reset(CALM_ARMS);
+    const bare = this.lacks('arms');
+    if (bare) this.crates.none();
+    else if (this.calms) this.crates.reset(CALM_ARMS);
     else if (bout.tricks.none) this.crates.reset(ARENA_ARMS);
     for (const [i, v] of vehicles.entries()) {
-      // there one is put together out of one's blocks, in the colours of one's side
+      // there one is in the colours of one's side
       if (v.driven) {
         v.wears(this.painted(v));
         this.lets(v, bout.starts(i), 0);
       }
-      if (!bout.tricks.row(v)) this.arms.give(v, 'missile', ARMED.first);
+      if (!bout.tricks.row(v) && !bare) this.arms.give(v, 'missile', ARMED.first);
     }
-    // whoever was picked a moment ago is whole by now
-    this.magnets.clear();
+    this.fines.drives(this.r, this.driving(), true);
+    // whoever was picked a moment ago is down by now
+    this.swaps.clear();
     this.starts.begins();
     this.view.jump();
     this.view.chase.opens();
@@ -1122,7 +1191,7 @@ export class Game {
     this.time += this.dt;
     const tick = this.tick++;
     if (this.stacks) return this.counted(this.stacks, tick);
-    this.magnets.step();
+    this.swaps.step(this.dt);
     if (!this.waiting) this.count();
     const running = !this.waiting && this.race.running;
     for (let i = 0; i < this.vehicles.length; i++) {
@@ -1222,6 +1291,8 @@ export class Game {
     this.ears.step(this.dt, tick);
     this.view.step(this.dt);
     if (tick % 8 === 0) this.fx.shown = this.r.shows(this.view.camera());
+    // (in a moment one looks at whoever people drive from near by, whatever they have on their heads then)
+    if (this.bout?.over && !this.late) this.fines.readies([...this.looks(this.people), ...HATTED]);
     if (this.bout?.over && (this.late += STEP) > CUTS) this.stacks = new Stacks(this);
   }
 
@@ -1986,7 +2057,8 @@ export class Game {
     if (this.bout) {
       this.bout.joins(n, i);
       this.bout.returns(n, v);
-      if (!this.bout.tricks.row(n)) this.arms.give(n, 'missile', ARMED.again);
+      if (!this.bout.tricks.row(n) && !this.lacks('arms'))
+        this.arms.give(n, 'missile', ARMED.again);
     }
     n.z += 14;
     n.vx = Math.cos(p.a) * 110;
@@ -2691,15 +2763,12 @@ export class Game {
       this.bout?.smash.lands(v, high);
       return;
     }
-    // of one that is still to be put together one neither sees nor hears it
-    if (!this.magnets.holds(v)) {
-      const { fx, world } = this;
-      if (fx.seen(v.x, v.y)) fx.thump(v.x, v.y, v.z, thump, world.land.top(v.x, v.y));
-      fx.jolt(v.x, v.y, Math.min(6, thump * 0.02 * v.spec.mass));
-      if (v === this.me) this.felt = Math.max(this.felt, Math.min(0.8, thump / 300));
-      if (thump > 45) this.noise('land', v.x, v.y, Math.min(1, pow(thump / 240, 1.5)));
-      if (this.waiting && v === this.me && thump > 120) this.bark(v);
-    }
+    const { fx, world } = this;
+    if (fx.seen(v.x, v.y)) fx.thump(v.x, v.y, v.z, thump, world.land.top(v.x, v.y));
+    fx.jolt(v.x, v.y, Math.min(6, thump * 0.02 * v.spec.mass));
+    if (v === this.me) this.felt = Math.max(this.felt, Math.min(0.8, thump / 300));
+    if (thump > 45) this.noise('land', v.x, v.y, Math.min(1, pow(thump / 240, 1.5)));
+    if (this.waiting && v === this.me && thump > 120) this.bark(v);
     if (v.spec.kind !== 'mech' || thump < 130) return;
     // so many tons on two feet: whatever is under them is sorry
     this.world.scare(v.x, v.y, 110);
@@ -2920,11 +2989,48 @@ export class Game {
     return area;
   }
 
+  /** What light bends over in this picture: everybody in a round of an arena, and whoever stands right before the eye
+   * in finer blocks as well, which are those that people drive, and when a cup is over everybody. */
+  private finer(): Renderer['finer'] {
+    const { r, fines, finery, podium, stacks, swaps } = this;
+    if (!this.bout) return null;
+    if (stacks || !(this.view.near || podium)) return fines.fights(r);
+    const all = podium ? this.vehicles : this.people;
+    return fines.stands(r, [...all.map((v) => lookOn(v, finery.head(v))), ...swaps.looks]);
+  }
+
+  /** What there will be to be seen of them from near by when no round is on, and of a make if whoever is here
+   * picks that. */
+  looks(all: readonly Vehicle[]): Look {
+    const { finery } = this;
+    return all.flatMap((v) =>
+      lookOf(v.name as Make, finery.head(v), called(v.name, finery.coat(v.name), null)),
+    );
+  }
+
+  wears(make: Make): Look {
+    const { hat, paint } = this.finery.mine;
+    return lookOf(make, hat, called(make, paint && isPainted(make, paint) ? paint : null, null));
+  }
+
+  /** All that is to be seen of whoever is in a round, the one here first. */
+  private driving(): Look {
+    const { finery, me, vehicles } = this;
+    return [me, ...vehicles.filter((v) => v !== me)].flatMap((v) =>
+      lookOf(
+        v.name as Make,
+        finery.head(v),
+        called(v.name, finery.coat(v.name), this.sides.coat(v)),
+      ),
+    );
+  }
+
   draw(cam: Camera): void {
     const { r } = this;
     if (this.bout && !r.mirror.there) this.world.mirrors();
     const area = this.prepare(cam);
     r.prepare(cam);
+    r.finer = this.finer();
     const { me } = this;
     const mine = this.shown();
     Object.assign(r.hole, {
@@ -2952,29 +3058,27 @@ export class Game {
     for (const v of this.vehicles) {
       // one of them throws a long shadow
       if (v.away || v.taken?.hides || !within(grown(area, 130), v.x, v.y)) continue;
-      const made = this.magnets.draws(r, v);
       if (this.flickers(v)) continue;
       const is = this.shown(v);
       const { load } = v;
       const rig = is.settle();
       load?.rides(is);
       if (v === me) this.ears.turns(is);
-      if (!made) {
-        if (load) {
-          const { heap } = load;
-          heap.shine = this.bout?.bone?.shines(v) ?? 0;
-          r.flash(Math.max(heap.flash, heap.shine));
-        }
-        rig.draw(r, v.running);
-        r.flash(0);
+      if (load) {
+        const { heap } = load;
+        heap.shine = this.bout?.bone?.shines(v) ?? 0;
+        r.flash(Math.max(heap.flash, heap.shine));
       }
+      rig.draw(r, v === me ? this.ears.lays(v.running) : v.running);
+      r.flash(0);
+      if (v === me) this.ears.wears(is);
       if (v.alive) load?.draw(r, is, this.sides.of(v));
       this.finery.draw(v, is);
       if (load) is.unsettle();
       shades(r, is, this.floor(is.x, is.y), this.bout !== null && this.clearer);
       if (is.boosting) this.flares(is);
     }
-    this.magnets.leftovers(r);
+    this.swaps.draw(r);
     const eye = this.view.behind && !this.podium ? eyeOf(cam) : null;
     this.arms.draw(r, area, eye);
     this.bout?.tricks.draw(r);
@@ -3002,10 +3106,8 @@ export class Game {
     r.frame(cam);
   }
 
-  /** One that nothing can hurt yet comes and goes in the picture, with all that is on it; and one
-   * that is still being put together has nothing on it. */
+  /** One that nothing can hurt yet comes and goes in the picture, with all that is on it. */
   flickers(v: Vehicle): boolean {
-    if (this.magnets.holds(v)) return true;
     // at whoever has the golden bone everybody looks: they shine (`Bone.shines`)
     if (v === this.bout?.bone?.holder) return false;
     return v.safe > 0 && !v.cat && (this.time * 9) % 1 < 0.35;

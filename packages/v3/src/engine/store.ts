@@ -1,6 +1,6 @@
 import { sidesOf, type Sides } from './facing';
 import { bind, corners, texture } from './gl';
-import type { Vec3 } from './math';
+import type { Mat4, Vec3 } from './math';
 import type { Mesh } from './mesher';
 import { Room } from './room';
 
@@ -23,9 +23,9 @@ export interface Page {
 }
 
 /** What a mesh is drawn into: the picture, lit there and then or with a coat of its own
- * (engine/coats.ts), or as what is far off is; the sun's map, the world from above; the ground,
- * painted or `bare`, behind all else in the picture; and what one sees through, over it: glass, and
- * the water on the ground. */
+ * (engine/coats.ts), as what is far off is, or `fine`, as what is right before the eye is (polish.ts);
+ * the sun's map, the world from above; the ground, painted or `bare`, behind all else in the picture;
+ * and what one sees through, over it: glass, and the water on the ground. */
 export const PASS = {
   picture: 1,
   sun: 2,
@@ -37,6 +37,7 @@ export const PASS = {
   coat: 64,
   water: 256,
   far: 512,
+  fine: 2048,
 } as const;
 
 /** A mesh that lies ready on the graphics chip. */
@@ -58,12 +59,21 @@ export interface Handle {
   readonly order: number;
   /** What of it one sees through: it goes wherever the rest goes. */
   readonly glass: Handle | null;
+  /** What it is a picture of, for whoever makes a finer one of that; nothing if there is never any. */
+  readonly of: string;
   /** The first of the places it is drawn at in each batch that is being put together, or -1. */
   readonly heads: Int32Array;
   /** How near to the eye the nearest of those is, and the furthest, and which passes any is seen in. */
   near: number;
   most: number;
   seen: number;
+}
+
+/** Another picture of something, that light bends over (engine/polish.ts). */
+export interface Finer {
+  readonly h: Handle;
+  /** What makes its blocks small enough, if they are smaller than its own. */
+  readonly small: Mat4 | null;
 }
 
 /** How many batches (engine/batch.ts) may be put together at a time. */
@@ -108,7 +118,7 @@ export class Store {
   }
 
   /** Put a mesh on the graphics chip. Its list of rectangles is made to fit, so it goes there once. */
-  upload(mesh: Mesh, passes: number, far = passes === PASS.far): Handle {
+  upload(mesh: Mesh, passes: number, of = '', far = passes === PASS.far): Handle {
     const { quadCount: count, faceCount: faces, quads } = mesh;
     let page: Page | null = null;
     let first = 0;
@@ -147,11 +157,13 @@ export class Store {
       faces,
       middle: [x / 2, y / 2, z / 2],
       reach: Math.hypot(x, y, z) / 2,
-      passes: passes & PASS.picture ? passes | PASS.coat | PASS.far : passes,
+      passes:
+        (passes & PASS.picture ? passes | PASS.coat | PASS.far : passes) | (of ? PASS.fine : 0),
       order: page.id,
       glass: mesh.glass
         ? this.upload(mesh.glass, passes & PASS.back ? PASS.water : PASS.glass)
         : null,
+      of,
       heads: new Int32Array(BATCHES).fill(-1),
       near: -Infinity,
       most: Infinity,

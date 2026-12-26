@@ -156,6 +156,27 @@ export const HORNS = [
   '..########..',
   '...######...',
 ] as const;
+/** Over whoever is after what they have at home, and over whoever stays about their own. */
+export const MASK = [
+  '.####..####.',
+  '############',
+  '#...####...#',
+  '##..####..##',
+  '############',
+  '.####..####.',
+] as const;
+export const SHIELD = [
+  '##########',
+  '#####....#',
+  '#####....#',
+  '#####....#',
+  '#....#####',
+  '#....#####',
+  '.#...####.',
+  '..#..###..',
+  '...####...',
+  '....##....',
+] as const;
 /** What there is to be won in all the arenas together. */
 export const CUP = [
   '..########..',

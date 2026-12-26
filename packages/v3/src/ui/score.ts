@@ -245,7 +245,7 @@ export class Score {
     const [high, least] = PARTS[low ? 'low' : 'high'];
     const dt = time - this.last;
     this.last = time;
-    const twice = this.late && bout.teams ? ROOM.twice + this.twice.on : 0;
+    const twice = bout.times > 1 ? ROOM.twice + this.twice.on : 0;
     const says = ink.broad(this.clock, 'clock') + twice;
     const sides = bout.teams ? 0 : ROOM.leans * 2;
     const mid = Math.max(least, says + sides + 8);

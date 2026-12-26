@@ -1,53 +1,50 @@
 import { M } from '../engine/materials';
+import type { Vec3 } from '../engine/math';
 import { Volume } from '../engine/volume';
-import { curve, within } from './kit';
+import { curve, tube, within } from './kit';
 
 /** What a make wears for its own trick: all see by it that it is ready. Each of them faces +x, as
  * vehicles do. */
 
-/** A bar across the nose, with the horns of a bull on it that point ahead and up. */
-export const HORNS = { long: 32, wide: 56, high: 31 } as const;
+/** A bar across the nose, with the horns of a bull on it: far out to the side, then up and ahead. */
+export const HORNS = { long: 30, wide: 62, high: 34 } as const;
 export function horns(): Volume {
   const { long, wide, high } = HORNS;
   const v = new Volume(long, wide, high);
   const c = wide / 2;
-  // out to the side, then ahead and up, thinner to its point
   const on = curve([
     [0, 5],
-    [0.35, 6],
-    [0.7, 15],
-    [1, 29],
+    [0.45, 7],
+    [0.75, 14],
+    [1, 25],
   ]);
   const out = curve([
-    [0, 12],
-    [0.4, 23],
-    [0.7, 25],
-    [1, 20],
+    [0, 11],
+    [0.3, 20],
+    [0.55, 26],
+    [0.8, 28.5],
+    [1, 27.5],
   ]);
   const up = curve([
     [0, 9],
-    [0.4, 10],
-    [0.75, 16],
-    [1, 27],
+    [0.3, 8.6],
+    [0.55, 12],
+    [0.8, 21],
+    [1, 31],
   ]);
-  const way = Array.from({ length: 22 }, (_, i) => {
-    const t = i / 21;
-    return { t, x: on(t), y: out(t), z: up(t), r: 5.2 - 4 * t };
-  });
-  v.shape((x, y, z) => {
-    const side = Math.abs(y - c);
-    if (x < 9 && side < 14) {
-      // the bar, held by two posts, and a ring in the nose of it
-      const bar = Math.hypot(x - 5, z - 9);
-      if (bar < 3.6) return side < 4 ? M.signalRed : M.chrome;
-      if (z < 7 && within(side, 7, 11) && within(x, 2, 7)) return M.gun;
+  const N = 20;
+  for (const side of [-1, 1]) {
+    const at = (i: number): Vec3 => [on(i / N), c + side * out(i / N), up(i / N)];
+    for (let i = 0; i < N; i++) {
+      const t = (i + 0.5) / N;
+      tube(v, at(i), at(i + 1), 4.8 - 3.5 * t, t > 0.84 ? M.black : M.bone);
     }
-    for (const p of way) {
-      const far = Math.hypot(x - p.x, side - p.y, z - p.z);
-      if (far < p.r) return p.t > 0.82 ? M.black : p.t < 0.16 ? M.brass : M.bone;
-    }
-    return 0;
-  });
+    // a cuff of gold where it begins
+    tube(v, [5, c + side * 10.5, 9], [5, c + side * 12.5, 9], 5.6, M.brass);
+    // and one of two posts that hold the bar between them
+    v.box(2, c + side * 7 - 2, 0, 7, c + side * 7 + 2, 9, M.gun);
+  }
+  tube(v, [5, c - 10, 9], [5, c + 10, 9], 3.6, M.gun);
   return v;
 }
 

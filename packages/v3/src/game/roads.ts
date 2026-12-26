@@ -75,7 +75,8 @@ export class Roads {
 
   /** `?drive=none` is for whoever plays by themselves: friends have to have one and the same round. */
   get none(): boolean {
-    return !this.game.roads && !this.game.party;
+    const { game } = this;
+    return (!game.roads || game.lacks('road')) && !game.party;
   }
 
   /** What the wheels of one on a road stand on: that goes on as it does right under them. */

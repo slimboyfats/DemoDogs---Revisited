@@ -55,6 +55,42 @@ describe('the pool of builders', () => {
     expect(names(all[0]!).slice(0, 3)).toEqual(['m0', 'm2', 'm4']);
   });
 
+  it('has them look for a vehicle in finer blocks even where no arena is laid in', () => {
+    const { pool: p, all } = pool(1);
+    const does = (job: Job): void => p.do(job, () => undefined);
+    does({ kind: 'thing', name: 'crate-wood', afar: true });
+    all[0]!.finishes();
+    does({ kind: 'fine', name: 'mule', n: 3 });
+    expect(all[0]!.has.map((h) => h.looks)).toEqual([true]);
+    all[0]!.finishes();
+    does({ kind: 'thing', name: 'crate-wood', afar: true });
+    expect(all[0]!.has.map((h) => h.looks)).toEqual([false]);
+  });
+
+  it('has all that is seen from near by made by whoever made the vehicle, and the ground by the others', () => {
+    const { pool: p, all } = pool(3);
+    const does = (job: Job): void =>
+      p.do(
+        job,
+        () => undefined,
+        () => -1,
+      );
+    does({ kind: 'thing', name: 'hat-tophat', afar: true });
+    does({ kind: 'vehicle', make: 'mule' });
+    for (const name of ['mule', 'arms-hoof', 'hat-tophat']) does({ kind: 'fine', name, n: 2 });
+    for (let x = 0; x < 8; x++) does({ kind: 'square', world: 'arena', x, y: 0 } as unknown as Job);
+    const kinds = all.map((b) => b.has.map((h) => (h.job as unknown as Job).kind));
+    expect(kinds[1]).toEqual(['vehicle', 'fine', 'fine', 'fine']);
+    expect(kinds.flat().filter((k) => k === 'square')).toHaveLength(8);
+    // one that never comes leaves that to another
+    all[1]!.has.length = 0;
+    all[1]!.onerror!();
+    does({ kind: 'fine', name: 'wasp', n: 2 });
+    p.floods();
+    expect(all[1]!.has).toHaveLength(0);
+    expect(new Set([...names(all[0]!), ...names(all[2]!)])).toContain('wasp');
+  });
+
   it('drops what nobody wants any more', () => {
     const { all, ask, pool: p } = pool(1);
     let wanted = 1;
