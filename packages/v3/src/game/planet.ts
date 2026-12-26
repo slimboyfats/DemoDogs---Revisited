@@ -6,7 +6,7 @@ import { cloud, dice } from '../models/kit';
 import type { Home } from '../world/pitch';
 import type { Game } from './game';
 import { EDGE, sizeOf } from './scrap';
-import { tinted, TRIMS, type Dye } from './sides';
+import { tinted, type Dye } from './sides';
 import type { Prey } from './vehicle';
 
 /** The colour of each side's light: in the middle of its planet, about it, and of all that those of
@@ -20,8 +20,12 @@ const HANGS = { over: 26, turns: 0.32, bobs: 2.6, beats: 1.1 } as const;
 /** It is not quite round: what lies about its middle is a little rough, and there are hills on it, in
  * cubes. */
 const ROUGH = { each: 0.8, hills: 2.2, wide: 0.42 } as const;
-/** The stripe and the bands on it are as on what one carries, broader by so much as it is bigger. */
-const BROADER = 1.7;
+/** Which of its cubes are of the trim, by how far that way and up from its middle they are: a white belt
+ * lies aslant round the blue one, and the orange one has a tiger's bands (TRIMS in sides.ts). */
+const TRIMMED = [
+  (x: number, z: number) => Math.abs(z + x * 0.4) < 2.4,
+  (x: number, z: number) => (x * 0.6 + z + 64) % 8 < 2.4,
+] as const;
 /** What comes to it goes round it first: for so many seconds in all, on a way that lies aslant and so
  * far outside of it, once round if it would be less than `least` of a turn. */
 const COMES = { takes: 1.25, out: 20, least: 2.4 } as const;
@@ -180,12 +184,8 @@ export class Planet implements Prey {
     private readonly light: number,
   ) {
     const { at } = this.globe;
-    const by = (o: number): number => (at[o]! * EDGE) / BROADER;
-    const is = TRIMS[k]!;
-    this.trims = Uint8Array.from(
-      { length: ROOM },
-      (_, i) => +is(by(i * 3), by(i * 3 + 1), by(i * 3 + 2)),
-    );
+    const is = TRIMMED[k]!;
+    this.trims = Uint8Array.from({ length: ROOM }, (_, i) => +is(at[i * 3]!, at[i * 3 + 2]!));
     this.clear();
   }
 
