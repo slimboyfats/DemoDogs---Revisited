@@ -12,7 +12,8 @@ import type { Vehicle } from './vehicle';
  * What the cans in rows are worth. Each fills so much of the tank, on the ground and up there, where one uses
  * three quarters of that on the way to the next, and is there again after `back` seconds. One has it who comes
  * so near along the ground and up or down. For the next one of a row there are `next` seconds: whoever drives
- * gets blocks out of them as well, one more out of each one after another, up to `most`. One that nobody drives
+ * gets blocks out of them as well, `more` of them out of each one after another, up to `most`, so that a whole
+ * row brings about as much as smashing things does in that time. One that nobody drives
  * leaves them hanging as long as there is more than `needs` in its tank, or there were gaps in all of them.
  */
 const CANS = {
@@ -21,7 +22,8 @@ const CANS = {
   near: 36,
   up: 46,
   next: 1.6,
-  most: 7,
+  more: 2,
+  most: 10,
   needs: 0.35,
 } as const;
 /** So many together are as high as it sounds. */
@@ -100,7 +102,7 @@ export class Cans {
     if (v.driven && !bout.roads.none) {
       // what is in it flies on with whoever has it, and on to their pile
       const { scrap } = bout;
-      for (let n = Math.min(CANS.most, has.n); n > 0; n--) {
+      for (let n = Math.min(CANS.most, has.n * CANS.more); n > 0; n--) {
         const [a, out] = [game.roll() * Math.PI * 2, 30 + game.roll() * 90];
         const way = [v.vx * 0.8 + Math.cos(a) * out, v.vy * 0.8 + Math.sin(a) * out] as const;
         const at = [c.x, c.y, z + game.roll() * 12] as const;
