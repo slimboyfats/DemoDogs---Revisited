@@ -1,4 +1,5 @@
 import type { Swarm } from '../engine/swarm';
+import type { Loot } from './loot';
 
 /**
  * What a magnet pulls shows who gets it: one of `each` has a line behind it in the colour of whoever
@@ -14,7 +15,8 @@ const LONGER = { by: 0.0115, most: 11 } as const;
 const NEAR = 225;
 
 /** One on its way there, at `x`, `y`, `z` and as fast as `vx`, `vy`, `vz`: `size`, `m` and `own` are how
- * it looks, `hue` the colour of whoever pulls it, and `far` how far before the eye it is. */
+ * it looks by itself and `loot` what all of them do, `hue` is the colour of whoever pulls it, and `far`
+ * how far before the eye it is. */
 export function pulled(
   cubes: Swarm,
   x: number,
@@ -26,12 +28,14 @@ export function pulled(
   size: number,
   m: number,
   own: number,
+  loot: Loot,
   hue: number,
   far: number,
 ): void {
+  const [is, tone] = [loot.of[m]!, loot.tones[own & 3]];
   if (far < NEAR) {
     const on = own + Math.abs(x + y + z) * 0.011;
-    cubes.add(x, y, z, size, on, on * 1.3, m, 0, own & 3);
+    cubes.add(x, y, z, size, on, on * 1.3, is, loot.shines, tone);
     return;
   }
   const flat = Math.sqrt(vx * vx + vy * vy);
@@ -40,7 +44,8 @@ export function pulled(
   let tip = Math.atan2(-vz, flat);
   // tipped the other way it would have no edges, as smoke has none
   if (tip < 0) [turn, tip] = [turn + Math.PI, -tip];
-  cubes.add(x, y, z, size, turn, tip, m, 0, own & 3, Math.min(LONGER.most, fast * LONGER.by));
+  const more = Math.min(LONGER.most, fast * LONGER.by);
+  cubes.add(x, y, z, size, turn, tip, is, loot.shines, tone, more);
   if (own % LINES.each) return;
   const long = Math.min(LINES.most, fast * LINES.lasts);
   const k = (0.5 * long) / Math.max(fast, 1);

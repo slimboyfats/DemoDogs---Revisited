@@ -209,13 +209,13 @@ mediump vec3 under(mediump vec3 cloud, mediump float stays) { return mix(cloud, 
 `;
 
 /** Ice: how much of what lies under a place of the ground shows through it, be that what stands on it
- * upside down or what swims there. It is ice where it is blue, and more of a mirror the flatter one
+ * upside down or what swims there. It is ice where it is green as mint, and more of a mirror the flatter one
  * looks at it. `c` is what the screen shows of the ground itself, `down` how steeply one looks. */
 export const ICE = `
 uniform mediump vec2 u_ice;    // looked at from right above, and along it; nothing where there is none
 mediump float clear(mediump vec3 c, mediump float down) {
   mediump float up = 1.0 - down;
-  return mix(u_ice.x, u_ice.y, up * up * up) * (1.0 - smoothstep(0.56, 0.72, c.r / max(c.b, 0.02)));
+  return mix(u_ice.x, u_ice.y, up * up * up) * (1.0 - smoothstep(0.82, 0.92, c.r / max(c.g, 0.02)));
 }
 `;
 
@@ -735,7 +735,7 @@ void main() {
   float far = distance(u_eye, c.p);
   v_haze = haze(far);
   // of a crowd at the other end one sees that it is one, and not each shirt in it
-  v_calm = c.who > 0u ? 0.45 * smoothstep(500.0, 1700.0, far) : 0.0;
+  v_calm = c.who > 0u ? 0.7 * smoothstep(400.0, 1500.0, far) : 0.0;
   gl_Position = u_vp * vec4(c.p, 1.0);
 }`;
 export const FAR_FS = `${HEAD}
@@ -749,7 +749,7 @@ in mediump float v_haze;
 flat in mediump float v_calm;
 flat in uint v_shirt;
 out vec4 o_color;
-const mediump vec3 MANY = vec3(0.24, 0.2, 0.2);
+const mediump vec3 MANY = vec3(0.42, 0.4, 0.38);
 ${ROUGHLY}
 /** One of its blocks, the root of its light, and how much of that it gives off by itself. */
 vec4 block(ivec2 cell, int across) {

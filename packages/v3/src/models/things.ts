@@ -1,4 +1,3 @@
-import { HOLDS } from '../engine/cheers';
 import { M } from '../engine/materials';
 import { Volume } from '../engine/volume';
 import { below, bomb, dish, flameTanks, plane, propeller, sawBlade, target } from './arms';
@@ -125,7 +124,8 @@ const COLOURS: readonly (readonly [paint: number, other: number, boned?: boolean
   [M.black, M.white],
   [M.yellow, M.navy],
   [M.kerbRed, M.white],
-  ...HOLDS.map((m) => [m, M.white, true] as const),
+  [M.blue, M.white, true],
+  [M.orange, M.white, true],
 ];
 export const BANNERS = COLOURS.length;
 

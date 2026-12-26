@@ -257,12 +257,18 @@ interface Side {
 /** Behind each home all is in its colour, so that one sees from anywhere which way that is; along the
  * sides all is light and nobody's, and what is before it stands out. */
 const SIDES: Readonly<Record<'blue' | 'orange' | 'plain', Side>> = {
-  blue: { shirts: M.blue, roofs: M.blue, seats: M.navy, walls: M.navy, says: 'DEMODOGS' },
+  blue: {
+    shirts: M.benchBlue,
+    roofs: M.blue,
+    seats: M.benchBlue,
+    walls: M.blue,
+    says: 'DEMODOGS',
+  },
   orange: {
-    shirts: M.orange,
+    shirts: M.benchOrange,
     roofs: M.orange,
-    seats: M.orangeDark,
-    walls: M.orangeDark,
+    seats: M.benchOrange,
+    walls: M.orange,
     says: 'WOOF WOOF',
   },
   plain: { shirts: M.bench, roofs: M.bench, seats: M.bench, walls: M.tealDark, says: '' },

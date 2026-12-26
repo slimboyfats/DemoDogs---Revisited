@@ -202,15 +202,14 @@ export function road(
 export const oblong = (u: number, v: number, w: number, h: number): number =>
   Math.min(w - Math.abs(u), h - Math.abs(v));
 
-/** The homes: rings in the team's colour. 0 for a place that is in none of them. */
+/** The homes: a bold ring in the team's colour, and all within it so pale that who comes home there
+ * is seen on it. 0 for a place that is in none of them. */
 export function homely(x: number, y: number, roll: number): number {
   const far = Math.hypot(Math.abs(x) - HOME.x, y);
   if (far >= HOME.r + 16) return 0;
-  const team = x < 0 ? M.blue : M.orange;
   if (far > HOME.r + 5) return of(M.line, 0.45 + roll * 0.3);
-  if (far > HOME.r - 6) return of(team, 0.35 + roll * 0.35);
-  const ring = Math.floor(far / 21) & 1;
-  return of(ring ? M.paving : x < 0 ? M.sky : M.coral, 0.32 + roll * 0.36);
+  if (far > HOME.r - 20) return of(x < 0 ? M.blue : M.orange, 0.4 + roll * 0.25);
+  return of(x < 0 ? M.benchBlue : M.benchOrange, 0.42 + roll * 0.2);
 }
 
 /** The lines of a pitch: across its middle, round that, and before each home. */
@@ -252,7 +251,8 @@ export class Near<T extends { readonly x: number; readonly y: number }> {
   }
 }
 
-/** The plates under what fills the tank, let into the ground: steel in a rim of black and yellow. */
+/** The plates under what fills the tank, let into the ground: plain yellow in a white rim, as there are
+ * many, and what is to be seen is what hangs over them. */
 export function plates(pads: readonly Spot[]): (x: number, y: number, roll: number) => number {
   const near = new Near(
     () => pads,
@@ -264,13 +264,8 @@ export function plates(pads: readonly Spot[]): (x: number, y: number, roll: numb
     for (const p of l) {
       const r = Math.hypot(x - p.x, y - p.y) / (p.big ? PLATES.big : PLATES.small);
       if (r > 1) continue;
-      if (r > 0.94) return of(M.steelDark, 0.4 + roll * 0.3);
-      if (r > 0.72) {
-        const turn = (Math.atan2(y - p.y, x - p.x) / Math.PI + 1) * (p.big ? 14 : 8);
-        return of((turn + r * 2) % 2 < 1 ? M.petalYellow : M.coal, 0.4 + roll * 0.3);
-      }
-      if (r > 0.66) return of(M.chrome, 0.5 + roll * 0.2);
-      return of(((x >> 2) + (y >> 2)) & 1 ? M.steel : M.steelDark, 0.4 + roll * 0.3);
+      if (r > 0.86) return of(M.line, 0.5 + roll * 0.3);
+      return of(r > 0.5 ? M.butter : M.petalYellow, 0.4 + roll * 0.2);
     }
     return 0;
   };

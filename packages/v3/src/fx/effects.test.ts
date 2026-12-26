@@ -3,7 +3,8 @@ import { M } from '../engine/materials';
 import type { Swarm } from '../engine/swarm';
 import { burns } from './arsenal';
 import type { Loose } from './cubes';
-import { Effects } from './effects';
+import { ALL, Effects } from './effects';
+import { AS_IT_IS } from './loot';
 import { pulled } from './pulls';
 
 /** Some effects, and what they throw into the air. */
@@ -55,9 +56,51 @@ test('one in six of what a magnet pulls says whose it is, but nothing right befo
     const add = (...a: number[]): void => void (a[6] === M.orange && n++);
     const cubes = { add } as unknown as Swarm;
     for (let own = 0; own < 240; own++)
-      pulled(cubes, 0, 0, 20, 400, 0, 0, 5, M.white, own, M.orange, far);
+      pulled(cubes, 0, 0, 20, 400, 0, 0, 5, M.white, own, AS_IT_IS, M.orange, far);
     return n;
   };
   expect(lines(400)).toBe(40);
   expect(lines(100)).toBe(0);
+});
+
+test('what is only for show steps back in a round: the less it matters there, the less of it and the sooner gone', () => {
+  const { fx, all } = thrown();
+  const show = (): { n: number; long: number } => {
+    all.length = 0;
+    for (let i = 0; i < 60; i++) {
+      fx.skid(0, 0, 0, 100, 0);
+      fx.chip(0, 0, 10, M.red);
+    }
+    fx.open(0, 0, 20, [M.coal, M.white], 0, 0);
+    fx.confetti(0, 0, 20, 60);
+    return { n: all.length, long: Math.max(...all.map((c) => c.life)) };
+  };
+  const race = show();
+  fx.matters = () => 1;
+  const mine = show();
+  fx.matters = () => 0.4;
+  const theirs = show();
+  expect(mine.n).toBeLessThan(race.n * 0.65);
+  expect(theirs.n).toBeLessThan(mine.n * 0.65);
+  expect(mine.long).toBeLessThan(race.long * 0.7);
+  // the show after a round is as big as ever
+  fx.matters = () => ALL;
+  expect(show().n).toBe(race.n);
+});
+
+test('a blast in an arena is white and gold and soon gone, and smaller where it is nobody’s business here', () => {
+  const { fx, all } = thrown();
+  const goes = (much: number): number => {
+    fx.clear();
+    all.length = 0;
+    fx.matters = () => much;
+    fx.blast(0, 0, 0, 28, M.grass);
+    for (const c of all) {
+      expect([M.char, M.ember, M.smoke].includes(c.m) && (c.burnt ?? 1) > 0.5).toBe(false);
+      expect(c.life).toBeLessThan(1);
+    }
+    return all.reduce((sum, c) => sum + c.size, 0);
+  };
+  const mine = goes(1);
+  expect(goes(0.4)).toBeLessThan(mine * 0.7);
 });

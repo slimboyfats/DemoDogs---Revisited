@@ -81,6 +81,7 @@ export class Ruins {
     const { scale } = s.model;
     const house = Math.min(1, s.bulk / 24000);
     let n = Math.min(s.left, Math.max(BITS.least, Math.min(BITS.most, s.bulk / BITS.each)));
+    n = Math.round(n * fx.much(s.x, s.y));
     for (let i = n * 30; i > 0 && n > 0; i--) {
       const at = Math.floor(this.game.chance() * cells.length);
       if (!cells[at]) continue;
@@ -241,7 +242,8 @@ export class Ruins {
     if (game.bout && bursts) {
       // in an arena it is what everybody is there for: all of it flies off
       game.goUp(s, 0.02, by);
-      game.fx.confetti(x, y, z, 70);
+      // (paper would look like more of that)
+      if (!game.fx.brief(x, y)) game.fx.confetti(x, y, z, 70);
       return;
     }
     const p = game.loosen(s, RUBBLE);
