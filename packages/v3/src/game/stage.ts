@@ -41,11 +41,10 @@ export type Great = 'bone' | 'twist' | 'great';
  * lets go what it has where somebody sees it, and not all at once; out of sight they do as they like.
  */
 export class Stage {
-  /** When the last great thing was over, and which of them have been there in this round. */
+  /** When the last great thing was over; and whether a golden bone, what the arena has of its own and what
+   * stands in its middle have been there in this round. */
   private over = -Infinity;
-  private readonly had: Record<Great | 'middle', boolean> = {
-    ...{ bone: false, twist: false, great: false, middle: false },
-  };
+  private readonly had = { bone: false, great: false, middle: false };
   /** Whether what the arena has of its own was there since the last golden bone: that is next, then. */
   private spent = false;
   /** When something was last let go before the eyes of each, and at each. */
@@ -134,12 +133,13 @@ export class Stage {
 
   step(): void {
     const { on, had } = this;
-    if (this.middle?.going) had.middle = true;
+    if (on) this.over = this.game.time;
+    if (on === 'bone') {
+      had.bone = true;
+      this.spent = false;
+    }
     if (this.own?.going) had.great = this.spent = true;
-    else if (on === 'bone') this.spent = false;
-    if (!on) return;
-    this.over = this.game.time;
-    if (on !== 'great') had[on] = true;
+    if (this.middle?.going) had.middle = true;
   }
 
   /** How much a place is before the eyes of anybody who drives, 0 to 1: all of it in the middle of the
