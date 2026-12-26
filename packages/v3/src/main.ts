@@ -1,7 +1,6 @@
 import './engine/exact';
 import { crew, heard } from './work/crew';
 import { Renderer } from './engine/renderer';
-import { shareOf } from './engine/weave';
 import {
   bestOf,
   comes,
@@ -190,15 +189,8 @@ const r = new Renderer(canvas, {
   smooth: query.get('msaa') !== '0',
   thorough: still,
 });
+r.many = query.get('msaa') === '4';
 r.scale = begins;
-/** Of what stands no more is drawn for each picture than there have to be points of it (weave.ts); all of
- * it where a script looks at single ones. */
-const asWoven = query.get('weave');
-function weaves(): void {
-  r.weaves = asWoven === null ? (still ? 0 : shareOf(finest)) : Number(asWoven);
-}
-addEventListener('resize', weaves);
-weaves();
 
 /** Let the driver's own vehicle be driven by one who knows how. */
 const auto = (game: Game): Mind =>
@@ -289,6 +281,8 @@ async function play(open: Site): Promise<void> {
   game.flings = query.get('throws') !== 'none';
   // `?tricks=none`: nobody has a trick of their own, but a missile now and then, as it was before
   game.tricks = query.get('tricks') !== 'none';
+  // `?calm=none`: all of it at once before one's eyes, and all of it said, as it was before
+  game.calm = query.get('calm') !== 'none';
   // `?feud=none`: nobody has it in for whoever drives here
   if (!still && query.get('feud') !== 'none') game.grudges = new Grudges(set.feuds);
   if (still) {
@@ -823,16 +817,9 @@ async function play(open: Site): Promise<void> {
     const [a, b] = [Number(s.min), Number(s.max)];
     s.style.setProperty('--much', `${(((Number(s.value) - a) / (b - a)) * 100).toFixed(1)}%`);
   };
-  /** One picture by itself: all of it is drawn, as there are none before it that it could be put
-   * together from. */
-  const once = (): void => {
-    r.weaves = 0;
-    game.draw(view());
-    weaves();
-  };
   /** The picture as it stands while nothing goes on, with what goes about over it. */
   const repaints = (): void => {
-    once();
+    game.draw(view());
     if (!game.waiting) hud.draw();
   };
   const slide = (id: string, first: number, put: (v: number) => void): HTMLInputElement => {
@@ -937,9 +924,8 @@ async function play(open: Site): Promise<void> {
       if (!on && set.sharp) sharpen(set.sharp / 100);
     },
     bang: () => game.staged(),
-    draw: (whole) => {
-      if (whole) once();
-      else game.draw(view());
+    draw: () => {
+      game.draw(view());
       r.wait();
     },
     screen: () => pace.screen,

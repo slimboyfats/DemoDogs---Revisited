@@ -1,4 +1,6 @@
 import type { Area } from './area';
+import { ROUGHLY } from './digits';
+import { EDGED } from './edges';
 import { bind, Program, texture } from './gl';
 import { linear, materialOf } from './materials';
 import { normalize, sides, type Mat4, type Vec3 } from './math';
@@ -110,11 +112,19 @@ uniform vec3 u_eye;
 uniform vec3 u_sun;
 uniform int u_which;           // which of the suns there is
 const vec3 N[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1));
+const vec3 U[5] = vec3[5](vec3(0,1,0), vec3(0,0,1), vec3(0,0,1), vec3(1,0,0), vec3(1,0,0));
+const vec3 V[5] = vec3[5](vec3(0,0,1), vec3(0,1,0), vec3(1,0,0), vec3(0,0,1), vec3(0,1,0));
 ${LIGHTS}
-flat out vec3 v_lit;
-flat out vec3 v_n;
+flat out mediump vec3 v_lit;
+flat out mediump vec3 v_n;
 out vec3 v_p;
 out vec3 v_way;
+// how much wider a side is drawn that way: by a tenth of a point of the screen, which is the more of
+// the land the more one looks along it
+float hair(vec3 way) {
+  float far = length(v_way), k = dot(way, v_way) / far;
+  return 1e-4 * far * inversesqrt(max(1.0 - k * k, 1e-4));
+}
 void main() {
   int more = int(a_at.w);
   vec3 n = N[more & 7];
@@ -124,27 +134,32 @@ void main() {
   v_n = n;
   v_p = a_at.xyz;
   v_way = a_at.xyz - u_eye;
-  // a little lower than it says, so that it stays under the world's own ground where both are
-  gl_Position = u_vp * vec4(a_at.xy, a_at.z - 2.0, 1.0);
+  // a hair wider than it is, or the sky twinkles between them; and a little lower than it says, so
+  // that it stays under the world's own ground where both are
+  int c = gl_VertexID & 3, dir = min(more & 7, 4);
+  vec3 u = U[dir], v = V[dir];
+  vec3 wide = u * hair(u) * (c == 1 || c == 2 ? 1.0 : -1.0) + v * hair(v) * (c >= 2 ? 1.0 : -1.0);
+  gl_Position = u_vp * vec4(a_at.xyz + wide - vec3(0.0, 0.0, 2.0), 1.0);
 }`;
 const LAND_FS = `${HEAD}
 ${SHOWN}
+${EDGED}
 uniform float u_size;          // how big its blocks are
-flat in vec3 v_lit;
-flat in vec3 v_n;
+flat in mediump vec3 v_lit;
+flat in mediump vec3 v_n;
 in vec3 v_p;
 in vec3 v_way;
 out vec4 o_color;
 ${HAZE}
 ${LOWLY}
+${ROUGHLY}
 void main() {
   // each block is a little lighter or darker than the next, and made of smaller ones that are so too,
   // for as long as one can be told from the next: from high up it is a land and not a tiled floor
-  vec3 wide = fwidth(v_p) * FINER;
-  float most = max(wide.x, max(wide.y, wide.z));
+  highp vec3 wide = fwidth(v_p);
+  highp float most = max(wide.x, max(wide.y, wide.z)), size = u_size;
   bool top = v_n.z > 0.5;
   float tone = 1.0;
-  float size = u_size;
   for (int i = 0; i < 4; i++) {
     float much = min(1.6 - most * 2.0 / size, 1.0);
     if (much <= 0.0) break;
@@ -155,17 +170,23 @@ void main() {
   // a wall has a groove about each of the big ones
   float line = 0.0;
   if (!top) {
-    vec3 at = v_p / u_size;
+    highp vec3 at = v_p / u_size;
     vec3 px = max(wide / u_size, 1e-4);
     vec3 f = smoothstep(0.5 - max(vec3(0.05), px), vec3(0.5), abs(fract(at) - 0.5)) * (1.0 - abs(v_n)) * min(vec3(1.0), 0.12 / px);
     line = max(f.x, max(f.y, f.z));
   }
   vec3 c = shown(v_lit * tone * (1.0 - 0.12 * line));
   // the air has the colour of the sky behind it, that way
-  float far = length(v_way);
+  highp float far = length(v_way);
   vec3 air = lowly(v_way / far);
   vec3 tint = air / max(air.r, max(air.g, air.b));
-  o_color = vec4(mix(c, air, haze(far) * tint * tint), 0.0);
+  float edge = 0.0;
+  if (u_tells) {
+    // each of its blocks ends where it does, or goes on in another colour
+    highp vec2 on = (top ? v_p.xy : abs(v_n.x) > 0.5 ? v_p.yz : v_p.xz) / u_size;
+    edge = edged(0x55u, fract(on), dFdx(on), dFdy(on));
+  }
+  o_color = vec4(mix(c, air, haze(far) * tint * tint), says(0.0, edge, gl_FragCoord.xy));
 }`;
 
 export class Afar {
@@ -192,8 +213,8 @@ export class Afar {
   private cake: readonly Slice[] = [];
   private size = 16;
   private air: Haze = AIR;
-  /** How much finer the screen is than what is drawn into, as `HEAD` in shaders.ts has it. */
-  finer: Vec3 = [0, 0, 0];
+  /** Whether the points of the picture tell of their edges (`HEAD` in shaders.ts). */
+  tells = false;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -313,7 +334,7 @@ export class Afar {
     gl.uniform3fv(p.u('u_eye'), eye);
     gl.uniform1f(p.u('u_size'), this.size);
     gl.uniform1i(p.u('u_which'), which);
-    gl.uniform3f(p.u('u_finer'), ...this.finer);
+    gl.uniform1i(p.u('u_tells'), this.tells ? 1 : 0);
     this.airs(p);
     this.skies(p);
     gl.enable(gl.CULL_FACE);
@@ -351,7 +372,7 @@ export class Afar {
     this.skies(p);
     gl.uniform3fv(p.u('u_sun'), sun);
     gl.uniform1f(p.u('u_time'), time);
-    gl.uniform3f(p.u('u_finer'), ...this.finer);
+    gl.uniform1i(p.u('u_tells'), this.tells ? 1 : 0);
     bind(gl, unit, this.black ? this.earth : this.banks);
     // (nobody asks for clouds' shade where there is no air)
     if (this.black) bind(gl, this.units['u_clouds']!, this.banks);
@@ -422,7 +443,8 @@ function cloudy(many: number): Uint8Array {
   return out;
 }
 
-/** The four corners of a side of a block, in the order that turns them outwards: along and up. */
+/** The four corners of a side of a block, in the order that turns them outwards: along and up (`U` and
+ * `V` in the shader). */
 const SIDES = [
   { n: [1, 0, 0], u: 1, v: 2 },
   { n: [-1, 0, 0], u: 2, v: 1 },

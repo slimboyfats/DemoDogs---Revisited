@@ -1,3 +1,4 @@
+import { ROUGHLY } from './digits';
 import { bind, Program } from './gl';
 import { Lamps, LAMPS, TALL } from './lamps';
 import { HAZE, HEAD } from './shaders';
@@ -109,14 +110,15 @@ in vec2 v_p;
 flat in float v_from;
 in float v_far;
 out vec4 o_color;
+${ROUGHLY}
 void main() {
-  vec2 px = max(fwidth(v_p) * FINER, 1e-4);
+  vec2 px = max(fwidth(v_p), 1e-4);
   float broad = max(px.x, px.y);
-  vec2 lamp = min(floor(v_p), vec2(${LAMPS.wide - 1}, ${LAMPS.high - 1})) + 0.5;
-  vec2 at = (broad < 1.0 ? lamp : v_p) + vec2(0.0, v_from);
+  highp vec2 lamp = min(floor(v_p), vec2(${LAMPS.wide - 1}, ${LAMPS.high - 1})) + 0.5;
+  highp vec2 at = (broad < 1.0 ? lamp : v_p) + vec2(0.0, v_from);
   vec3 c = textureLod(u_sheet, at / vec2(${LAMPS.wide}, ${TALL}), max(log2(broad), 0.0)).rgb;
   vec2 f = abs(v_p - lamp);
   vec2 rim = smoothstep(0.5 - max(vec2(0.12), px), vec2(0.5), f) * min(vec2(1.0), 0.16 / px);
   c = min(c * 1.15, 1.0) * (1.0 - 0.5 * max(rim.x, rim.y)) + 0.02;
-  o_color = vec4(hazed(c, v_far), 0.12);
+  o_color = vec4(hazed(c, v_far), says(0.12, 0.0, gl_FragCoord.xy));
 }`;

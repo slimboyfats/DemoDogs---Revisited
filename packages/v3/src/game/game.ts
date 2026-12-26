@@ -10,7 +10,7 @@ import { Effects, LAWN, LEAFY, PALE } from '../fx/effects';
 import { scrapes } from '../fx/ice';
 import { Shows } from '../fx/shows';
 import { leaves, ring, tailOf } from '../fx/trails';
-import { ARENA_ARMS, CARGO_LOOKS, type Cargo } from '../models/pickups';
+import { ARENA_ARMS, CALM_ARMS, CARGO_LOOKS, type Cargo } from '../models/pickups';
 import { TRACER } from '../models/shots';
 import type { Sign } from '../models/signs';
 import { Errands } from '../work/errands';
@@ -469,6 +469,9 @@ export class Game {
   tricks = true;
   /** Whether whoever flips lets go of all they carry (throws.ts). */
   flings = true;
+  /** Whether what goes on before the eyes of whoever drives comes one after another, and what is said is
+   * about them (stage.ts, matters.ts): told not to by `?calm=none` (`calms`). */
+  calm = true;
 
   constructor(
     readonly r: Renderer,
@@ -634,6 +637,11 @@ export class Game {
   /** The same for the golden bone. */
   get boned(): boolean {
     return this.bones || this.party !== null;
+  }
+
+  /** Whether rounds are easy to follow. `?calm=none` is for whoever plays by themselves, as that is. */
+  get calms(): boolean {
+    return this.calm || this.party !== null;
   }
 
   /** Whether it all but stands still now. */
@@ -833,7 +841,8 @@ export class Game {
     const { bout, vehicles } = this;
     if (!this.party) this.days.passes(this.world.name);
     if (!bout) return;
-    if (bout.tricks.none) this.crates.reset(ARENA_ARMS);
+    if (this.calms) this.crates.reset(CALM_ARMS);
+    else if (bout.tricks.none) this.crates.reset(ARENA_ARMS);
     for (const [i, v] of vehicles.entries()) {
       // there one is put together out of one's blocks
       if (v.driven) this.lets(v, bout.starts(i), 0);

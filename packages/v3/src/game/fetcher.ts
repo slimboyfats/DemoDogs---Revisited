@@ -46,13 +46,13 @@ const TAKEN = 0.4;
 /** What somebody who drives, on its own side, is nearer to, and that near to, one leaves to them if
  * there is a lot in it: so much of it is left to go for. */
 const LEAVES = { near: 700, least: 70, much: 0.25 } as const;
-/** How much more one goes for whoever is after somebody who drives and is on its side; and for the
- * planet of the others if such a one is on the way there, so near to it already. Only one of them
- * comes along. */
-const HELPS = { foe: 1.4, planet: 1.5, near: 1300 } as const;
+/** How much more one goes for whoever is after somebody who drives and is on its side, and where rounds
+ * are easy to follow: that is what a mate is seen for there; and for the planet of the others if such a
+ * one is on the way there, so near to it already. Only one of them comes along. */
+const HELPS = { foe: 1.4, planet: 1.5, near: 1300, calm: 4 } as const;
 /** How much more one goes for whoever is after the one of its side that has the golden bone; and how many of a side
  * are after whoever has it at a time, each next one so much less than the one before. */
-const BONE = { helps: 2.2, share: 0.6, others: 1 } as const;
+const BONE = { helps: 2.2, share: 0.6 } as const;
 /** How near to its own dome somebody has to be for those who guard that. */
 const GUARDS = 950;
 /** By how much one that has no idea is wrong about how long it takes to get to somebody. */
@@ -422,15 +422,15 @@ export class Fetcher implements Mind {
         bout.finish.hunts *
         (bout.teams ? 1 : ALONE) *
         (hot ? TWISTED.foe : 1);
-      let more = bout.evens.shows(o) * (game.feud?.wants(v, o) ?? 1);
-      if (robs && has === richest) more *= 1 + robs;
-      // what one fights for is that: all the others are let be, more or less
-      if (bone && !holds && !o.driven) more *= BONE.others;
-      if (guards && home && Math.hypot(o.x - home.x, o.y - home.y) < GUARDS) more *= 1 + guards;
       // whoever is after one of ours that somebody drives
       const on = o.driven ? null : bout.thieves.of(game.vehicles.indexOf(o));
-      if (on && mates.some((p) => p === on)) more *= HELPS.foe;
+      const helps = on !== null && mates.some((p) => p === on);
+      let more = game.feud?.wants(v, o) ?? 1;
+      if (helps && game.calms) more *= HELPS.calm;
+      else more *= bout.evens.shows(o) * (helps ? HELPS.foe : 1);
       if (on && on === bone?.holder && !bout.foes(v, bone.holder)) more *= BONE.helps;
+      if (robs && has === richest) more *= 1 + robs;
+      if (guards && home && Math.hypot(o.x - home.x, o.y - home.y) < GUARDS) more *= 1 + guards;
       weigh({ kind: 'foe', v: o }, o.x, o.y, much * by * alone * wants * more);
     }
     if (!v.special) {
@@ -452,7 +452,8 @@ export class Fetcher implements Mind {
       if (h && Math.hypot(s.x - h.x, s.y - h.y) < h.r) return;
       weigh({ kind: 'thing', s }, s.x, s.y, Math.min(room, scrap.worth(s)));
     });
-    const offer = bout.great?.offers(v);
+    // one great thing at a time
+    const offer = bout.stage.on && game.calms ? null : bout.great?.offers(v);
     if (offer) {
       const { x, y, cubes, lit } = offer;
       weigh({ kind: lit ? 'lot' : 'wonder', x, y }, x, y, Math.min(room, cubes));
@@ -554,7 +555,15 @@ export class Fetcher implements Mind {
   private tries(v: Vehicle, on: Sight): boolean {
     const { tricks } = this.bout;
     if (!tricks.ready(v) || this.bout.housed(v, v.x, v.y) || !tricks.apt(v, 1)) return false;
-    return this.game.roll() < on.dt * SEIZES;
+    return this.game.roll() < on.dt * SEIZES && this.lets(v);
+  }
+
+  /** Whether it is its turn to let something go before the eyes of whoever drives: then it does. */
+  private lets(v: Vehicle): boolean {
+    const { stage } = this.bout;
+    if (!stage.may(v, v.prey)) return false;
+    stage.lets(v, v.prey);
+    return true;
   }
 
   /** Whether now is the time for what it has out of a black crate. */
@@ -567,6 +576,7 @@ export class Fetcher implements Mind {
     if (goes || game.time < this.ready) return false;
     // nobody keeps one for ever
     if (!this.time(v, kind) && game.roll() > on.dt * 0.03) return false;
+    if (!this.lets(v)) return false;
     const waits = bout.twists.armed ? TWISTED.waits : bout.evens.waits(v);
     this.ready = game.time + (WAITS.least + game.roll() * WAITS.more) * waits;
     return !bout.housed(v, v.x, v.y);

@@ -143,7 +143,7 @@ export class Bone {
   /** Whether one may set out now: there is time for it, and nothing else that is great goes on. */
   private may(): boolean {
     const { bout } = this;
-    return bout.left > COMES.last && !bout.twists.on;
+    return bout.left > COMES.last && !bout.twists.on && bout.stage.free;
   }
 
   /** The next one is on its way: as near to the one side as to the other, or nearer to whichever is behind. */
