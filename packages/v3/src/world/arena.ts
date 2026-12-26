@@ -72,15 +72,15 @@ const GROVES = [
 
 /** Where the tank is filled up: all of it in the corners of the road that goes round and in the
  * middle of its long sides, some of it on the way from one place to the next. */
-const BIG_PADS = [
+const PADS = [
   [2443, 1920],
   [2443, -1920],
   [0, 2153],
 ] as const;
 /** And in rows (world/rows.ts): the way home through the air, and the way out along the ground. */
 const CANS = both([
-  arch([1900, -80], [900, -760], [190, -640]),
-  bend([1930, 70], [1560, 130], [1240, 560]),
+  arch([1850, -100], [900, -760], [190, -640]),
+  bend([1840, 90], [1560, 130], [1240, 560]),
 ]);
 export const ARENA: Arena = {
   whole: WHOLE,
@@ -92,7 +92,7 @@ export const ARENA: Arena = {
   // the upper tiers with their roofs, the masts and a strip of the sky stand over the boards
   looks: { tilt: 24.5, lens: 59, climbs: 0.6 },
   // one by itself in each place: there were twice as many, and everybody was armed all the time
-  crates: spots(true, [
+  crates: spots([
     [0, 420],
     [1560, 0],
     [VILLAGE.x, VILLAGE.y],
@@ -101,7 +101,7 @@ export const ARENA: Arena = {
     [2443, -850],
     [PARK.x - 620, PARK.y + 200],
   ]),
-  pads: spots(true, BIG_PADS),
+  pads: spots(PADS),
   rows: CANS,
 };
 

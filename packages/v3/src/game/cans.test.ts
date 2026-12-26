@@ -69,7 +69,7 @@ function along(on: Stage, row: Row, home: boolean, boost: number): Drive {
   const gone = game.bout!.cans.rows.find((r) => r.cans === row.cans)!;
   had = gone.back.filter((t) => t > game.time).length;
   on.goes(0.8, () => ({ gas: 1, want: me.a }));
-  const flew = throws.mock.calls.filter(([, , m]) => m === M.petalYellow).length;
+  const flew = throws.mock.calls.filter(([, , m]) => m === M.charge).length;
   throws.mockRestore();
   return { had, flew, got: gets[who]! - n, least, high, seconds: till - from };
 }
@@ -120,7 +120,7 @@ describe.each(['arena', 'moon', 'gulch'] as const)('the way home in %s', (name: 
     const on = alone('bruiser', name);
     const row = rowOf(on, true);
     const { had, flew, got, least, high } = along(on, row, true, 0.4);
-    expect(had).toBeGreaterThan(row.cans.length * 0.8);
+    expect(had).toBeGreaterThanOrEqual(row.cans.length - 1);
     expect(flew).toBeGreaterThan(100);
     expect(got).toBeGreaterThan(flew * 0.9);
     expect(least).toBeGreaterThan(0.2);
@@ -150,7 +150,8 @@ test('who has which of them, and what comes out of the ground, is the same on ev
       i++;
       step(
         (hands as Controls[]).map((c, k) => {
-          const { x, y } = low[k % 2]!.cans[Math.min(9, Math.floor(i / 34))]!;
+          const { cans } = low[k % 2]!;
+          const { x, y } = cans[Math.min(cans.length - 1, Math.floor(i / 34))]!;
           const v = game.people[k]!;
           return i < 330
             ? { ...c, want: Math.atan2(y - v.y, x - v.x), boost: false, brake: false, jump: false }

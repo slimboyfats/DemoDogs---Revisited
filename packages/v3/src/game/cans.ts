@@ -2,6 +2,7 @@ import { grown, within, type Area } from '../engine/area';
 import { M } from '../engine/materials';
 import { identity } from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
+import { turn } from '../world/course';
 import type { Row } from '../world/rows';
 import type { Bout } from './bout';
 import type { Game } from './game';
@@ -19,17 +20,17 @@ import type { Vehicle } from './vehicle';
 const CANS = {
   gives: { low: 0.12, high: 0.1 },
   back: 8,
-  near: 36,
+  near: 44,
   up: 46,
   next: 1.6,
   more: 2,
   most: 10,
   needs: 0.35,
 } as const;
+/** From how far off, and how far to the side, one that goes up into the air is right ahead. */
+const FOOT = { far: 480, side: 0.5 } as const;
 /** So many together are as high as it sounds. */
 const HIGHEST = 13;
-/** They give off a little light of their own, or those one sees from their shaded side were brown. */
-const GLOWS = [0.13, 0.085, 0] as const;
 /** How big they are, on the ground and up there, where they are seen from all over the arena, beside the can
  * they are made of, and how high and broad that is. */
 const BIG = { low: 1.5, high: 2 } as const;
@@ -74,6 +75,17 @@ export class Cans {
     this.look = lookOf(r, 'cell-small', PASS.picture | PASS.sun);
   }
 
+  /** Whether a row goes up into the air right before the nose of a vehicle. */
+  ahead(v: Vehicle): boolean {
+    for (const { cans, high } of this.rows)
+      for (const { x, y } of high ? [cans[0]!, cans.at(-1)!] : []) {
+        const [dx, dy] = [x - v.x, y - v.y];
+        if (Math.hypot(dx, dy) > FOOT.far) continue;
+        if (Math.abs(turn(v.a, Math.atan2(dy, dx))) < FOOT.side) return true;
+      }
+    return false;
+  }
+
   /** Whether a vehicle comes by some of them: it has them then. */
   meets(v: Vehicle, who: number): void {
     const { rows, game } = this;
@@ -106,15 +118,7 @@ export class Cans {
         const [a, out] = [game.roll() * Math.PI * 2, 30 + game.roll() * 90];
         const way = [v.vx * 0.8 + Math.cos(a) * out, v.vy * 0.8 + Math.sin(a) * out] as const;
         const at = [c.x, c.y, z + game.roll() * 12] as const;
-        scrap.throws(
-          [...at],
-          [...way, 60 + game.roll() * 90],
-          M.petalYellow,
-          undefined,
-          0.15,
-          -1,
-          who,
-        );
+        scrap.throws([...at], [...way, 60 + game.roll() * 90], M.charge, undefined, 0.15, -1, who);
       }
     }
     game.noise('can', c.x, c.y, v === game.me ? 1 : 0.4, Math.min(1, (has.n - 1) / HIGHEST));
@@ -123,7 +127,6 @@ export class Cans {
 
   draw(r: Renderer, area: Area): void {
     const { time } = this.game;
-    r.flash(...GLOWS);
     for (const { cans, back, z, high } of this.rows) {
       const big = high ? BIG.high : BIG.low;
       const mid = high ? (IS.high / 2) * big : 0;
@@ -147,7 +150,6 @@ export class Cans {
         r.draw(this.look, AT);
       }
     }
-    r.flash(0);
   }
 
   *print(): Generator<number> {

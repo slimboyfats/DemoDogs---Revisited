@@ -86,15 +86,15 @@ const CROWNS = [
   [1890, -1780],
 ] as const;
 
-const BIG_PADS = [
+const PADS = [
   [2370, 1640],
   [2370, -1640],
   [0, 2150],
 ] as const;
 /** And in rows (world/rows.ts): the way home through the air, and the way out along the ground. */
 const CANS = both([
-  arch([1900, -80], [900, -760], [190, -640]),
-  bend([1930, 70], [1560, 130], [1240, 560]),
+  arch([1850, -100], [900, -760], [190, -640]),
+  bend([1840, 90], [1560, 130], [1240, 560]),
 ]);
 
 export const LAKE: Arena = {
@@ -107,7 +107,7 @@ export const LAKE: Arena = {
   beyond: beyond(),
   // the mountains and a strip of the sky stand over the rim
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
-  crates: spots(true, [
+  crates: spots([
     [0, 420],
     [1560, 0],
     [HUTS.x, HUTS.y],
@@ -116,7 +116,7 @@ export const LAKE: Arena = {
     [2443, -900],
     [TREE.x - 300, TREE.y - 330],
   ]),
-  pads: spots(true, BIG_PADS),
+  pads: spots(PADS),
   rows: CANS,
 };
 

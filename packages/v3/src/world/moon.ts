@@ -80,15 +80,15 @@ const ROCKS = [
   [1500, -1330],
 ] as const;
 
-const BIG_PADS = [
+const PADS = [
   [1990, 1475],
   [1990, -1475],
   [0, 2153],
 ] as const;
 /** And in rows (world/rows.ts): the way home through the air, and the way out along the ground. */
 const CANS = both([
-  arch([1900, -80], [900, -760], [190, -640], RISES.moon),
-  bend([1930, 70], [1560, 130], [1240, 560]),
+  arch([1850, -100], [900, -760], [190, -640], RISES.moon),
+  bend([1840, 90], [1560, 130], [1240, 560]),
 ]);
 
 export const MOON_BASE: Arena = {
@@ -100,7 +100,7 @@ export const MOON_BASE: Arena = {
   beyond: beyond(),
   // a strip of the black sky stands over the rim, and whoever jumps goes up into it
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
-  crates: spots(true, [
+  crates: spots([
     [0, 420],
     [1560, 0],
     [BASE.x, BASE.y - 130],
@@ -109,7 +109,7 @@ export const MOON_BASE: Arena = {
     [2443, -850],
     [FUEL.x - 560, FUEL.y + 330],
   ]),
-  pads: spots(true, BIG_PADS),
+  pads: spots(PADS),
   rows: CANS,
   burgled: true,
 };

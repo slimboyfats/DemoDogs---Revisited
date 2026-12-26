@@ -107,15 +107,15 @@ const GREEN = [
   [1730, -1760],
 ] as const;
 
-const BIG_PADS = [
+const PADS = [
   [2240, 1530],
   [2240, -1530],
   [0, 2153],
 ] as const;
 /** And in rows (world/rows.ts): the way home through the air, and the way out along the ground. */
 const CANS = both([
-  arch([1900, -80], [900, -560], [190, -330]),
-  bend([1930, 70], [1700, 260], [1150, 290]),
+  arch([1850, -100], [900, -560], [190, -330]),
+  bend([1840, 90], [1700, 260], [1150, 290]),
 ]);
 
 export const GULCH: Arena = {
@@ -128,7 +128,7 @@ export const GULCH: Arena = {
   beyond: beyond(),
   // the towers, the train and a strip of the sky stand over the rim
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
-  crates: spots(true, [
+  crates: spots([
     [0, 420],
     [1560, 0],
     [RING.x, RING.y],
@@ -137,7 +137,7 @@ export const GULCH: Arena = {
     [2443, -850],
     [470, -1900],
   ]),
-  pads: spots(true, BIG_PADS),
+  pads: spots(PADS),
   rows: CANS,
   rails: { x: GOLD.x, y: EDGE.y },
 };

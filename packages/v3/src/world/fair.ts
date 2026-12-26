@@ -84,15 +84,15 @@ const PALMS = [
   [2420, -330],
 ] as const;
 
-const BIG_PADS = [
+const PADS = [
   [2300, 1700],
   [2300, -1700],
   [0, 2153],
 ] as const;
 /** And in rows (world/rows.ts): the way home through the air, and the way out along the ground. */
 const CANS = both([
-  arch([1900, -80], [900, -760], [190, -640]),
-  bend([1930, 70], [1560, 130], [1240, 560]),
+  arch([1850, -100], [900, -760], [190, -640]),
+  bend([1840, 90], [1560, 130], [1240, 560]),
 ]);
 
 /** Islands: where they are, how far they reach, and how many blocks high they are. */
@@ -115,7 +115,7 @@ export const FAIR: Arena = {
   beyond: beyond(),
   // the wheel, the coaster and a strip of the sky stand over the rim
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
-  crates: spots(true, [
+  crates: spots([
     [0, 420],
     [1560, 0],
     [BIGTOP.x, BIGTOP.y - 200],
@@ -124,7 +124,7 @@ export const FAIR: Arena = {
     [2443, -850],
     [CAROUSEL.x - 560, CAROUSEL.y + 260],
   ]),
-  pads: spots(true, BIG_PADS),
+  pads: spots(PADS),
   rows: CANS,
 };
 
