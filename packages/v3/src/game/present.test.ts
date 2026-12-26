@@ -56,6 +56,33 @@ describe('the present of a round', () => {
     expect(game.bout!.throws.may(game.me)).toBe(true);
   });
 
+  it('has a mate on a leash in it: there is no line before that, and none of the others has a job', () => {
+    brings(game, 'bone');
+    expect(game.bout!.leashes).toBeNull();
+    expect(game.jobbed).toBe(false);
+    brings(game, 'leash');
+    const { leashes, wings } = game.bout!;
+    const { me, vehicles } = game;
+    // the mate is near enough all the while
+    const mate = vehicles.find((v) => v !== me && v.team === me.team)!;
+    const beside = (seconds: number): void => {
+      for (let i = 0; i < seconds * 120; i++) {
+        const [x, y] = [me.x, me.y - 170];
+        if (wings.of(vehicles.indexOf(mate)) === me) Object.assign(mate, { x, y, a: me.a });
+        game.step(idle());
+      }
+    };
+    Object.assign(me, { x: -600, y: 700, a: 0 });
+    beside(1);
+    expect(game.bout!.present!.shut).toBe(true);
+    expect(leashes!.of(me)).toBeNull();
+    game.race.clock = 41;
+    beside(1);
+    expect(game.bout!.present!.shut).toBe(false);
+    expect(leashes!.of(me)).not.toBeNull();
+    expect(game.jobbed).toBe(true);
+  });
+
   it('has blocks and boost in it for a road, and one jump later whoever drives is on that', () => {
     brings(game, 'bone');
     expect(game.bout!.roads.none).toBe(true);

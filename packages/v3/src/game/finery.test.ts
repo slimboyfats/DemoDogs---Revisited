@@ -1,4 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { chain, translation } from '../engine/math';
+import type { Handle } from '../engine/renderer';
+import { HEADS } from '../models/hats';
 import { STEP } from './game';
 import type { Make } from './garage';
 import { HATS, NOTHING, type Wear } from './prizes';
@@ -79,6 +82,25 @@ describe('what everyone wears', () => {
     const bare = draws(null);
     // a propeller is a part of its own
     for (const hat of HATS) expect(draws(hat) - bare).toBe(hat === 'propeller' ? 2 : 1);
+  });
+
+  it('sits on the head of its dog, also where that is behind a screen and before a fan', () => {
+    const { game } = stage;
+    const drawn = vi.spyOn(game.r, 'draw');
+    const { looks } = game.finery.hats as unknown as { looks: Map<string, Handle> };
+    game.finery.said = new Map();
+    game.finery.mine = { ...NOTHING, hat: 'tophat' };
+    for (const make of ['puffer', 'bigpaw'] as const) {
+      game.lineUp(make);
+      drawn.mockClear();
+      game.draw(game.view.camera(2));
+      const head = chain(game.me.rig.part('dog').m, translation(5.5, 6, 12.2));
+      const off = drawn.mock.calls
+        .filter(([h]) => h === looks.get('hat-tophat'))
+        .map(([, m]) => chain(m, translation(...HEADS.tophat)))
+        .map((m) => Math.hypot(m[12]! - head[12]!, m[13]! - head[13]!, m[14]! - head[14]!));
+      expect(Math.min(...off), make).toBeLessThan(0.5);
+    }
   });
 
   it('is heard as a hat lands on a head, and not where it was on it before', () => {

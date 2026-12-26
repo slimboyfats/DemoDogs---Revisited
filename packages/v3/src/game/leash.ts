@@ -167,6 +167,8 @@ export class Leashes {
 
   private hitches(): void {
     const { game, all } = this;
+    // (whoever is new here gets it out of a present: unpacks.ts)
+    if (this.bout.present?.holds('leash')) return;
     for (const by of game.people)
       for (const mate of game.vehicles) {
         if (mate === by || !this.can(by, mate, LONG.hitches)) continue;
