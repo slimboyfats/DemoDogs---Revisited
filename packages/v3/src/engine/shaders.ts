@@ -234,29 +234,46 @@ float hairOf(vec3 p) {
 `;
 
 /** Which rectangle a corner is one of, and whose: engine/batch.ts has them cut up into runs, and one
- * call draws many of those. */
-export const TAKEN = `
+ * call draws many of those. `sited`: the runs may be those of what stands far off, and all of those things
+ * are in a table of their own (engine/sites.ts). */
+const taken = (sited: boolean): string => `
 uniform usampler2D u_quads;
 uniform sampler2D u_things;    // four rows for each thing; then the runs, two to a point: the first of its rectangles, how many and whose
 uniform int u_runs;            // where the runs of this call begin
+${
+  sited
+    ? `uniform sampler2D u_sites;      // the four rows of each thing that stands far off
+uniform bool u_sited;         // whether the runs are of those: they say as well how many blocks of the thing go to one here, in quarters`
+    : ''
+}
 const vec4 NOWHERE = vec4(2.0, 2.0, 2.0, 1.0);
 // Q: what the table says of the rectangle; at: where that has the thing's first row. A run may be shorter than
 // others of its call: then there is none, and its corners go where nobody sees them
-bool taken(out uvec4 Q, out ivec2 at) {
+bool taken(out uvec4 Q, out ivec2 at${sited ? ', out float many' : ''}) {
   int r = u_runs + gl_InstanceID, k = gl_VertexID >> 2;
-  vec4 two = texelFetch(u_things, ivec2((r >> 1) & 1023, r >> 11), 0);
+  vec4 two = texelFetch(u_things, ivec2((r >> 1) & 255, r >> 9), 0);
   vec2 run = (r & 1) == 0 ? two.xy : two.zw;
   int more = int(run.y), q = int(run.x) + k, i = more >> 6;
   if (k >= (more & 63)) return false;
+  ${
+    sited
+      ? `many = 1.0;
+  if (u_sited) {
+    many = float(i & 63) * 0.25;
+    i >>= 6;
+  }`
+      : ''
+  }
   Q = texelFetch(u_quads, ivec2(q & 2047, q >> 11), 0);
-  at = ivec2((i & 255) * 4, i >> 8);
+  at = ivec2((i & 63) * 4, i >> 6);
   return true;
 }
 `;
+export const TAKEN = taken(false);
 
 /** Where a rectangle's corner is in the world. */
-export const PLACED = `
-${TAKEN}
+const placed = (sited: boolean): string => `
+${taken(sited)}
 ${HAIR}
 const vec3 N[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1));
 const vec3 U[6] = vec3[6](vec3(0,1,0), vec3(0,0,1), vec3(0,0,1), vec3(1,0,0), vec3(1,0,0), vec3(0,1,0));
@@ -267,7 +284,8 @@ struct Corner { vec3 p; vec3 n; vec3 u; vec3 v; vec2 uv; uvec2 face; float big; 
 bool corner(out Corner o) {
   uvec4 Q;
   ivec2 at;
-  if (!taken(Q, at)) return false;
+  ${sited ? 'float many;' : ''}
+  if (!taken(Q, at${sited ? ', many' : ''})) return false;
   int c = gl_VertexID & 3;
   vec2 k = vec2(c == 1 || c == 2 ? 1.0 : 0.0, c >= 2 ? 1.0 : 0.0);
   vec2 size = vec2(Q.y & 1023u, (Q.y >> 10) & 1023u);
@@ -279,15 +297,29 @@ bool corner(out Corner o) {
   o.face = uvec2(Q.z, Q.y & 0xfffffu);
   o.who = Q.w;
   vec3 l = vec3(Q.x & 1023u, (Q.x >> 10) & 1023u, Q.x >> 20) + max(o.n, 0.0) + o.u * o.uv.x + o.v * o.uv.y;
-  vec4 a = texelFetch(u_things, at, 0);
+  ${
+    sited
+      ? `vec4 a, b, e;
+  if (u_sited) {
+    a = texelFetch(u_sites, at, 0);
+    b = texelFetch(u_sites, at + ivec2(1, 0), 0);
+    e = texelFetch(u_sites, at + ivec2(2, 0), 0);
+  } else {
+    a = texelFetch(u_things, at, 0);
+    b = texelFetch(u_things, at + ivec2(1, 0), 0);
+    e = texelFetch(u_things, at + ivec2(2, 0), 0);
+  }
+  l *= many;`
+      : `vec4 a = texelFetch(u_things, at, 0);
   vec4 b = texelFetch(u_things, at + ivec2(1, 0), 0);
-  vec4 e = texelFetch(u_things, at + ivec2(2, 0), 0);
+  vec4 e = texelFetch(u_things, at + ivec2(2, 0), 0);`
+  }
   o.p = vec3(dot(a.xyz, l) + a.w, dot(b.xyz, l) + b.w, dot(e.xyz, l) + e.w);
   mat3 R = transpose(mat3(a.xyz, b.xyz, e.xyz));
   o.n = normalize(R * o.n);
   o.u = R * o.u;
   o.big = length(o.u);
-  o.u /= o.big;
+  o.u /= o.big;${sited ? '\n  o.big *= many;' : ''}
   o.v = normalize(R * o.v);
   vec2 hair = (k * 2.0 - 1.0) * hairOf(o.p);
   o.p += o.u * hair.x + o.v * hair.y;
@@ -297,6 +329,7 @@ bool corner(out Corner o) {
   return true;
 }
 `;
+export const PLACED = placed(false);
 
 /** Which block's face a point is on. */
 export const FACE = `
@@ -675,7 +708,7 @@ void main() {
  */
 export const FAR_VS = `${HEAD}
 ${LIGHTS}
-${PLACED}
+${placed(true)}
 ${CROWD}
 ${CLOUDED}
 ${UNDER}

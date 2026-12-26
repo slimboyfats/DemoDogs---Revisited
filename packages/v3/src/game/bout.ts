@@ -916,7 +916,8 @@ export class Bout {
     const from = load.out ?? v;
     let theirs = 0;
     if (by && v.alive) {
-      this.strikes(v, n / Math.max(load.n, MERCY.room));
+      // (one who is robbed less for being behind has had as much of it as anybody)
+      this.strikes(v, n / Math.max(load.n, MERCY.room) / Math.min(1, this.evens.robs(v, by)));
       this.stakes.struck(v, by, n, load.n);
       this.bone?.struck(v, by, n / Math.max(load.n, MERCY.room), part >= 1);
     }

@@ -83,6 +83,8 @@ export interface Piled {
 export class Heap {
   /** How white whoever was struck is, 0 to 1. */
   flash = 0;
+  /** How much all of it lights up for as long as nothing can be done to whoever has the golden bone (`Bone.shines`). */
+  shine = 0;
   /** It goes every other step: for a picture that comes later than its last one it is shown so many
    * seconds further on (game/between.ts), or it goes by fits and starts beside the vehicle. */
   on = 0;
@@ -166,7 +168,7 @@ export class Heap {
   puts(cubes: Swarm, c: Piled, m: Mat4, turn: number, tip: number, foot: number): void {
     const { n, at, hides, was, age, dye, trims } = c;
     if (!n) return;
-    const { up, out, flash, on } = this;
+    const { up, out, flash, shine, on } = this;
     const wide = 1 + this.puff.after(on);
     const [lx, ly] = [this.ahead.after(on) * 14, this.aside.after(on) * 14];
     const round = this.twist.after(on) / 40;
@@ -208,9 +210,9 @@ export class Heap {
         size *= 1 + SNAPS.size * left;
         shines = (SNAPS.glow * 255 * left) | 0;
       }
-      if (flash) {
-        paint = Swarm.whiter(paint, flash * 0.85);
-        shines = Math.max(shines, (flash * 48) | 0);
+      if (flash || shine) {
+        paint = Swarm.whiter(paint, Math.max(flash * 0.85, shine * 0.5));
+        shines = Math.max(shines, (flash * 48) | 0, (shine * 90) | 0);
       }
       cubes.put(
         m0 * x + m4 * y + m8 * z + m12,

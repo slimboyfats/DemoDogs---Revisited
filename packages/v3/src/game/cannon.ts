@@ -150,6 +150,11 @@ export class Cannon implements Wonder, Taker {
 
   readonly rain = null;
 
+  /** Whether somebody is in it, or flies. */
+  get going(): boolean {
+    return this.who >= 0;
+  }
+
   /** Whether one can be fired by it now. */
   get ready(): boolean {
     return this.does === 'waits';
@@ -335,7 +340,7 @@ export class Cannon implements Wonder, Taker {
   /** Whether somebody means to be fired. */
   private may(v: Vehicle, who: number): boolean {
     if (!this.ready || this.bout.over || !v.alive || v.taken) return false;
-    return v.driven || (this.means[who] ?? null) !== null;
+    return v.driven || ((this.means[who] ?? null) !== null && this.bout.stage.yields(v));
   }
 
   /** Down its throat. */

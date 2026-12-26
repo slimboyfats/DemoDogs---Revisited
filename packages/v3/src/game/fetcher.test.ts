@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Solid } from '../world/solid';
 import { CHARACTERS } from './characters';
 import { MAKES } from './garage';
@@ -173,6 +173,25 @@ describe('two of them, and whoever drives', () => {
     };
     expect(goes(true)).toBeGreaterThan(goes(false) + 0.3);
     expect(goes(false)).toBeLessThan(0.35);
+  });
+
+  it('does not go for a rocket that does not give way to it now', () => {
+    const { game, put } = alone('bruiser', 'moon');
+    const { scrap, stage: turns } = game.bout!;
+    const { drivers } = game as unknown as { drivers: Mindful[] };
+    const k = game.vehicles.findIndex((v) => !v.driven);
+    const v = game.vehicles[k]!;
+    put(v, -300, 0, 0);
+    const asks = vi.spyOn(scrap, 'worth');
+    const yields = vi.spyOn(turns, 'yields');
+    /** Whether it so much as asks what that is worth. */
+    const thinksOf = (may: boolean): boolean => {
+      asks.mockClear();
+      yields.mockReturnValue(may);
+      drivers[k]!.thinks(v);
+      return asks.mock.calls.some(([s]) => s.model.kind.launches === 'one');
+    };
+    expect([thinksOf(false), thinksOf(true)]).toEqual([false, true]);
   });
 
   it('one with a lot on brings it home, whatever else there is to be had', () => {
