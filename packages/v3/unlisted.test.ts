@@ -11,7 +11,6 @@ describe('a script without lists that only name several things at once', () => {
     const swaps = unlisted('let a = 1, b = 2; [a, b] = [b, a]; out(a, b);');
     expect(swaps).toBe('let a = 1, b = 2; { const $0 = b, $1 = a; a = $0; b = $1; } out(a, b);');
     let said: number[] = [];
-    // eslint-disable-next-line @typescript-eslint/no-implied-eval, @typescript-eslint/no-unsafe-call
     new Function('out', swaps)((...l: number[]) => (said = l));
     expect(said).toEqual([2, 1]);
   });

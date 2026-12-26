@@ -14,11 +14,12 @@ export interface Brush {
 const FLOATS = 16;
 /** Points across the table that goes to the chip, how many things there are to a row of it, and in the
  * rows after those how many runs of rectangles, whose thing's number is times so much in what is told
- * of them. The shaders (`TAKEN` in shaders.ts) count on all of it. */
-const WIDE = 1024;
-const THINGS = WIDE / 4;
+ * of them. The shaders (`TAKEN` in shaders.ts) count on all of it. It goes over by whole rows, so short
+ * ones have less in them that is nothing. */
+export const WIDE = 256;
+export const THINGS = WIDE / 4;
 const RUNS = WIDE * 2;
-const WHOSE = 64;
+export const WHOSE = 64;
 /** So many things or runs are plenty for one table. */
 const PLENTY = 4096;
 
@@ -517,6 +518,31 @@ export class Batch implements Brush {
     return calls;
   }
 
+  /** A call for so many runs out of one page that somebody else has put together (engine/sites.ts), none of
+   * them longer than `long`: `fills` has them follow, from its first one on. */
+  reserves(page: Page, n: number, long: number): Call {
+    const first = this.picked;
+    this.picked += n;
+    this.fits();
+    return { page, first, n, long };
+  }
+
+  /** `n` of those, the ones from `from` on in a list like the one here, to be the `at`th and those after it. */
+  fills(at: number, runs: Float32Array, from: number, n: number): void {
+    const { runs: all } = this;
+    for (let i = from * 2, o = at * 2, to = i + n * 2; i < to; i++) all[o++] = runs[i]!;
+  }
+
+  /** Have room for all runs there are. */
+  private fits(): void {
+    let { length } = this.runs;
+    if (this.picked * 2 <= length) return;
+    while (this.picked * 2 > length) length *= 2;
+    const more = new Float32Array(length);
+    more.set(this.runs);
+    this.runs = more;
+  }
+
   /** The same thing once more in the table, as one of which nothing is told: where. */
   private again(i: number): number {
     const at = this.count++;
@@ -548,11 +574,7 @@ export class Batch implements Brush {
   /** So many rectangles from there on, out of the `i`th thing. */
   private run(from: number, n: number, i: number): void {
     const o = this.picked++ * 2;
-    if (o === this.runs.length) {
-      const more = new Float32Array(o * 2);
-      more.set(this.runs);
-      this.runs = more;
-    }
+    if (o >= this.runs.length) this.fits();
     this.runs[o] = from;
     this.runs[o + 1] = i * WHOSE + n;
   }
@@ -570,7 +592,7 @@ export class Batch implements Brush {
     this.count = this.begin = this.picked = 0;
     if (!picked) return;
     if (t.rows < rows) {
-      t.rows = Math.max(rows + 4, t.rows * 2);
+      t.rows = Math.max(rows + 16, t.rows * 2);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, WIDE, t.rows, 0, gl.RGBA, gl.FLOAT, null);
     }
     while (this.room < rows * THINGS) this.grow();

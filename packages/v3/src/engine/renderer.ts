@@ -34,6 +34,7 @@ import { Cheers } from './cheers';
 import { POOL_FS, POOL_VS, Pools } from './pools';
 import { Flights, FLOWN_SUN_VS, FLOWN_VS } from './flights';
 import { PUFF_FS, PUFF_SUN_VS, PUFF_VS, Puffs } from './puffs';
+import { Sites } from './sites';
 import { Screens } from './screens';
 import * as S from './shaders';
 import { Signs } from './signs';
@@ -44,6 +45,7 @@ import { Rings, WATER_FS, WATER_VS } from './water';
 export type { Area } from './area';
 export type { Still } from './kept';
 export { PASS, type Handle } from './store';
+export type { Site } from './sites';
 
 /**
  * Draws the world of blocks. What stays as it is from one frame to the next is kept (kept.ts): the
@@ -190,6 +192,8 @@ export class Renderer {
   private readonly store: Store;
   /** Everything that is drawn this frame. */
   private readonly all: Batch;
+  /** What stands far off: that is told of once. */
+  readonly sites: Sites;
   /** Whether any of it has a hole in it. */
   private cuts = false;
   /** Whether all of it is to have one, as this picture is there to try everything out. */
@@ -326,6 +330,7 @@ export class Renderer {
     this.signs = new Signs(gl, UNIT);
     this.store = new Store(gl);
     this.all = new Batch(gl, this.store, 0);
+    this.sites = new Sites(gl, UNIT.u_sites);
     this.kept = new Kept(gl, this.store, this.programs, this.tints);
     this.cubes = new Swarm(gl);
     this.puffs = new Puffs(gl);
@@ -399,7 +404,11 @@ export class Renderer {
   release(h: Handle): void {
     this.store.release(h);
     // what was drawn of it in this frame is not
-    for (const p of [h, h.glass]) if (p) this.all.forget(p);
+    for (const p of [h, h.glass]) {
+      if (!p) continue;
+      this.all.forget(p);
+      this.sites.forget(p);
+    }
   }
 
   /** How many rectangles there is room for, and how many of those places are taken. */
@@ -496,7 +505,7 @@ export class Renderer {
     const dx = x - from[0];
     const dy = y - from[1];
     const deep = dx * ahead[0] + dy * ahead[1] + (MIDDLING - from[2]) * ahead[2];
-    return (LEAST * Math.max(deep, Math.hypot(dx, dy) * SIDEWAYS)) / (this.broad * 1000);
+    return (LEAST * Math.max(deep, Math.sqrt(dx * dx + dy * dy) * SIDEWAYS)) / (this.broad * 1000);
   }
 
   /** What moves is so much lighter from here on, all of it: 0 is as it is, 1 nothing but white. */
@@ -655,6 +664,30 @@ export class Renderer {
     return true;
   }
 
+  /**
+   * Which of `n` places have anything in the picture, or may have within `room` of that: three numbers to
+   * each, where on level ground it is and how far all that is there reaches. `about`: only those near
+   * which something is kept, or no more than so much further off. Their numbers go into `out`; how many.
+   */
+  among(at: Float64Array, n: number, room: number, out: Int32Array, about = Infinity): number {
+    const { planes: p } = this;
+    const [a, b, d, e, f, h] = [p[0]!, p[1]!, p[3]!, p[4]!, p[5]!, p[7]!];
+    const [i, j, l, m, o, q] = [p[8]!, p[9]!, p[11]!, p[12]!, p[13]!, p[15]!];
+    const [s, t, u] = [p[16]!, p[17]!, p[19]!];
+    let many = 0;
+    for (let k = 0, w = 0; k < n; k++, w += 3) {
+      const x = at[w]!;
+      const y = at[w + 1]!;
+      const far = at[w + 2]!;
+      const off = -far - room;
+      if (a * x + b * y + d < off || e * x + f * y + h < off) continue;
+      if (i * x + j * y + l < off || m * x + o * y + q < off || s * x + t * y + u < off) continue;
+      if (about < Infinity && !this.close(x, y, far + about)) continue;
+      out[many++] = k;
+    }
+    return many;
+  }
+
   /** The stretch of level ground the shadows of all a camera shows fall on, that and whatever
    * stands there. */
   private cast(cam: Camera): Area {
@@ -802,9 +835,8 @@ export class Renderer {
     const steps = all.pick(PASS.back, { at: eye }, { plain: true, sides: SIDES.rest });
     const tops = all.pick(PASS.back, { at: eye }, { sides: SIDES.top });
     all.levels(tops);
-    const afar = [0, 1500, 3000].map((from, i, l) =>
-      all.pick(PASS.far, { at: eye }, { from: i ? from : -Infinity, to: l[i + 1] ?? Infinity }),
-    );
+    const sited = this.sites.calls(all);
+    const afar = all.pick(PASS.far, { at: eye });
     const below: Vec3 = [eye[0], eye[1], -eye[2]];
     const turned = [PASS.picture, PASS.coat].map((pass) =>
       ice
@@ -816,6 +848,7 @@ export class Renderer {
     const glass = pick(PASS.glass);
     const water = all.pick(PASS.water, { at: eye });
     all.send(UNIT.u_things);
+    shows(gl, UNIT.u_sites, this.sites.send());
     this.cubes.send();
     const some = this.kept.reach < Infinity;
     this.puffs.send(eye);
@@ -907,10 +940,14 @@ export class Renderer {
     blocks('thing', slices, lit);
     blocks('block', [[[...bare, ...steps], []]], lit);
     // (before the ground: that lies under them, and is not worked out where they hide it)
-    if (afar.some((calls) => calls.length)) {
+    if (sited.length + afar.length) {
       p = programs.far.use();
       lit(p);
-      for (const calls of afar) all.show(p, calls, UNIT.u_quads, UNIT.u_faces);
+      for (const calls of [sited, afar]) {
+        if (!calls.length) continue;
+        p.many('u_sited', calls === sited ? 1 : 0);
+        all.show(p, calls, UNIT.u_quads, UNIT.u_faces);
+      }
     }
     if (mirror) {
       // what one sees in the ice, and the sky behind that: the ice is laid over it
@@ -1036,6 +1073,7 @@ export class Renderer {
     this.flights.of = null;
     this.rings.n = 0;
     this.blades.end();
+    this.sites.clear();
     all.clear();
     this.cuts = false;
   }
@@ -1112,6 +1150,7 @@ export class Renderer {
       const p = programs.far.use();
       seen.tell(gl, p);
       tints.tell(gl, p);
+      p.many('u_sited', 0);
       all.show(p, calls, UNIT.u_quads, UNIT.u_faces);
       afar.draw(seen, tints, vp);
       this.heaven(seen, side, 1, 1);
