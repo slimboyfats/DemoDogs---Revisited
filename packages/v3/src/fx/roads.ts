@@ -269,7 +269,8 @@ export class Paving {
           turn += (1 - e) * FLIES.turns * side;
         }
         const light = edge || (k + Math.abs(w) + ARROWS.every * 99) % ARROWS.every < ARROWS.thick;
-        let paint = Swarm.paint(light ? trim : main, (k * 5 + j * 3) & 3 ? 2 : 3);
+        // (one's own vehicle is of that colour, too: it is to stand off its road)
+        let paint = Swarm.paint(light ? trim : main, light ? 3 : (k * 5 + j * 3) & 3 ? 0 : 1);
         if (lights > 0)
           paint = Swarm.lit(
             Swarm.whiter(paint, lights * LIGHTS.white),
