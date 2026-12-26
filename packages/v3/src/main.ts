@@ -282,6 +282,9 @@ async function play(open: Site): Promise<void> {
   game.tricks = query.get('tricks') !== 'none';
   // `?calm=none`: all of it at once before one's eyes, and all of it said, as it was before
   game.calm = query.get('calm') !== 'none';
+  // `?field=8`: that many in an arena, as it was before, and not as many as there are (game/field.ts)
+  game.crowd = Number(query.get('field')) || null;
+  if (game.crowd) game.lineUp(ride);
   // `?feud=none`: nobody has it in for whoever drives here
   if (!still && query.get('feud') !== 'none') game.grudges = new Grudges(set.feuds);
   if (still) {

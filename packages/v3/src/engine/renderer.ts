@@ -1,6 +1,6 @@
 import { Afar, type Beyond, type Hills, type Hour } from './afar';
 import { about, clip, type Area } from './area';
-import { Batch, CUT, PLAIN, SIDES, SUNK, type Many, type Run } from './batch';
+import { Batch, CUT, PLAIN, SIDES, SUNK, type Call } from './batch';
 import { Blades } from './blades';
 import { Domes } from './domes';
 import { pow, sq } from './exact';
@@ -37,7 +37,7 @@ import * as S from './shaders';
 import { Signs } from './signs';
 import { PASS, Store, type Handle } from './store';
 import { Swarm } from './swarm';
-import { Rings, WATER_FS, waterVS } from './water';
+import { Rings, WATER_FS, WATER_VS } from './water';
 
 export type { Area } from './area';
 export type { Still } from './kept';
@@ -67,11 +67,7 @@ export interface Camera {
 }
 
 /** What more is wanted of a chip than all of them can do. */
-const ASKED = [
-  'WEBGL_multi_draw',
-  'KHR_parallel_shader_compile',
-  'EXT_texture_filter_anisotropic',
-] as const;
+const ASKED = ['KHR_parallel_shader_compile', 'EXT_texture_filter_anisotropic'] as const;
 
 export interface Options {
   /** The map of the shadows of what moves: as many points as a square of this side has. */
@@ -133,7 +129,7 @@ const under = (vp: Mat4, [x, y, z]: Vec3): { vp: Mat4; eye: Vec3 } => ({
 });
 
 /** What one pass takes in: what is whole, and what has a hole in it. */
-type Picked = readonly [readonly Run[], readonly Run[]];
+type Picked = readonly [readonly Call[], readonly Call[]];
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
@@ -277,25 +273,24 @@ export class Renderer {
     this.gl = gl;
     // whoever asks for something more of the chip has to wait until it is done with all it was told
     // before: so all of that is asked for at once
-    const [takes] = ASKED.map((name) => gl.getExtension(name) as unknown) as [Many | null];
+    for (const name of ASKED) gl.getExtension(name);
     this.shadowSize = options.shadow ?? 1536;
     this.thorough = options.thorough ?? false;
-    const many = takes !== null;
     // all of them set to work at once: most phones build them side by side
     const make = (name: string, vs: string, fs: string): Program =>
       new Program(gl, name, vs, fs, UNIT);
     const blocks = (cut: boolean): Record<Blocks, Program> => ({
-      block: make('block', S.blockVS(many, cut), S.blockFS(cut)),
-      thing: make('thing', S.thingVS(many, cut), S.thingFS(cut)),
-      sun: make('sun', S.sunVS(many, cut), S.depthFS(cut)),
-      pane: make('pane', S.blockVS(many, cut), S.paneFS(cut)),
+      block: make('block', S.blockVS(cut), S.blockFS(cut)),
+      thing: make('thing', S.thingVS(cut), S.thingFS(cut)),
+      sun: make('sun', S.sunVS(cut), S.depthFS(cut)),
+      pane: make('pane', S.blockVS(cut), S.paneFS(cut)),
     });
     this.programs = {
       ...blocks(false),
-      ground: make('ground', groundVS(many), groundFS()),
-      lawn: make('lawn', groundVS(many, true), groundFS(true)),
-      far: make('far', S.farVS(many), S.FAR_FS),
-      water: make('water', waterVS(many), WATER_FS),
+      ground: make('ground', groundVS(), groundFS()),
+      lawn: make('lawn', groundVS(true), groundFS(true)),
+      far: make('far', S.FAR_VS, S.FAR_FS),
+      water: make('water', WATER_VS, WATER_FS),
       mark: make('mark', S.MARK_VS, S.MARK_FS),
       pool: make('pool', POOL_VS, POOL_FS),
       cube: make('cube', S.CUBE_VS, S.CUBE_FS),
@@ -305,13 +300,13 @@ export class Renderer {
       puff: make('puff', PUFF_VS, PUFF_FS),
       puffSun: make('puffSun', PUFF_SUN_VS, S.depthFS()),
       halo: make('halo', S.HALO_VS, S.HALO_FS),
-      above: make('above', S.aboveVS(many), S.ABOVE_FS),
+      above: make('above', S.ABOVE_VS, S.ABOVE_FS),
       floor: make('floor', S.SHEET_VS, S.FLOOR_FS),
       round: make('round', S.SHEET_VS, S.ROUND_FS),
       light: make('light', S.SHEET_VS, LIGHT_FS),
       even: make('even', S.SHEET_VS, EVEN_FS),
       paint: make('paint', S.SHEET_VS, PAINT_FS),
-      coat: make('coat', coatVS(many, COAT_ROWS), COAT_FS),
+      coat: make('coat', coatVS(COAT_ROWS), COAT_FS),
       half: make('half', S.SHEET_VS, HALF_FS),
       row: make('row', S.SHEET_VS, ROW_FS),
       tryFlat: make('try', S.SHEET_VS, tryFS(false)),
@@ -328,8 +323,8 @@ export class Renderer {
     this.plain = new Plain(gl, UNIT);
     this.signs = new Signs(gl, UNIT);
     this.store = new Store(gl);
-    this.all = new Batch(gl, this.store, takes, 0);
-    this.kept = new Kept(gl, this.store, takes, this.programs);
+    this.all = new Batch(gl, this.store, 0);
+    this.kept = new Kept(gl, this.store, this.programs);
     this.cubes = new Swarm(gl);
     this.puffs = new Puffs(gl);
     this.flights = new Flights(gl);
@@ -834,7 +829,7 @@ export class Renderer {
         set(p);
         const { hole } = this;
         if (k) gl.uniform4f(p.u('u_hole'), hole.x, hole.y, hole.z, hole.r);
-        for (const runs of l) all.run(p, runs[k], UNIT.u_quads, UNIT.u_faces);
+        for (const calls of l) all.show(p, calls[k], UNIT.u_quads, UNIT.u_faces);
       }
     };
 
@@ -904,12 +899,12 @@ export class Renderer {
     blocks('thing', slices, lit);
     blocks('block', [[[...bare, ...steps], []]], lit);
     // (before the ground: that lies under them, and is not worked out where they hide it)
-    if (afar.some((runs) => runs.length)) {
+    if (afar.some((calls) => calls.length)) {
       p = programs.far.use();
       lit(p);
       gl.uniform4fv(p.u('u_crowd'), this.cheers.told);
       gl.uniform1i(p.u('u_sides'), this.still.sides ? 1 : 0);
-      for (const runs of afar) all.run(p, runs, UNIT.u_quads, UNIT.u_faces);
+      for (const calls of afar) all.show(p, calls, UNIT.u_quads, UNIT.u_faces);
     }
     if (mirror) {
       // what one sees in the ice, and the sky behind that: the ice is laid over it
@@ -940,7 +935,7 @@ export class Renderer {
       p = (some ? programs.lawn : programs.ground).use();
       lit(p);
       gl.uniform1f(p.u('u_level'), this.still.level);
-      all.run(p, tops, UNIT.u_quads, UNIT.u_faces);
+      all.show(p, tops, UNIT.u_quads, UNIT.u_faces);
     }
     if (some) plain.draw(lit);
     gl.disable(gl.BLEND);
@@ -1000,7 +995,7 @@ export class Renderer {
       gl.uniform1f(p.u('u_time'), this.time);
       gl.uniform1i(p.u('u_ringed'), this.rings.n);
       if (this.rings.n) gl.uniform4fv(p.u('u_rings'), this.rings.all);
-      all.run(p, water, UNIT.u_quads, UNIT.u_faces);
+      all.show(p, water, UNIT.u_quads, UNIT.u_faces);
     }
     blocks('pane', [glass], lit);
     this.domes.draw(vp, eye, this.time, tells);
@@ -1125,7 +1120,7 @@ export class Renderer {
       draws();
       all.look(this.planes, this.sun, BELOW);
       all.sort(eye, side.way);
-      const runs = all.pick(PASS.far, { at: eye });
+      const calls = all.pick(PASS.far, { at: eye });
       all.send(UNIT.u_things);
       this.plain.send(UNIT.u_plain);
       bind(gl, UNIT.u_clouds, afar.clouds);
@@ -1134,7 +1129,7 @@ export class Renderer {
       this.tells(p, vp, eye);
       gl.uniform4fv(p.u('u_crowd'), this.cheers.told);
       gl.uniform1i(p.u('u_sides'), this.still.sides ? 1 : 0);
-      all.run(p, runs, UNIT.u_quads, UNIT.u_faces);
+      all.show(p, calls, UNIT.u_quads, UNIT.u_faces);
       afar.draw(vp, eye, this.day, this.sun);
       this.heaven(eye, side, 1, 1);
       all.clear();

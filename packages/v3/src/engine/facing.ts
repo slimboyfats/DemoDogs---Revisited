@@ -81,12 +81,15 @@ export function lit(list: ArrayLike<number>, k: number, x: number, y: number, z:
   return bits;
 }
 
+/** How many runs of so many rectangles it takes for `n` of them. */
+const runs = (n: number, long: number): number => Math.ceil(n / long);
+
 /**
  * The stretches of a mesh to draw for a set of sides, one after another: from, how many, into
- * `out`. Gives back how many stretches there are, three at the most. Up to `room` rectangles in
- * between are drawn along with them, where that is cheaper than another call.
+ * `out`. Gives back how many stretches there are, three at the most. They are drawn in runs that
+ * are `long` at the most: what lies in between two of them is drawn along where that saves one.
  */
-export function stretches(sides: Sides, bits: number, out: Int32Array, room: number): number {
+export function stretches(sides: Sides, bits: number, out: Int32Array, long: number): number {
   let n = 0;
   let from = -1;
   let to = 0;
@@ -96,7 +99,7 @@ export function stretches(sides: Sides, bits: number, out: Int32Array, room: num
     const b = sides[i + 1]!;
     if (a === b) continue;
     if (from < 0) from = a;
-    else if (a - to > room) {
+    else if (a > to && runs(b - from, long) >= runs(to - from, long) + runs(b - a, long)) {
       out[n * 2] = from;
       out[n * 2 + 1] = to - from;
       n++;

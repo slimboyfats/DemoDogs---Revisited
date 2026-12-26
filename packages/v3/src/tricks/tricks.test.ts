@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'vitest';
 import { MAKES, type Make } from '../game/garage';
-import { alone, aside, blankGame, phones, type Stage } from '../game/testing';
+import { alone, aside, blankGame, foeOf, phones, type Stage } from '../game/testing';
 import { idle, type Controls, type Vehicle } from '../game/vehicle';
 import type { ArenaName } from '../world/worlds';
 import { TRICKS, type Kind } from './table';
@@ -22,11 +22,14 @@ class Pair {
     this.stage = alone(make, world);
     const { game, me } = this.stage;
     this.me = me;
-    this.foe = game.vehicles.find((v) => game.foes(me, v))!;
+    this.foe = foeOf(game);
     me.special = null;
     // nobody drives any of them
-    const hands = { drive: () => ({ ...idle(), ...this.theirs() }), reset: () => undefined };
-    Object.assign(game, { drivers: game.vehicles.map((v) => (v === me ? null : hands)) });
+    const does = (v: Vehicle) => ({
+      drive: () => ({ ...idle(), ...(v === this.foe ? this.theirs() : {}) }),
+      reset: () => undefined,
+    });
+    Object.assign(game, { drivers: game.vehicles.map((v) => (v === me ? null : does(v))) });
     this.stage.loads(this.foe, 600);
     this.stage.put(me, 0, 700, 0, speed);
     this.stage.put(this.foe, far, 700 + side, 0);
@@ -293,6 +296,8 @@ describe('a trick of their own', () => {
 
   it('can be switched off, and then there are missiles as before', () => {
     const { game } = blankGame('bruiser', undefined, 'arena');
+    // what hung in crates before there were fewer sorts of it
+    game.calm = false;
     const starts = (): void => {
       game.lineUp('bruiser');
       game.begin(1);
@@ -322,7 +327,6 @@ describe('there is something to be done about', () => {
     speed: number,
     before: number,
     seconds = 2,
-    theirs: Partial<Controls> = {},
   ): readonly [does: number, not: number] => {
     const left = [true, false].map((does) => {
       const pair = new Pair(make, far, 0, speed);
@@ -331,7 +335,7 @@ describe('there is something to be done about', () => {
         const comes = pair.tricks.comes(pair.foe);
         // again and again, as anybody would
         const now = n++ % 4 < 2;
-        return { ...theirs, jump: now && does && comes !== null && comes.in < before };
+        return { jump: now && does && comes !== null && comes.in < before };
       };
       return pair.uses(seconds, { gas: 1 });
     });
@@ -369,10 +373,19 @@ describe('there is something to be done about', () => {
   });
 
   it('a trail of fire: one jumps over it', () => {
-    const across = { gas: 1, want: 0 };
-    const [over, not] = jumps('streak', -150, 250, 0.2, 1.1, across);
+    // from the side, right over where it burns
+    const [over, not] = [true, false].map((does) => {
+      const pair = new Pair('streak', 60, -200, 250);
+      let n = 0;
+      pair.theirs = () => {
+        const comes = pair.tricks.comes(pair.foe);
+        const jump = does && comes !== null && comes.in < 0.25 && n++ < 2;
+        return { gas: 1, want: Math.PI / 2, jump };
+      };
+      return pair.uses(2, { gas: 1 });
+    });
+    expect(over).toBe(600);
     expect(not).toBeLessThan(520);
-    expect(over).toBeGreaterThan(not);
   });
 
   it('all of them: whoever sits in a bubble has none of it', () => {

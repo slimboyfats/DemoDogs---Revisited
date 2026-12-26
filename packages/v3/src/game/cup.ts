@@ -24,7 +24,7 @@ export interface Result {
 }
 
 /**
- * A cup is a round in every arena there is, played by the same eight and in the same way. It is
+ * A cup is a round in every arena there is, played by the same ones and in the same way. It is
  * nothing but where it began and how its rounds came out: so little can be kept on the phone and
  * told to those who play along, and how it stands is worked out from that.
  */
@@ -132,7 +132,7 @@ export function comes(cup: Cup, make: Make): number {
 }
 
 /** Those who go on with it, one after another so that everyone is on the side again they were on
- * before: the first four of those who drive are on one, the rest on the other (`Bout.side`).
+ * before: as many of those who drive as a side has are on one, the rest on the other (`Bout.side`).
  * Whoever has come since then goes where there is room. */
 export function seated<T extends Pick<Row, 'make'>>(crew: readonly T[], { done }: Cup): T[] {
   const last = done.at(-1);

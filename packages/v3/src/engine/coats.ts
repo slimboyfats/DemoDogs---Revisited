@@ -1,5 +1,5 @@
 import type { Area } from './area';
-import { Batch, type Many } from './batch';
+import { Batch } from './batch';
 import type { Program } from './gl';
 import { texture } from './gl';
 import type { Mat4 } from './math';
@@ -55,9 +55,8 @@ export class Coats {
   constructor(
     private readonly gl: WebGL2RenderingContext,
     store: Store,
-    many: Many | null,
   ) {
-    this.batch = new Batch(gl, store, many, 1);
+    this.batch = new Batch(gl, store, 1);
     this.tex = texture(gl, gl.NEAREST);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16UI, ROW, COAT_ROWS);
     this.fbo = gl.createFramebuffer();
@@ -148,7 +147,7 @@ export class Coats {
     if (!this.painted) return;
     batch.group();
     batch.all(PASS.coat);
-    const runs = batch.pick(PASS.coat, {
+    const calls = batch.pick(PASS.coat, {
       at: [0.5, -1, 1],
       far: true,
       both: true,
@@ -159,7 +158,7 @@ export class Coats {
     gl.viewport(0, 0, ROW, COAT_ROWS);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
-    batch.run(p, runs, units.quads, units.faces);
+    batch.show(p, calls, units.quads, units.faces);
     batch.clear();
   }
 }
