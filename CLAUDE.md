@@ -761,6 +761,13 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   its last point (domes.ts) and leaves that number alone. Colours are worked out in half the digits (`ROUGHLY`, engine/digits.ts): a
   phone does two of those in the time of one. Places, ways, distances, the clock and dice say `highp`. No computer shows a mistake
   there: `HALF=1` in the tools (`w/lib.mjs`) draws with a chip that goes by it.
+- **A V3 program is told of a picture in one go**, as each call costs a phone about as much as the next, however little it says. Where
+  the eye is, the light, the haze, the clock and all else that more than one of them asks for lie in two lists (`FACTS`, `TINTS` in
+  engine/facts.ts); every shader begins with those (`KNOWN`, in `HEAD`), has a name for each and declares none of them. Something new of
+  that sort is a line in `FACTS` and a `put` in `Renderer.writes`. The rest goes by `one` to `four`, `shows` and `corners` (engine/gl.ts),
+  which say nothing that is known already; nobody unbinds corners, so whoever says something of any calls `corners` first. Judge a change
+  by `w/cpu/same.mjs` in the tools (calls a picture, by whom, which of them for nothing) and `told.mjs` (whether each program knows what
+  it did in another build).
 - **What is dear on Joel's phone only Joel's phone tells**, and what is cheap here is dear there: there drawing each point four times was
   2 ms of 7, a picture put together out of the last few took longer than one drawn whole, WebGPU than WebGL, and four fifths of a
   picture go by corners, calls and passes and not by its points. Its chip changes its clock with load and heat, so two builds are held

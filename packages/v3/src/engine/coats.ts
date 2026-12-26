@@ -125,11 +125,11 @@ export class Coats {
   }
 
   /**
-   * Paint those that were asked for since the last time and need it: whoever has none yet, and
-   * no more than so many of those that look another way by now. The program is at work already.
+   * Which of those that were asked for since the last time are to be painted: whoever has none yet, and
+   * no more than so many of those that look another way by now. Whether there are any.
    */
-  paint(p: Program, known: Known, most: number, units: Units): void {
-    const { gl, batch, wanted } = this;
+  pick(known: Known, most: number): boolean {
+    const { batch, wanted } = this;
     this.frame++;
     this.painted = 0;
     let again = 0;
@@ -144,7 +144,12 @@ export class Coats {
       this.painted++;
     }
     wanted.length = 0;
-    if (!this.painted) return;
+    return this.painted > 0;
+  }
+
+  /** Paint them, with their program, that is at work already. */
+  paint(p: Program, units: Units): void {
+    const { gl, batch } = this;
     batch.group();
     batch.all(PASS.coat);
     const calls = batch.pick(PASS.coat, {
