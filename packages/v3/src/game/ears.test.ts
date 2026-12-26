@@ -277,6 +277,58 @@ describe('the picture leans back', () => {
   });
 });
 
+describe("up on a road of one's own blocks", () => {
+  /** With a load and a full tank: JUMP, then BOOST held, and so many seconds of it. */
+  function rides(seconds: number, each: (t: number) => void): void {
+    const { me } = game;
+    stage.put(me, -900, 300, 0, 330);
+    stage.put(foe, -1700, 300, 0);
+    stage.loads(me, 200);
+    let t = 0;
+    goes(
+      seconds,
+      () => ({ gas: 1, want: 0, jump: t < 0.05, boost: t > 0.05 }),
+      () => {
+        t += 1 / 120;
+        me.boost = 1;
+        each(t);
+      },
+    );
+  }
+
+  it('what goes up after one is growled at and never barked at: no jump helps, and the picture lies still', () => {
+    const { me } = game;
+    let growls = 0;
+    let signs = 0;
+    rides(3.2, (t) => {
+      stage.put(foe, me.x - 620, 300, 0, 300);
+      if (Math.abs(t - 1.5) < 0.004) {
+        expect(me.road).not.toBeNull();
+        shoots();
+      }
+      if (t < 1.5 || !me.road) return;
+      if (ears.heed?.near) growls++;
+      if (ears.behind) signs++;
+      expect([ears.jump, ears.leans]).toEqual([false, false]);
+    });
+    expect(growls).toBeGreaterThan(60);
+    expect(signs).toBeGreaterThan(20);
+    expect(barks()).toBe(0);
+  });
+
+  it('nothing that keeps to the ground is heard at all', () => {
+    const { me } = game;
+    let heard = 0;
+    rides(3, (t) => {
+      stage.put(foe, me.x - 260, 300, 0, 520);
+      if (Math.abs(t - 1.5) < 0.004) arms.waves.lets(foe);
+      if (t > 1.4 && me.road && ears.heed?.near) heard++;
+    });
+    expect(me.road).not.toBeNull();
+    expect(heard).toBe(0);
+  });
+});
+
 it('is for the one who plays here alone: no round goes another way for it', () => {
   const round = (on: boolean): number => {
     game.lineUp(party(['bruiser']));

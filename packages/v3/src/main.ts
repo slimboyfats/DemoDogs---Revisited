@@ -231,6 +231,7 @@ async function play(open: Site): Promise<void> {
   if (server && (roomOf(location) ?? set.room)) wakes(server);
   const stocks = new Stocks(r);
   stocks.sides = query.get('sides') !== 'none';
+  stocks.mine = query.get('mine') !== 'side';
   /** A world, once everything there is in it is made. */
   const lay = async ({ layout, made }: Site): Promise<Scene> => {
     const world = new Scene(r, pool, layout);
@@ -280,6 +281,8 @@ async function play(open: Site): Promise<void> {
   game.bones = query.get('bone') !== 'none';
   // and with `?throws=none` a flip is only a flip, however much one carries
   game.flings = query.get('throws') !== 'none';
+  // `?drive=none`: nobody has a road of their own blocks
+  game.roads = query.get('drive') !== 'none';
   // `?tricks=none`: nobody has a trick of their own, but a missile now and then, as it was before
   game.tricks = query.get('tricks') !== 'none';
   // `?calm=none`: all of it at once before one's eyes, and all of it said, as it was before

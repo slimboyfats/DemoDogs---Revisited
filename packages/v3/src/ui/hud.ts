@@ -283,8 +283,9 @@ export class Hud {
   private readonly tip = shows<string>((now) => {
     says($('#tip'), now);
   });
-  private readonly jumps = shows<boolean>((now) => {
-    this.buttons.boost.querySelector('span')!.textContent = now ? 'JUMP' : 'BOOST';
+  /** What BOOST does now. */
+  private readonly jets = shows<string>((now) => {
+    this.buttons.boost.querySelector('span')!.textContent = now;
   });
 
   private pips(b: Button, n: number): void {
@@ -456,7 +457,7 @@ export class Hud {
       // whatever has hold of one says what the button does then
       const does = me.taken?.says ?? null;
       const hops = !me.taken && me.hops > 0 && bout.tricks.jumps(me);
-      const again = me.flying && hops;
+      const again = me.aloof && hops;
       const slams = game.world.air.slams || me.springs;
       const leaps = hops && !again && (bout.great?.overhead?.(me) ?? false);
       this.hops(me.alive && (does !== null || hops));
@@ -469,7 +470,8 @@ export class Hud {
       this.hops(true);
       this.mines(me.mines);
     }
-    this.jumps(me.spec.kind === 'mech' && !me.tuned);
+    const paves = me.road !== null || bout?.roads.may(me);
+    this.jets(paves ? 'ROAD' : me.spec.kind === 'mech' && !me.tuned ? 'JUMP' : 'BOOST');
     if (maps) this.map?.draw(this.dots());
     if (!slow) return;
     this.tip(this.advice());

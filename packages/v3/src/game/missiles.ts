@@ -144,7 +144,7 @@ export class Missiles {
       fast,
       up: 0,
       age: 0,
-      goes: on !== null && 'flying' in on && (on as Vehicle).flying,
+      goes: on !== null && 'aloof' in on && (on as Vehicle).aloof,
       beep: 0,
       told: false,
       offX: px - x,
@@ -159,11 +159,12 @@ export class Missiles {
     return this.game.time > (this.shot.get(on) ?? -SPARES) + SPARES;
   }
 
-  /** The one that is at a vehicle first: where it is, and in how many seconds it is there. */
-  comes(v: Vehicle): Coming | null {
+  /** The one that is at a vehicle first, or of those alone that go up after it: where it is, and in how
+   * many seconds it is there. */
+  comes(v: Vehicle, up = false): Coming | null {
     let first: Coming | null = null;
     for (const m of this.all) {
-      if (m.on !== v || m.lost) continue;
+      if (m.on !== v || m.lost || (up && !m.goes)) continue;
       const t = this.soon(m, v);
       if (!first || t < first.in) first = { x: m.x, y: m.y, in: t };
     }
@@ -348,7 +349,7 @@ export class Missiles {
       m.told = true;
       this.tells = game.time + 1;
       // as soon as one knows what a bark means there is nothing to read
-      const extra = me.flying || !game.ears.says;
+      const extra = me.aloof || !game.ears.says;
       game.news.push({ text: extra ? 'MISSILE!' : 'MISSILE! JUMP!', tone: 'bad', extra });
       if (!extra) game.ears.warned++;
     }

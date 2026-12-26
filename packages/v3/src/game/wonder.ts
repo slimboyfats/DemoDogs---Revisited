@@ -28,6 +28,8 @@ export interface Coming {
   readonly in: number;
   /** No jump gets one over it. */
   readonly stays?: boolean;
+  /** It is so high that it gets one up on a road of one's own as well. */
+  readonly tall?: boolean;
 }
 
 /** What the map shows of it: where, how big, whose it is in the order of the game's vehicles or -1,

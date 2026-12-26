@@ -140,7 +140,7 @@ export class Rush extends Lasting<Rushes> {
     const { game } = this;
     const { v, on } = r;
     const to = this.after(r, game.bout!.tricks.way(v));
-    if (to && !v.flying) veers(v, leads(v, to, Math.max(300, v.speed))[0], GOES.turns * dt);
+    if (to && !v.aloof) veers(v, leads(v, to, Math.max(300, v.speed))[0], GOES.turns * dt);
     if (game.fx.seen(v.x, v.y)) {
       const s = game.shown(v);
       const [cc, ss] = [Math.cos(s.a), Math.sin(s.a)];

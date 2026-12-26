@@ -63,6 +63,8 @@ export class Load {
   n = 0;
   /** What it has let go of, as long as that is out there. */
   out: Away | null = null;
+  /** So many of them lie under its wheels for the picture (fx/roads.ts). */
+  lent = 0;
   /** How many of them hold by now: the longer one has them, the less of them a blow takes. */
   private holds = 0;
   private readonly m = new Uint8Array(MOST);
@@ -129,16 +131,21 @@ export class Load {
     return Math.min(this.on, FULL);
   }
 
+  /** How many of them are to be seen in theirs. */
+  private get seen(): number {
+    return Math.max(0, this.sits - this.lent);
+  }
+
   /** How far up it lifts what is bolted on over the vehicle's nose. */
   get over(): number {
     return this.seats.over[this.sits]!;
   }
 
-  /** How high it is piled up about a place over the vehicle; 0 where it is not. */
+  /** How high it is piled up about a place over the vehicle, as one sees it; 0 where it is not. */
   high(x: number, y: number): number {
     const { at } = this.seats;
     let most = 0;
-    for (let o = (this.sits - 1) * 3; o >= 0; o -= 3)
+    for (let o = (this.seen - 1) * 3; o >= 0; o -= 3)
       if (Math.abs(at[o]! - x) < 7 && Math.abs(at[o + 1]! - y) < 7 && at[o + 2]! > most)
         most = at[o + 2]!;
     return most && most + EDGE / 2;
@@ -284,12 +291,14 @@ export class Load {
   /** What stands on top of it all goes along with it, for one picture: `is`, the vehicle as that shows
    * it, has its parts put back after. */
   rides(is: Vehicle): void {
-    const { sits, heap } = this;
+    const { seen, sits, heap } = this;
     for (const { part, base, up } of this.seats.riders) {
-      const over = up[sits]!;
-      if (!over) continue;
+      const over = up[seen]!;
+      if (!up[sits]) continue;
       const p = is.rig.part(part);
-      const [x, y, z] = heap.carries(is, base + over);
+      const [x, y, high] = heap.carries(is, base + over);
+      // the rules have it where all of them lift it, those that are lent as well
+      const z = high + over - up[sits]!;
       const m = is.frames(0, 1, this.to);
       for (const s of is.rig.parts) {
         let on: RigPart | null = s;
@@ -302,7 +311,7 @@ export class Load {
 
   /** `dye`: what they are made of as they are this one's (sides.ts). */
   draw(r: Renderer, v: Vehicle, dye: Dye | null): void {
-    const { sits: n, seats, m, own, was, age, trims } = this;
+    const { seen: n, seats, m, own, was, age, trims } = this;
     const { at, hides, high } = seats;
     this.heap.draw(r.cubes, v, { n, at, hides, top: high[n]!, m, own, was, age, dye, trims });
   }

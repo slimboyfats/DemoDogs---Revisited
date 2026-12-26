@@ -107,9 +107,9 @@ export class Ears {
     this.tail = this.it.who = null;
   }
 
-  /** Whether the picture is to lean back now. */
+  /** Whether the picture is to lean back now. On a road of one's own it is far up and lies still. */
   get leans(): boolean {
-    return this.game.time < this.till;
+    return this.game.time < this.till && !this.game.me.road;
   }
 
   /** Whether a line is to say what to do as well. */
@@ -121,7 +121,7 @@ export class Ears {
   get jump(): boolean {
     const { game, there, told, it } = this;
     const { me, bout, arms } = game;
-    if (!bout || bout.over || !me.alive || me.flying) return false;
+    if (!bout || bout.over || !me.alive || me.aloof) return false;
     const { slow } = game.world.air;
     if (this.on) return there && told && it.in > BARKS.late * slow;
     const soon = ((arms.comes(me) ?? bout.bone?.comes(me))?.in ?? Infinity) / slow;
@@ -167,7 +167,7 @@ export class Ears {
     const { slow } = game.world.air;
     const at = BARKS.at * slow + game.ahead.late;
     const late = it.in < BARKS.least * slow || it.in > at;
-    if (!this.there || this.told || !it.over || late || me.flying || me.taken) return;
+    if (!this.there || this.told || !it.over || late || me.aloof || me.taken) return;
     this.told = true;
     // the next one is there right behind it: the same jump is good for both
     if (game.time < this.barked + BARKS.rests * slow) return;
@@ -182,7 +182,7 @@ export class Ears {
     const { game, had } = this;
     const { me } = game;
     this.past = 0;
-    if (!me.alive || !me.flying || me.reels > 0 || (me.load?.n ?? 0) < had - 5) return;
+    if (!me.alive || !me.aloof || me.reels > 0 || (me.load?.n ?? 0) < had - 5) return;
     this.ducked++;
     game.bark(me, 1, 'yip');
   }
@@ -196,10 +196,14 @@ export class Ears {
     this.there = false;
     if (!me.alive || bout.housed(me, me.x, me.y)) return;
     const spot = game.view.chase.plainly();
-    const shot = arms.comes(me);
-    let leans = this.hears(spot, shot, HEARS.shot, !shot?.stays);
+    // up on a road of its own nothing that keeps to the ground gets there, and no jump gets one away from
+    // what goes up after it
+    const up = me.road !== null;
+    const shot = up ? arms.missiles.comes(me, true) : arms.comes(me);
+    const great = bout.great?.comes(me);
+    let leans = this.hears(spot, shot, HEARS.shot, !up && !shot?.stays);
     leans = this.hears(spot, arms.catches(me), HEARS.shot, false) || leans;
-    leans = this.hears(spot, bout.great?.comes(me), HEARS.great, false) || leans;
+    leans = this.hears(spot, up && !great?.tall ? null : great, HEARS.great, false) || leans;
     leans = this.hears(spot, bout.bone?.comes(me), HEARS.foe, true) || leans;
     let nearest: number = NEAR[bout.rules];
     let tail: Vehicle | null = null;

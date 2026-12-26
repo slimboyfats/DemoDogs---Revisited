@@ -94,7 +94,7 @@ export class Plough extends Lasting<Ploughs> {
   protected goes(r: Ploughs, dt: number): void {
     const { game } = this;
     const { v } = r;
-    const a = v.flying ? null : this.after(r, game.bout!.tricks.way(v));
+    const a = v.aloof ? null : this.after(r, game.bout!.tricks.way(v));
     if (a !== null) veers(v, a, HELPS.turns * dt);
     if (this.down(r) < 0.6) return;
     const [c, s] = [Math.cos(v.a), Math.sin(v.a)];

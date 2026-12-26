@@ -13,6 +13,8 @@ export class Stocks {
   /** Where two sides play all that is somebody's is in the colour of their side (sides.ts);
    * `?sides=none`: every vehicle is painted as it is alone, and cubes are of what they were. */
   sides = true;
+  /** What the one here drives keeps its own paint there; `?mine=side`: it has its side's as well. */
+  mine = true;
 
   constructor(private readonly r: Renderer) {}
 
