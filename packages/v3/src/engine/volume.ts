@@ -145,6 +145,20 @@ export class Volume {
     return v;
   }
 
+  /** What there is of it from a place on, so many cells each way. */
+  part(
+    [x, y, z]: readonly [number, number, number],
+    [sx, sy, sz]: readonly [number, number, number],
+  ): Volume {
+    const v = new Volume(sx, sy, sz);
+    for (let k = 0; k < sz; k++)
+      for (let j = 0; j < sy; j++) {
+        const from = this.index(x, y + j, z + k);
+        v.cells.set(this.cells.subarray(from, from + sx), v.index(0, j, k));
+      }
+    return v;
+  }
+
   /**
    * Ask a shape about every cell: it is given the cell's middle and what is there now, and gives
    * back what should be there. The whole art of a model is in these shapes. One that is about a

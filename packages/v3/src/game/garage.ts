@@ -66,7 +66,7 @@ export const GARAGE: Readonly<Record<Kin, Garaged>> = {
     voice: 1,
     color: '#e23a31',
     spec: MUSCLE,
-    model: () => car({ paint: M.red, dark: M.redDark, stripe: M.black, number: 7 }),
+    model: () => car({ paint: M.red, dark: M.redDark, stripe: M.stripe, number: 7 }),
   },
   wasp: {
     name: 'WASP',
@@ -85,7 +85,7 @@ export const GARAGE: Readonly<Record<Kin, Garaged>> = {
       air: { ...MUSCLE.air, up: 1.05, bounces: 0.55, bursts: 205, takes: 0.46 },
     },
     model: () =>
-      car({ paint: M.yellow, dark: M.yellowDark, stripe: M.black, number: 3, driver: BISCUIT }),
+      car({ paint: M.yellow, dark: M.yellowDark, stripe: M.stripe, number: 3, driver: BISCUIT }),
   },
   skitter: {
     name: 'SKITTER',
@@ -115,7 +115,7 @@ export const GARAGE: Readonly<Record<Kin, Garaged>> = {
     color: '#a368ef',
     spec: RACER,
     model: () =>
-      racer({ paint: M.purple, dark: M.navy, stripe: M.white, number: 1, driver: PEPPER }),
+      racer({ paint: M.purple, dark: M.navy, stripe: M.stripeLight, number: 1, driver: PEPPER }),
   },
   hauler: {
     name: 'HAULER',
@@ -124,7 +124,8 @@ export const GARAGE: Readonly<Record<Kin, Garaged>> = {
     voice: 0.62,
     color: '#3f92f2',
     spec: HAULER,
-    model: () => hauler({ paint: M.blue, dark: M.navy, stripe: M.white, number: 4, driver: DUKE }),
+    model: () =>
+      hauler({ paint: M.blue, dark: M.navy, stripe: M.stripeLight, number: 4, driver: DUKE }),
   },
   tank: {
     name: 'IRONSIDE',

@@ -8,7 +8,7 @@ import { AT, ONCE, type Twist } from './twists';
 /** A round of its own with that in it, right up to it. */
 function upTo(twist: readonly string[], world: WorldName = 'arena', calm = true): Game {
   const { game } = blankGame('bruiser', undefined, world);
-  Object.assign(game, { twist, calm });
+  Object.assign(game, { twist, calm, bones: false });
   game.lineUp('bruiser');
   game.begin(1);
   game.race.clock = 0;
@@ -69,15 +69,17 @@ describe('twists', () => {
       Object.assign(game, { drivers: [] });
       game.race.clock = 0;
       run(game, 0.1);
-      const { twists, drops } = game.bout!;
-      game.bout!.left = 72.1;
+      const twists = game.bout!.twists;
+      const bone = game.bout!.bone!;
+      game.bout!.left = bone.next = 72.1;
       run(game, 0.3);
-      expect(drops.prize).not.toBe(null);
+      expect(bone.out).toBe(true);
       while (game.bout!.left > goes) {
         run(game, 0.5);
         expect(twists.on).toBe(null);
       }
-      game.world.remove(drops.prize!);
+      // it is out of the way, and the next one is not due yet
+      Object.assign(bone, { state: 'none', next: 0 });
       run(game, 5);
       expect(twists.on).toBe(null);
       run(game, 2);

@@ -239,7 +239,7 @@ export class Look {
     const { game, fish } = this;
     const { bait, does, t, bx, by, holder } = fish;
     const { fx, time, world } = game;
-    if (bait === 'gone') {
+    if (bait === 'gone' || game.bout?.bone) {
       this.splashed = false;
       return;
     }

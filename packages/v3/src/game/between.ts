@@ -83,6 +83,7 @@ export class Between {
     for (const { flies } of arms['balls']['all']) if (flies) does(flies);
     this.game['lobs']['all'].forEach(does);
     this.game.bout?.throws.all.forEach(does);
+    if (this.game.bout?.bone?.out) does(this.game.bout.bone);
   }
 
   private note(o: object, keys: readonly string[], n: number): void {

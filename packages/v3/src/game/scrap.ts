@@ -1,25 +1,32 @@
 import { cube, pow, sq } from '../engine/exact';
 import type { Vec3 } from '../engine/math';
 import type { Camera, Renderer } from '../engine/renderer';
+import { AS_IT_IS, lootOn, type Loot } from '../fx/loot';
 import { pulled } from '../fx/pulls';
 import type { Arena, Home } from '../world/pitch';
 import { EARTH, type Air } from '../world/air';
 import { HIGHEST } from '../world/ground';
 import type { Solid, Told } from '../world/solid';
+import { worldOf } from '../world/worlds';
 import type { Game } from './game';
 import { LIGHTS, Planet } from './planet';
 import { EDGE } from './seats';
+import { tinted, type Dye } from './sides';
 import type { Vehicle } from './vehicle';
 
 export { EDGE };
 /** How many there may be at once, those in the domes among them. */
 const MOST = 12000;
 /** How many cubes there are in a thing goes by how much of it one sees: by its blocks to the two
- * thirds, so many of that. A crate has 36 of them, a house near three hundred. */
-const WORTH = 0.056;
+ * thirds, so many of that. A crate has 50 of them, a house more than four hundred. More of it, and fewer things
+ * are enough: there were twice as many, each worth less, and one came down again every other second. */
+const WORTH = 0.08;
 /** Seconds one lies about outside the domes until it is gone, and for how many at the end of that it
  * gets smaller; and how many are looked at in a step. */
 const STAYS = { for: 28, fades: 2.5, looks: 200 } as const;
+/** From so far off to so far off all of those that lie there but one in so many get small, and that one
+ * gets so much bigger: from afar one sees where there are some, and no field of specks. */
+const SPECKS = { from: 520, to: 980, of: 3, big: 1.6 } as const;
 /** How far off a magnet reaches, how much further for each block that the pile on it does, and how
  * much further up and down; and how far off one that is on its way is let go again. */
 export const MAGNET = { reach: 150, grows: 0.9, over: 40, lets: 330 } as const;
@@ -126,6 +133,8 @@ export class Scrap {
   }
   /** What has been brought home into each of the domes. */
   readonly planets: readonly Planet[];
+  /** What loose ones look like here. */
+  private readonly sweet: Loot;
   /** How many there are, but for those. */
   n = 0;
 
@@ -145,6 +154,8 @@ export class Scrap {
     this.lumpsWide = (this.wide >> HEAP) + 1;
     this.lumps = new Uint16Array(this.lumpsWide * ((this.deep >> HEAP) + 1));
     this.planets = homes.map((h, k) => new Planet(game, h, k, LIGHTS[k]!));
+    const { loot } = worldOf(game.world.name);
+    this.sweet = loot ? lootOn(loot) : AS_IT_IS;
     this.clear();
   }
 
@@ -961,13 +972,14 @@ export class Scrap {
   // ---- the picture
 
   draw(r: Renderer, { at, heading = 0, away, tilt }: Camera): void {
-    const { time, bout, vehicles } = this.game;
-    const hues = vehicles.map((v) => bout?.colour(v) ?? 0);
+    const { time, vehicles, sides, clearer } = this.game;
+    const dyes = vehicles.map((v) => sides.of(v));
     const { cubes } = r;
     const fx = Math.sin(heading);
     const fy = Math.cos(heading);
     // what is behind the eye need not be sent
     const back = -away * Math.cos(tilt) - 12;
+    const loot = clearer ? this.sweet : AS_IT_IS;
     for (let i = 0; i < MOST; i++) {
       const is = this.is[i]!;
       if (is === Is.Gone) continue;
@@ -976,19 +988,41 @@ export class Scrap {
       const far = (x - at[0]) * fx + (y - at[1]) * fy - back;
       if (far < 0) continue;
       const own = this.own[i]!;
+      const lies = is === Is.Lying;
+      // what is somebody's is in their colour, and all else in those of what is to be had
+      const dye = this.dyed(i, is, dyes);
+      const m = dye ? tinted(dye, this.m[i]!) : loot.of[this.m[i]!]!;
+      const [shines, tone] = dye ? [0, own & 3] : [loot.shines, loot.tones[own & 3]!];
       if (is === Is.Pulled) {
-        const [m, hue] = [this.m[i]!, hues[this.by[i]!]!];
         const [vx, vy, vz] = [this.vx[i]!, this.vy[i]!, this.vz[i]!];
-        pulled(cubes, x, y, this.z[i]!, vx, vy, vz, sizeOf(own), m, own, hue, far);
+        pulled(cubes, x, y, this.z[i]!, vx, vy, vz, sizeOf(own), m, shines, tone, own, far);
         continue;
       }
-      const lies = is === Is.Lying;
       const turn = lies ? (own - 128) * 0.0022 : own + time * (3 + (own & 3));
       const tip = lies ? 0 : own + time * (4 + ((own >> 2) & 3));
       const stays = lies ? this.since[i]! + STAYS.for - time : STAYS.fades;
-      const big = sizeOf(own) * Math.max(0.1, Math.min(1, stays / STAYS.fades));
-      cubes.add(x, y, this.z[i]!, big, turn, tip, this.m[i]!, 0, own & 3);
+      let big = sizeOf(own) * Math.max(0.1, Math.min(lies ? loot.lies : 1, stays / STAYS.fades));
+      if (lies && clearer && far > SPECKS.from) {
+        const t = Math.min(1, (far - SPECKS.from) / (SPECKS.to - SPECKS.from));
+        big *= own % SPECKS.of ? 1 - t : 1 + t * (SPECKS.big - 1);
+        if (big < 0.5) continue;
+      }
+      cubes.add(x, y, this.z[i]!, big, turn, tip, m, shines, tone);
     }
+  }
+
+  /** In whose colour one is: of whoever pulls it, of the side in whose dome it is, or yet of whoever
+   * has just lost it, as long as it flies. What lies about is nobody's. */
+  private dyed(i: number, is: Is, dyes: readonly (Dye | null)[]): Dye | null {
+    if (is === Is.Pulled) return dyes[this.by[i]!]!;
+    const { game } = this;
+    if (this.home[i]! >= 0) return game.sides.home(this.home[i]!);
+    if (is === Is.Lying || this.until[i]! < game.time) return null;
+    const whose = this.whose[i]!;
+    if (whose >= 0) return dyes[whose] ?? null;
+    // out of a planet it was the other side's than whoever's it is now
+    const by = game.vehicles[this.owed[i]!];
+    return whose === PLANETS && by ? game.sides.home(1 - by.team) : null;
   }
 }
 

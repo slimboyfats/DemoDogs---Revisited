@@ -115,7 +115,7 @@ const LIST: Readonly<Record<Sort, readonly Row[]>> = {
     ['RAY GUN', 'Ram the rocket', 'liftoff'],
     ['CLOWN HORN', 'Roll the giant wheel', 'rolls'],
     ['STEAM WHISTLE', 'Rob the gold train', 'rob'],
-    ['SLEIGH BELLS', 'Take the golden fish', 'bait'],
+    ['SLEIGH BELLS', 'Take the golden bone on the lake', 'bait'],
     ['FANFARE', 'Finish a cup', 'cup'],
     ['RUBBER DUCK', 'Play a round', 'round'],
   ],

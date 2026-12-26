@@ -81,6 +81,8 @@ export class Crates {
   readonly all: Crate[] = [];
   private rows = 0;
   private half: number = HALF;
+  /** Whether those of an arena have a light about them: by day that washes out what is on them. */
+  glows = false;
   /** Where along the road there is nothing more to come, if that is so anywhere. */
   private end: number | null = null;
   private readonly looks: Readonly<Record<Cargo, Handle>>;
@@ -296,7 +298,8 @@ export class Crates {
       );
       if (k !== 1) for (let i = 0; i < 12; i++) m[i]! *= k;
       r.draw(this.looks[c.what], m);
-      if (this.half > HALF) r.halos.add(c.x, c.y, c.z, 62 * k, 0, 0, M.petalYellow, 0.17);
+      if (this.glows && this.half > HALF)
+        r.halos.add(c.x, c.y, c.z, 62 * k, 0, 0, M.petalYellow, 0.17);
     }
   }
 }

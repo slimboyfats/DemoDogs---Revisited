@@ -51,7 +51,7 @@ export class RigPart extends Solid {
     model: Model,
     readonly part: Part,
     readonly on: RigPart | null,
-    readonly frames: readonly Handle[],
+    public frames: readonly Handle[],
   ) {
     super(model, translation(0, 0, 0));
   }
@@ -76,6 +76,14 @@ export class Rig {
 
   part(name: string): RigPart {
     return this.named.get(name)!;
+  }
+
+  /** All of it is painted in another way. */
+  wears({ models, frames }: Stock): void {
+    for (const [i, p] of this.parts.entries()) {
+      p.wears(models[i]!);
+      p.frames = frames[i]!;
+    }
   }
 
   /** Where nobody shoots, cars come without their guns. */

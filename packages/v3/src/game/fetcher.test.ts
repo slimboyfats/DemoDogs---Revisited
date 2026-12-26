@@ -107,7 +107,7 @@ describe('two of them, and whoever drives', () => {
   const places: [number, number][] = [];
   game.world.near(0, 0, 1700, (s) => {
     const near = places.some(([x, y]) => Math.hypot(s.x - x, s.y - y) < 160);
-    if (!near && !game.bout!.rim(s) && game.bout!.scrap.worth(s) > 90) places.push([s.x, s.y]);
+    if (!near && !game.bout!.rim(s) && game.bout!.scrap.worth(s) > 130) places.push([s.x, s.y]);
   });
 
   it('nose to nose and neither gets on, they let go of each other', () => {
@@ -192,7 +192,7 @@ describe('two of them, and whoever drives', () => {
       }
       return homes / places.length;
     };
-    const [few, much] = [goes(150), goes(1100)];
+    const [few, much] = [goes(150), goes(1600)];
     expect(few).toBeLessThan(0.5);
     expect(much).toBeGreaterThan(0.8);
   });

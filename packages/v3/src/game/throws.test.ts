@@ -115,8 +115,10 @@ describe('a pile on its way out', () => {
     const me = set(300);
     const [foe, keeps] = at(me, 300);
     flips({}, foe, keeps);
-    goes(1.6, {}, foe, keeps);
+    // (soon after that they are among the houses, where there is more to be had)
+    goes(0.7, {}, foe, keeps);
     expect(foe.load!.n).toBeLessThan(160);
+    goes(0.9, {}, foe, keeps);
     expect(me.load!.n).toBeGreaterThan(400);
     expect(foe.alive).toBe(true);
   });
@@ -432,7 +434,7 @@ test('all of it is the same on every phone', () => {
     };
     // everybody has somebody right before them
     for (const [k, v] of game.vehicles.entries())
-      Object.assign(v, { x: (k % 4) * 160 - 300, y: k < 4 ? 300 : 900, a: k < 4 ? 1.57 : -1.57 });
+      Object.assign(v, { x: (k % 3) * 160 - 160, y: k < 3 ? 300 : 760, a: k < 3 ? 1.57 : -1.57 });
   });
   expect(n).toBeGreaterThan(2);
   expect(new Set(one).size).toBe(one!.length);

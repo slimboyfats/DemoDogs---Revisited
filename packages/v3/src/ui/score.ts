@@ -29,6 +29,10 @@ const FLASH = {
 } as const;
 type Flash = keyof typeof FLASH;
 const AGAIN = 0.42;
+/** How many were taken out of one's own planet is said by a number beside its count, and by nothing else
+ * where rounds are easy to follow (`Game.calms`): from so many cubes on, all that goes within `joins`
+ * seconds of the last as one, and it stands there for `lasts`. It comes with a hop and goes softly. */
+const LOST = { least: 150, joins: 1.2, lasts: 2.6, hops: 0.16, big: 1.35, fades: 0.35 } as const;
 /** What goes on just now, and will be over in a moment, beside it or under it: a tab with a line that
  * runs out. */
 const TAB = {
@@ -46,6 +50,7 @@ const [dark, white, yellow, red] = [
   ...['#ffffff', YELLOW, '#ff3b30'].map((c) => tint(c)),
 ] as [number, number, number, number];
 const INK = '#14213f';
+const MINUS = '\u2212';
 const out = tint('#e0331f');
 
 const minutes = (s: number): string => {
@@ -79,6 +84,9 @@ class Half {
   /** Since when each of them goes on, in the game's own time. */
   private readonly since: Record<Flash, number> = { up: -9, down: -9, takes: -9 };
   private next = 0;
+  /** How many went from it one lot after another, and when the last of them did. */
+  private less = 0;
+  private went = -9;
   /** How big it is, how fast it grows, and how big it is to be. */
   private size = 1;
   private speed = 0;
@@ -88,7 +96,7 @@ class Half {
   /** Nothing of the round before is left. */
   begins(color: number): void {
     this.color = color;
-    [this.n, this.says, this.next] = [0, '0', 0];
+    [this.n, this.says, this.next, this.less, this.went] = [0, '0', 0, 0, -9];
     Object.assign(this.since, { up: -9, down: -9, takes: -9 });
     [this.size, this.speed, this.aim, this.crown] = [1, 0, 1, false];
   }
@@ -99,9 +107,19 @@ class Half {
     this.n = n;
     this.says = thousands(n);
     // (all of it goes only as another round begins)
+    if (n && n < before) {
+      this.less = (time - this.went < LOST.joins ? this.less : 0) + before - n;
+      this.went = time;
+    }
     if (!n || time < this.next) return;
     this.next = time + AGAIN;
     this.since[n > before ? 'up' : 'down'] = time;
+  }
+
+  /** How many went just now, if they are worth telling of, and for how long that has been said. */
+  lost(time: number): readonly [n: number, since: number] {
+    const since = time - this.went;
+    return [this.less >= LOST.least && since < LOST.lasts ? this.less : 0, since];
   }
 
   /** Whether it has the crown now; `first`: nobody had it before. */
@@ -174,6 +192,8 @@ export class Score {
   /** Which of the two has the crown, and when it was last seen to. */
   private first = -1;
   private last = 0;
+  /** Whether it says how many were taken out of one's own planet. */
+  private loses = false;
   private readonly twice: Print;
 
   constructor(
@@ -183,7 +203,8 @@ export class Score {
     this.twice = ink.word('\u00d72', 'twice', WHITE);
   }
 
-  begins(bout: Bout, team: number): void {
+  begins(bout: Bout, team: number, loses: boolean): void {
+    this.loses = loses && bout.teams;
     for (const [i, h] of this.halves.entries())
       h.begins(tint(TEAMS[i ? 1 - team : team]?.color ?? WHITE));
     this.first = -1;
@@ -246,8 +267,32 @@ export class Score {
     ink.number(this.clock, 'clock', begin, base, this.late ? yellow : white);
     if (twice) signs.stamp(this.twice, begin + says - this.twice.on, base);
     this.tab(from, from + all * big, at.top, high);
+    if (this.loses) this.lost(from, from + all * big, at.top, high);
     // names keep off all of that
     tops.spans('#score', from, from + all * big);
+  }
+
+  /** How many were just taken out of one's own planet: left of it, or under it where the page is higher
+   * than wide, beside what goes on just now. */
+  private lost(left: number, right: number, top: number, high: number): void {
+    const { ink } = this;
+    const { signs, big, time } = ink;
+    const [n, since] = this.halves[0].lost(time);
+    if (!n) return;
+    const [text, base] = [String(n), TAB.high / 2 + DOWN * highOf('price')];
+    const wide = ink.broad(text, 'price', MINUS) + TAB.side * 2;
+    const hop = 1 + (LOST.big - 1) * Math.max(0, 1 - since / LOST.hops);
+    const much = Math.min(1, (LOST.lasts - since) / LOST.fades);
+    const under = innerHeight > innerWidth;
+    const beside = this.twist ? (this.twist.on + wide) / 2 + TAB.side + TAB.by : 0;
+    const x = under
+      ? (left + right) / 2 + (TAB.aside + beside) * big
+      : left - (TAB.by + TAB.crown + wide / 2) * big;
+    // it hops about its own middle
+    signs.at(x, top + (under ? high + TAB.under : 0) * big, big * hop, 0, much);
+    const over = under ? 0 : TAB.round;
+    signs.box(-wide / 2, -over, wide, TAB.high + over, TAB.round, red);
+    ink.number(text, 'price', TAB.side - wide / 2, base, white, MINUS);
   }
 
   /** What goes on just now: right of it, or under it where the page is higher than wide. */

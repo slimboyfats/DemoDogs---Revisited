@@ -15,7 +15,7 @@ import { TOPS, type Sign } from '../models/signs';
 import { isPainted, thing } from '../work/shelf';
 import type { Game } from './game';
 import type { Kin, Make } from './garage';
-import { HATS, NOTHING, TRAILS, type Hat, type Paint, type Sort, type Wear } from './prizes';
+import { HATS, NOTHING, type Hat, type Paint, type Sort, type Wear } from './prizes';
 import type { Vehicle } from './vehicle';
 
 /** The top of a dog's head, in the blocks of what is seen of it. */
@@ -41,8 +41,9 @@ const SITS: Readonly<Record<Hat | Sign, Vec3>> = { ...HEADS, ...TOPS };
 const BIG = 1.3;
 /** How fast a propeller turns by itself, and how much faster for each block a second. */
 const WHIRLS = { idle: 5, by: 0.085 } as const;
-/** How many of the others wear a hat, and how many of those leave something behind them. */
-const DRESSED = { hat: 0.42, trail: 0.6 } as const;
+/** How many of the others wear a hat. None of them leaves anything behind it but its fire: that is in
+ * the colour of its side, and is to be seen. */
+const DRESSED = 0.42;
 
 /** What a trail is like is shown where its vehicle stands: for so many seconds it comes out behind it
  * as if that shot off, so many times a second and so fast. */
@@ -104,13 +105,8 @@ export class Finery {
         if (paint && (!pool.many || isPainted(m, paint))) this.coats.set(m, paint);
         return;
       }
-      if (dice(i, races, 3) >= DRESSED.hat) return;
-      const trail = dice(i, races, 7) < DRESSED.trail;
-      this.dealt.set(m, {
-        ...NOTHING,
-        hat: hats[(i * 5 + races) % hats.length]!,
-        trail: trail ? TRAILS[(i * 3 + races) % TRAILS.length]! : null,
-      });
+      if (dice(i, races, 3) < DRESSED)
+        this.dealt.set(m, { ...NOTHING, hat: hats[(i * 5 + races) % hats.length]! });
     });
   }
 
@@ -156,7 +152,7 @@ export class Finery {
     if (sort === 'horn') this.game.honk(me);
     if (sort !== 'trail' || !this.mine.trail) return;
     this.shown = this.puffs = 0;
-    ring(fx, this.mine.trail, tailOf(me, 0));
+    ring(fx, this.mine.trail, tailOf(me, 0, this.game.sides.smoke(me)));
     this.game.noise('boost', me.x, me.y, 0.7);
   }
 
@@ -166,7 +162,7 @@ export class Finery {
     this.shown += this.dt;
     const [c, s] = [Math.cos(me.a), Math.sin(me.a)];
     for (; trail && this.puffs < this.shown * SHOWS.every; this.puffs++) {
-      const tail = tailOf(me, this.puffs);
+      const tail = tailOf(me, this.puffs, this.game.sides.smoke(me));
       const back = (this.puffs / SHOWS.every) * SHOWS.fast;
       leaves(fx, trail, { ...tail, x: tail.x - c * back, y: tail.y - s * back });
     }

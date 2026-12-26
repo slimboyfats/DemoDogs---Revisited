@@ -108,9 +108,9 @@ export const STAND = { rows: 6, long: 208, front: 14, deep: 14 + 6 * SEAT.deep +
 
 /** Its blocks of benches, from where to where along it, and their colour: between them one goes up. */
 export const BENCHES = [
-  [4, 58, M.red],
-  [74, 134, M.white],
-  [150, 204, M.blue],
+  [4, 58, M.bench],
+  [74, 134, M.bench],
+  [150, 204, M.bench],
 ] as const;
 
 /** Where someone stands on the stand: `row` from the front, `x` along it. */
@@ -126,9 +126,9 @@ export function stand(): Volume {
   const high = 15 + rows * SEAT.high + 12;
   const v = new Volume(long, deep, high + 6);
   // the wall in front and the walk behind it; the one at the back with its posts
-  v.box(0, 0, 0, long, 5, 15, M.navy).box(0, 0, 15, long, 5, 17, M.white);
+  v.box(0, 0, 0, long, 5, 15, M.tealDark).box(0, 0, 15, long, 5, 17, M.white);
   v.box(0, 5, 0, long, front, 12, M.stone);
-  v.box(0, back, 0, long, deep, high, M.navy);
+  v.box(0, back, 0, long, deep, high, M.tealDark);
   for (let x = 0; x < long; x += 26) v.box(x, back, 0, x + 2, deep, high, M.steelDark);
   for (let row = 0; row < rows; row++) {
     const y = front + row * SEAT.deep;
@@ -177,7 +177,7 @@ export function stand(): Volume {
     }
   write('DEMODOGS', 2, (u, w) => {
     const x = Math.round(long / 2 - 47) + u;
-    v.box(x, 0, 3 + w, x + 1, 1, 4 + w, M.yellow);
+    v.box(x, 0, 3 + w, x + 1, 1, 4 + w, M.white);
   });
   write('WOOF', 1, (u, w) => {
     v.set(14 + u, 0, 5 + w, M.white);
@@ -226,10 +226,10 @@ export function arrows(right: boolean): Volume {
 }
 
 /** Someone who came to watch: a dog on its hind legs in a shirt. Facing +x; `up`: paws in the air. */
-export function fan(look: DogLook, shirt: number, up: boolean): Volume {
+export function fan(look: DogLook, shirt: number, up: boolean, legs: number = M.denim): Volume {
   const v = new Volume(9, 13, 21);
   const c = 6.5;
-  v.pair(2, 0.5, 0, 6, 3.5, 5, M.denim);
+  v.pair(2, 0.5, 0, 6, 3.5, 5, legs);
   v.box(2, 3, 5, 6, 10, 11, shirt);
   // the paws
   if (up) v.pair(3, 3.5, 8, 5, 5.5, 17, shirt).pair(3, 3.5, 16, 5, 5.5, 18, look.fur);
@@ -253,6 +253,16 @@ export const FANS: readonly DogLook[] = [
   { fur: M.white, mask: M.furLight, ears: M.black, scarf: M.red },
   { fur: M.furDark, mask: M.fur, ears: M.black, scarf: M.red },
   { fur: M.steelDark, mask: M.white, ears: M.coal, scarf: M.red },
+];
+
+/** Those who sit in the stands, whom one is not to look at all the time: none of them has a coat much
+ * darker than the next one's. */
+export const WATCHERS: readonly DogLook[] = [
+  { fur: M.fur, mask: M.furLight, ears: M.wood, scarf: M.red },
+  { fur: M.furLight, mask: M.white, ears: M.fur, scarf: M.red },
+  { fur: M.white, mask: M.furLight, ears: M.fur, scarf: M.red },
+  { fur: M.wood, mask: M.furLight, ears: M.woodDark, scarf: M.red },
+  { fur: M.stone, mask: M.white, ears: M.stoneDark, scarf: M.red },
 ];
 
 /** What is shot out of a rocket launcher, its nose at the far end. */
