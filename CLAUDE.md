@@ -902,7 +902,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   washed all out and had the haze begin twice as near, and Joel said "things dont look good unless im close to it". So whoever changes a
   floor, a stand or a `haze` holds it against the game that is on the web, at his phone's size, in all five arenas, far things first
   (`moods.mjs` there, and `afar.py` in `tools/w/far` for how much colour and contrast is left of them).
-  What is there for show alone is small, soon gone, and the less the less it
+  What is there for show alone is few, soon gone, and the less the less it
   matters there (`matters`): throw it by `fx.air` and `fx.bit` (`LESS`, `CRUMBS` in fx/effects.ts). `?clear=none`: none of what is decided as it
   is drawn. Judge a change by where the eye goes in whole rounds, busy moments above all, and by how loud a bare floor is: a tenth of it as in
   the stadium, never over a seventh (`see.mjs`, `pull.py`, `floors.mjs` in `tools/w/six/picture` of the shared folder).
@@ -987,6 +987,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   is handed to the chip (`r.upload(mesh, passes, 'arms-spike')`), or that alone stays coarse; whoever has another one stand there for a
   moment hands its `Look` to `Fines.stands` (`Swaps.looks`). Nobody sees one turn into the other, so ask in time (`readies`, `soon`, `may`,
   `sits`); one builder makes it all (`sculptor` in work/pool.ts).
+- **What one smashes in a V3 arena goes to big blocks of itself, and what one drives through falls open** (`?burst=none`: neither). Small things go to 4 to 12
+  blocks that tumble on with whoever hit them (game/bursts.ts; the builders cut up one of each kind as a round begins, so a new thing needs nothing for it). A house
+  splits in two along the way one goes in, as a log does under an axe, and both halves fall out to the sides with their rooms in them (game/splits.ts, engine/cleave.ts), if
+  that hole is enough to bring it down: the rules let it stand for .4 s yet, and by then one is long past. It is looks alone (`chance`, never `roll`): what there is to get, and
+  when, goes by the rules, and a round is the same with and without. Crumbs, panes and ice are few and big (`CRUMBS`, `PANES`): small ones are grit. Judge it by films from
+  where one sits, each .05 s: one's own vehicle in sight all the way, nothing big before the eye, and all of it gone within two seconds.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

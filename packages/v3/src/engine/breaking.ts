@@ -162,7 +162,7 @@ export function takeOut(v: Volume, { at: [x, y, z], size: [a, b, c], cells }: Bi
 }
 
 /** The cells listed, cut out into a volume of their own. */
-function cutOut(v: Volume, list: Int32Array | readonly number[]): Bit {
+export function cutOut(v: Volume, list: Int32Array | readonly number[]): Bit {
   const lo = [Infinity, Infinity, Infinity];
   const hi = [0, 0, 0];
   const layer = v.sx * v.sy;
@@ -280,7 +280,7 @@ function rests(row: Int32Array, need: number, c: number): boolean {
  * (`bears`: how many blocks each block can carry), or its load leans out over what is left. 0 where
  * it holds.
  */
-function snaps(v: Volume, part: Int32Array, bears: number): number {
+export function snaps(v: Volume, part: Int32Array, bears: number): number {
   const { sx, sy, sz } = v;
   const layer = sx * sy;
   // the blocks of each level, by how far they are along it and across it; a pane bears nothing
@@ -339,7 +339,8 @@ export function carries(v: Volume, frail: number): number {
  * Look a thing over after it was hit: what hangs on nothing comes away, and what stays is meshed
  * again. The volume handed over loses what came away. Less than `crumb` blocks are crumbs. With
  * `bears` what stands comes down too, where it is too weak for what rests on it; `propped`: not
- * yet, it is only told that it will.
+ * yet, it is only told that it will. Only what is under the level `under` is seen of it any more, if
+ * that is not 0 (engine/cleave.ts).
  */
 export function settle(
   v: Volume,
@@ -348,6 +349,7 @@ export function settle(
   crumb = CRUMB,
   bears = 0,
   propped = false,
+  under = 0,
 ): Broken {
   const { held, loose } = parts(v, root);
   let weak = 0;
@@ -366,6 +368,7 @@ export function settle(
   }
   spent(...held, ...loose);
   const weight = weigh(v);
+  if (under) v.cells.fill(0, v.index(0, 0, Math.min(v.sz, under)));
   return {
     mesh: weight.count ? meshVolume(v) : null,
     rough: weight.count && coarse ? meshVolume(v.coarse(coarse), { plain: true }) : null,

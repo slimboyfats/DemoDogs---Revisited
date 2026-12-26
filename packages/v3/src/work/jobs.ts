@@ -1,5 +1,6 @@
 import { landOf, type Hills } from '../engine/afar';
 import { settle, shatter, type Bit, type Broken, type Root } from '../engine/breaking';
+import { chops, cleave, type Cleft, type Way } from '../engine/cleave';
 import { meshVolume, type Mesh } from '../engine/mesher';
 import { rowsOf, type Rows } from '../engine/plain';
 import { distant, shaped, type Distant, type Shaped } from '../engine/shaped';
@@ -67,8 +68,13 @@ export type Job =
       crumb: number;
       bears: number;
       propped: boolean;
+      under: number;
     }
   | { kind: 'shatter'; cells: Uint8Array; size: Size; n: number; seed: number }
+  /** What a thing looks like that somebody goes right through (game/splits.ts). */
+  | { kind: 'cleave'; cells: Uint8Array; size: Size; way: Way; bears: number }
+  /** What one goes to that is smashed (game/bursts.ts): about so many blocks. */
+  | { kind: 'chop'; cells: Uint8Array; size: Size; n: number }
   /** Lay in what is needed for a world, the `n`th thing of that (stock.ts); only a builder has a
    * cellar. */
   | { kind: 'stock'; world: WorldName; n: number };
@@ -95,6 +101,8 @@ export interface Done {
   lot: { readonly squares: readonly SquareMade[] };
   settle: Broken;
   shatter: { readonly bits: readonly Bit[] };
+  cleave: { readonly cleft: Cleft | null };
+  chop: { readonly bits: readonly Bit[] };
   /** Of how many, and whether it lies there now. */
   stock: { readonly many: number; readonly kept: boolean };
 }
@@ -208,9 +216,14 @@ export function work<J extends Job>(job: J): Done[J['kind']] {
           job.crumb,
           job.bears,
           job.propped,
+          job.under,
         );
       case 'shatter':
         return { bits: shatter(volumeOf(job.cells, job.size), job.n, job.seed) };
+      case 'cleave':
+        return { cleft: cleave(volumeOf(job.cells, job.size), job.way, job.bears) };
+      case 'chop':
+        return { bits: chops(volumeOf(job.cells, job.size), job.n) };
       case 'stock':
         return { many: 0, kept: false };
     }
@@ -257,7 +270,13 @@ export function owned(done: Done[Job['kind']]): ArrayBuffer[] {
     if (done.seats) for (const l of listsOf(done.seats)) out.push(l.buffer as ArrayBuffer);
   } else if ('soil' in done) square(done);
   else if ('squares' in done) done.squares.forEach(square);
-  else {
+  else if ('cleft' in done) {
+    mesh(done.cleft?.stump);
+    for (const half of done.cleft?.halves ?? []) {
+      if (half) give(half.cells);
+      mesh(half?.mesh);
+    }
+  } else {
     for (const b of done.bits) {
       give(b.cells);
       mesh(b.mesh);

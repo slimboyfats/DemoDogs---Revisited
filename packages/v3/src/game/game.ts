@@ -34,6 +34,7 @@ import { GARAGE, type Kin, type Make } from './garage';
 import { Feud, type Grudges } from './feud';
 import { evened, fieldOf } from './field';
 import { Finery } from './finery';
+import { Bursts } from './bursts';
 import { besides, Fines, HATTED, lookOf, lookOn, type Look } from './fines';
 import { Freezes } from './freezes';
 import { Healing } from './healing';
@@ -52,6 +53,7 @@ import { Race, type Entry } from './race';
 import type { RigPart, Stock } from './rig';
 import { shades } from './shade';
 import { Sides } from './sides';
+import { Splits } from './splits';
 import { CUTS, Stacks } from './stacks';
 import { Starts } from './starts';
 import { called, Stocks } from './stocks';
@@ -471,6 +473,9 @@ export class Game {
   }[] = [];
   readonly errands: Errands;
   readonly mender: Mender;
+  /** What one sees of it when something small is smashed, and something big driven through. */
+  readonly bursts: Bursts;
+  readonly splits: Splits;
   private readonly healing: Healing;
   /** Those that are put together before one's eyes. */
   readonly swaps: Swaps = new Swaps(
@@ -590,6 +595,7 @@ export class Game {
         p.vy = (v?.vy ?? whole.vy ?? 0) + from.blowY * light;
         p.vz = v ? 40 : (whole.vz ?? 0);
         if (p.bulk > SLAB) this.noise('crack', p.px, p.py, Math.min(1, p.bulk / 60000));
+        this.splits.falls(from, p);
         let k = (light * 1.57) / Math.max(14, p.reach);
         if (kind.snaps && p.bulk > SLAB) {
           // a tree does not sit down on its stump again: it goes right over
@@ -603,7 +609,10 @@ export class Game {
         if (this.chance() < 0.5) this.fx.chip(x, y, z, m);
         this.bout?.scrap.drops(from, x, y, z, m);
       },
+      (s) => this.splits.stands(s),
     );
+    this.bursts = new Bursts(this, r, pool);
+    this.splits = new Splits(this, r, pool);
     this.bullet = r.upload(thing('round').mesh, PASS.picture);
     this.rocket = r.upload(thing('rocket').mesh, PASS.picture | PASS.sun);
     this.slug = r.upload(thing('round-slug').mesh, PASS.picture | PASS.sun);
@@ -960,6 +969,7 @@ export class Game {
     for (const v of this.vehicles) for (const q of v.rig.parts) q.free(this.r);
     this.vehicles.length = 0;
     this.sweep();
+    this.bursts.leaves();
     this.world.leave();
     this.world = world;
     this.fx.dusts = worldOf(world.name).dust ?? PALE;
@@ -996,6 +1006,7 @@ export class Game {
     const { bout, vehicles } = this;
     if (!this.party) this.days.passes(this.world.name);
     if (!bout) return;
+    this.bursts.readies();
     const bare = this.lacks('arms');
     if (bare) this.crates.none();
     else if (this.calms) this.crates.reset(CALM_ARMS);
@@ -1032,6 +1043,8 @@ export class Game {
     for (const l of [fx, tracks, mender, errands, healing, mines, ruins, rolling, veil, arms, lobs])
       l.clear();
     this.shows.clear();
+    this.bursts.clear();
+    this.splits.clear();
     this.flared.clear();
     this.freezes.clear();
     this.time = 0;
@@ -1303,6 +1316,7 @@ export class Game {
     // what is only there to be looked at goes in steps twice as long
     if (tick % 2) {
       this.ruins.step();
+      this.splits.step();
       this.arms.step(this.dt * 2);
       this.lobs.step(this.dt * 2);
       this.fx.step(this.dt * 2);
@@ -2145,7 +2159,9 @@ export class Game {
     if (s.gone) return;
     if (by) s.by = this.who(by);
     this.bout?.scrap.all(s, 0, 0);
-    this.ruins.bits(s, 0, 0, 1.7);
+    const on = this.vehicles[s.by];
+    const seen = this.bursts.goes(s, (on?.vx ?? 0) * 0.5, (on?.vy ?? 0) * 0.5);
+    if (!seen) this.ruins.bits(s, 0, 0, 1.7);
     this.world.remove(s);
     s.gone = true;
     if (s.model.kind.sparks) this.shows.lets(s.x, s.y, s.z + 20);
@@ -2946,9 +2962,9 @@ export class Game {
     if (v.flying) return;
     const slip = Math.min(1, Math.max(0, Math.abs(v.aside) - 26) / 150);
     const much = Math.max(slip, v.braking && v.ahead > 60 ? 0.4 : 0, v.whips ? 0.6 : 0);
-    const rolls = Math.max(0, v.speed - 90) * 0.00045;
+    const rolls = Math.max(0, v.speed - 90) * 0.00012;
     for (const f of v.spec.feet) {
-      if (this.chance() > (much ? 0.12 + much * 0.5 : f.x > 0 ? 0 : rolls)) continue;
+      if (this.chance() > (much ? 0.04 + much * 0.13 : f.x > 0 ? 0 : rolls)) continue;
       const [x, y] = at(f.x, f.y);
       scrapes(this.fx, x, y, v.z, v.vx, v.vy, much);
     }
@@ -3112,6 +3128,8 @@ export class Game {
     this.bout?.draw(r, area, cam);
     this.podium?.draw(r);
     this.pieces.draw(r, eye);
+    this.splits.draw();
+    this.bursts.draw(eye);
     for (const s of this.shots) this.streak(s);
     for (const j of this.jumpers) {
       const swing = Math.sin(j.age * 2.6) * 0.16;
