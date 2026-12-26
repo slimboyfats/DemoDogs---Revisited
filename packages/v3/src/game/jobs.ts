@@ -19,14 +19,16 @@ const LIKES: Readonly<Record<Job, Readonly<Partial<Record<Doing, number>>>>> = {
 };
 /** And how much more somebody who drives is, than to one without a job: it is nearly always the same one who comes at
  * them. */
-const PEOPLE: Readonly<Record<Job, number>> = { hunter: 1.7, thief: 0.05, guard: 0.05 };
+const PEOPLE: Readonly<Record<Job, number>> = { hunter: 2, thief: 0.05, guard: 0.05 };
 /** A guard has nothing to do further than `far` from the middle of its dome: that is worth only so much of it. Whoever
  * of the others is no further off than `near` is what it is there for, so many times as much. */
 const STAYS = { far: 1500, much: 0.12, near: 1050, keen: 3.2 } as const;
 /** Once it has been in there a thief has something else to do, for so many seconds where both sides have as much: for up
  * to `most` where its own is far ahead, and for less where that is behind (`Evens.raids`). Less: it robs one all the
- * time. With no more of a rest than the others have it came every 27 seconds, and that lost a new driver their round. */
-const STEALS = { rests: 26, most: 60 } as const;
+ * time. With no more of a rest than the others have it came every 27 seconds, and that lost a new driver their round.
+ * And as long as something great is on for all of them (`Stage.on`) it goes there only `while` as gladly: somebody who has
+ * the golden bone to look after has no eyes for a thief as well. */
+const STEALS = { rests: 20, most: 60, while: 0.1 } as const;
 
 /** What one of the others has knocked out of what people have at home is not its own until it is home with that: whoever
  * drives and strikes it on its way has all of it back at that one blow, as has the mate on their leash for them, if it is
@@ -124,11 +126,18 @@ export class Jobs {
     return job && WEARS[job];
   }
 
+  /** Whether something else is on that is for everybody; without their domes all of them rob one another. */
+  private get busy(): boolean {
+    const { stage, twists } = this.bout;
+    return this.game.calms && stage.on !== null && !twists.is('raid');
+  }
+
   /** How many times as much something is worth to one because of that, and there. */
   likes(who: number, what: Doing, x: number, y: number): number {
     const job = this.at(who);
     if (!job) return 1;
     const much = LIKES[job][what] ?? 1;
+    if (job === 'thief' && what === 'planet') return this.busy ? much * STEALS.while : much;
     if (job !== 'guard' || what === 'home' || what === 'bone') return much;
     const home = this.bout.home(this.game.vehicles[who]!)!;
     return Math.hypot(x - home.x, y - home.y) > STAYS.far ? much * STAYS.much : much;

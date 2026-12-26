@@ -332,7 +332,10 @@ export class Smash {
     if (!this.lit.has(is)) {
       this.lit.add(is);
       clap(fx, v.x - c * long, v.y - s * long, v.z + 12, v.a, v.vx, v.vy);
-      this.game.noise('boost', v.x, v.y, is === this.game.me ? 1 : 0.6);
+      const { me } = this.game;
+      // (a mate on one's line is off when one is oneself, and two claps in a row are one too many)
+      if (is === me || this.bout.wings.of(this.game.who(is)) !== me)
+        this.game.noise('boost', v.x, v.y, is === me ? 1 : 0.6);
     }
     const m = this.bout.teams ? LIGHTS[v.team]! : M.fireGold;
     for (const side of [-wide, wide])

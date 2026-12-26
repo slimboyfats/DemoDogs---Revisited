@@ -1,11 +1,19 @@
 import { expect, test } from 'vitest';
 import { LEAST, Pace, WORTH, type Speed } from './pace';
 
+/** What it had come to with one of the pictures. */
+interface Seen {
+  readonly t: number;
+  readonly rate: number;
+  readonly scale: number;
+  readonly spare: number;
+}
+
 /**
  * Some seconds in front of a screen that shows `hz` pictures a second, on a phone whose chip takes
  * `cost` milliseconds a picture at a sharpness and whose page is at work for `own`. How sharp it is
  * drawn in the end, how many a second came out over the last of them, the longest step from one
- * sharpness to the next, and how often it got less sharp.
+ * sharpness to the next, how often it got less sharp, and how it was with each picture.
  */
 function plays(
   hz: number,
@@ -17,9 +25,17 @@ function plays(
     fixed = false,
     own = (t: number): number => 2 + 0 * t,
   } = {},
-): { scale: number; rate: number; jump: number; falls: number; pace: Pace } {
+): {
+  scale: number;
+  rate: number;
+  jump: number;
+  falls: number;
+  pace: Pace;
+  seen: readonly Seen[];
+} {
   const pace = new Pace(scale, speed, fixed);
   const p = 1000 / hz;
+  const seen: Seen[] = [];
   let [last, jump, falls, worked] = [0, 0, 0, 0];
   const from = (seconds - 5) * 1000;
   // the screen asks at its own beat, but not while the page is busy or more than one picture waits
@@ -32,12 +48,17 @@ function plays(
     pace.frame(ms, worked);
     jump = Math.max(jump, Math.abs(pace.scale - was));
     if (pace.scale < was) falls++;
+    seen.push({ t, rate: pace.rate, scale: pace.scale, spare: pace.spare });
     worked = own(t);
     page = t + worked;
     chip = Math.max(chip, page) + cost(pace.scale, t);
   }
-  return { scale: pace.scale, rate: last / 5, jump, falls, pace };
+  return { scale: pace.scale, rate: last / 5, jump, falls, pace, seen };
 }
+
+/** The first picture from a moment on with which something is so. */
+const first = (l: readonly Seen[], from: number, is: (s: Seen) => boolean): number =>
+  (l.find((s) => s.t >= from && is(s))?.t ?? Infinity) - from;
 
 test('a quick phone gets the sharpest picture, as often as its screen can show one', () => {
   const { scale, rate } = plays(120, (s) => 5 * s * s);
@@ -92,6 +113,58 @@ test('nor does it try for twice as many for long, if it cannot keep up with that
 
 test('a phone that cannot is given the softest there is', () => {
   expect(plays(60, () => 60).scale).toBe(LEAST);
+});
+
+/** Too much for a hundred and twenty a second for some seconds, and not for sixty. */
+const heavy = (_: number, t: number): number => (t > 9000 && t < 14_000 ? 13 : 5);
+
+test.each([
+  ['auto', false],
+  [120, false],
+  [120, true],
+] as const)(
+  'there are half as many as soon as there is no time for all of them, %s, by hand %s',
+  (speed, fixed) => {
+    const { seen } = plays(120, heavy, { speed, fixed, scale: 1, seconds: 30 });
+    const falls = first(seen, 9000, ({ rate }) => rate < 100);
+    expect(falls).toBeLessThan(150);
+    // even ones, but for a moment every now and then in which all of them are tried again
+    const l = seen.filter(({ t }) => t > 9150 && t < 14_000);
+    expect(l.filter(({ rate }) => rate > 100).length).toBeLessThan(l.length / 8);
+    // and all of them again soon after
+    expect(first(seen, 14_000, ({ rate }) => rate > 100)).toBeLessThan(6100);
+    expect(seen.at(-1)!.rate).toBe(120);
+  },
+);
+
+test('all of them are tried again ever less often where there is never time for them', () => {
+  const { seen } = plays(120, () => 13, { scale: 1, seconds: 240 });
+  const tries = seen.filter(({ rate }, i) => i && rate > 100 && seen[i - 1]!.rate < 100);
+  expect(tries.length).toBeGreaterThan(2);
+  expect(tries.length).toBeLessThan(9);
+  const [a, b] = tries.slice(-2);
+  expect(b!.t - a!.t).toBeGreaterThan(40_000);
+});
+
+test('what can wait is less while even half as many are late, and all of it again after that', () => {
+  const { seen } = plays(60, (_, t) => (t > 9000 && t < 9400 ? 24 : 12), { scale: 1, seconds: 15 });
+  expect(Math.min(...seen.filter(({ t }) => t < 9000).map(({ spare }) => spare))).toBe(1);
+  expect(first(seen, 9000, ({ spare }) => spare < 0.5)).toBeLessThan(150);
+  expect(Math.min(...seen.map(({ spare }) => spare))).toBeGreaterThanOrEqual(0.25);
+  expect(first(seen, 9400, ({ spare }) => spare > 0.85)).toBeLessThan(1500);
+});
+
+test('a visit begins with as many as the last one ended with, unless there are to be sixty', () => {
+  const from = (speed: Speed, all: boolean): number => {
+    const pace = new Pace(1, speed);
+    // a screen that shows a hundred and twenty
+    for (let i = 0; i < 100; i++) pace.due((i * 1000) / 120);
+    pace.all = all;
+    return pace.rate;
+  };
+  expect([from('auto', true), from('auto', false), from(60, true)]).toEqual([120, 60, 60]);
+  expect(plays(120, (s) => 5 * s * s).pace.all).toBe(true);
+  expect(plays(120, (s) => 5 + 10 * s * s).pace.all).toBe(false);
 });
 
 test('a driver who asks for as many as there are gets them, at the price of sharpness', () => {

@@ -6,7 +6,6 @@ interface Part {
   top: number;
   wide: number;
   high: number;
-  textContent: string;
 }
 /** What is on the page by now; whoever wants to know that one has another size; and how often it was asked
  * where something is. */
@@ -24,9 +23,6 @@ beforeEach(() => {
         const { left, top, wide, high } = parts.get(q) ?? { left: 0, top: 0, wide: 0, high: 0 };
         return { left, top, right: left + wide, bottom: top + high, width: wide };
       },
-      get textContent() {
-        return parts.get(q)?.textContent ?? '';
-      },
     }),
   });
   vi.stubGlobal(
@@ -42,8 +38,8 @@ beforeEach(() => {
   );
   vi.stubGlobal('addEventListener', () => undefined);
 });
-const part = (left: number, top: number, wide: number, high: number, textContent = ''): Part => ({
-  ...{ left, top, wide, high, textContent },
+const part = (left: number, top: number, wide: number, high: number): Part => ({
+  ...{ left, top, wide, high },
 });
 
 test('where all of it is is asked once, and again when one of them has another size', () => {
@@ -53,16 +49,34 @@ test('where all of it is is asked once, and again when one of them has another s
   const once = asked;
   expect(tops.of('#map')).toEqual({ left: 600, right: 710, top: 6, bottom: 84 });
   expect(tops.of('#haul')).toBeNull();
-  parts.set('#tells', part(315, 40, 120, 22, 'REX TOOK 90'));
+  parts.set('#tells', part(315, 40, 120, 22));
   parts.set('#map', part(500, 6, 110, 78));
   tells();
   tops.looks();
-  expect(asked).toBe(once * 2 + 1);
-  expect([tops.low, tops.wide, tops.of('#map')!.left]).toEqual([62, 60, 500]);
-  // and there may be a tip as well
-  parts.set('#tip', part(220, 40, 310, 24, 'Your mate is on a LEASH: catch things with it'));
+  expect(asked).toBe(once * 2);
+  expect(tops.of('#map')!.left).toBe(500);
+});
+
+test('what is told at the top is as wide and goes as far down as the screen shows it', () => {
+  const tops = new Clear();
+  tops.looks();
+  expect(tops.read(375, 60, 20, 30)).toBe(0);
+  // nothing is told: they would begin there
+  parts.set('#tells', part(375, 40, 0, 0));
   tells();
-  expect([tops.low, tops.wide]).toEqual([64, 155]);
+  expect(tops.words).toMatchObject({ top: 40, bottom: 40 });
+  expect([tops.low, tops.read(375, 60, 20, 30)]).toEqual([0, 0]);
+  parts.set('#tells', part(315, 40, 120, 22));
+  tells();
+  expect([tops.low, tops.read(375, 60, 20, 30)]).toEqual([62, 62]);
+  // beside them, over them and under them there is room
+  expect([tops.read(290, 60, 20, 30), tops.read(300, 60, 20, 30)]).toEqual([0, 62]);
+  expect([tops.read(375, 40, 20, 30), tops.read(375, 92, 20, 30)]).toEqual([0, 0]);
+  // and there may be a tip as well, which has their place then
+  parts.set('#tip', part(220, 40, 310, 24));
+  parts.set('#tells', part(315, 66, 120, 22));
+  tells();
+  expect(tops.words).toEqual({ left: 220, right: 530, top: 40, bottom: 88 });
 });
 
 test('names keep off what is drawn at the top, and that need not be as wide as its place', () => {

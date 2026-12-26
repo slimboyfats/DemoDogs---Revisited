@@ -4,6 +4,7 @@ import { meshVolume, type Mesh } from '../engine/mesher';
 import { rowsOf, type Rows } from '../engine/plain';
 import { distant, shaped, type Distant, type Shaped } from '../engine/shaped';
 import { smoothed } from '../engine/smooth';
+import { spent } from '../engine/spent';
 import { Fine, finely, Volume } from '../engine/volume';
 import { GARAGE, MAKES, type Kin, type Make } from '../game/garage';
 import type { Paint } from '../game/prizes';
@@ -12,6 +13,7 @@ import { picturesOf, type Vehicle } from '../models/kit';
 import { clad } from '../models/liveries';
 import { coated } from '../models/paints';
 import { portrayed, type Sitter } from '../models/portraits';
+import { LITTERS } from '../models/pups';
 import { CROWDS } from '../models/stadium';
 import { sizeOf, THINGS } from '../models/things';
 import { buildSquare, type Dig, type Ground, type SquareMade } from '../world/ground';
@@ -126,13 +128,17 @@ function dressed(name: string): Vehicle {
 function fineOf(name: string, n: number): (Mesh | null)[] {
   const all = finely(n, () => {
     if (name in THINGS) return [THINGS[name]!()];
+    if (name in LITTERS) return LITTERS[name]!();
     const made = dressed(name);
     return n > 1 ? made.parts.map((p) => p.vol) : picturesOf(made);
   });
   return all.map((v, i) => {
     if (all.indexOf(v) < i) return null;
     const own = v instanceof Fine ? v.opened() : v;
-    return smoothed(own, meshVolume(own, { plain: true }));
+    const mesh = smoothed(own, meshVolume(own, { plain: true }));
+    // (it is only there to be looked at: nobody asks for all these blocks again)
+    if (own !== v) spent(own.cells);
+    return mesh;
   });
 }
 

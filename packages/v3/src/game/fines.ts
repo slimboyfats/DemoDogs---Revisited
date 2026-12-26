@@ -2,11 +2,12 @@ import { scaling, type Mat4 } from '../engine/math';
 import type { Mesh } from '../engine/mesher';
 import { PASS, type Finer, type Renderer } from '../engine/renderer';
 import { sent } from '../engine/spent';
+import { pupOf } from '../models/pups';
 import { SIGNS, type Sign } from '../models/signs';
 import { THINGS } from '../models/things';
 import { gearOf } from '../tricks/gear';
 import type { Pool } from '../work/pool';
-import { MAKES, type Make } from './garage';
+import { GARAGE, MAKES, type Make } from './garage';
 import { hatOf } from './hats';
 import { HATS, ofSort, type Hat, type Paint } from './prizes';
 import { partOf } from './rig';
@@ -34,13 +35,14 @@ export type Look = readonly string[];
 /** What one of them that stands there is made of; `coat`: what it is painted in. */
 export const lookOf = (make: Make, hat: Hat | Sign | null, coat: string = make): Look => [
   coat,
+  pupOf(GARAGE[make].dog),
   ...gearOf(make),
   ...hatOf(hat),
 ];
 
 /** The same for one that is there already; `bare`: its gear is not seen. */
 export const lookOn = ({ name, stock }: Vehicle, hat: Hat | Sign | null, bare = false): Look =>
-  bare ? [stock.of, ...hatOf(hat)] : lookOf(name as Make, hat, stock.of);
+  bare ? [stock.of, pupOf(GARAGE[name].dog), ...hatOf(hat)] : lookOf(name as Make, hat, stock.of);
 
 /** What all the others are made of that somebody may look at who has `make` before them, in the paint they
  * wear, those first that one gets to first. */

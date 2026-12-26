@@ -39,8 +39,9 @@ const BLADE = { x: 16, up: 8, small: 0.52 } as const;
 const NOSE = { horns: 6, sting: 9, in: 20, out: 16 } as const;
 /** And so far ahead of its nose goes the gun a tank has anyway. */
 const BARREL = 26;
-/** Where the ring for the bubbles stands: so far before its tail, and so far under the top of it. */
-const RING = { x: 8, under: 8 } as const;
+/** Where the ring for the bubbles stands: so far before its tail, which is before the nose of its dog, and so far
+ * under the top of it. */
+const RING = { x: 53, under: 15 } as const;
 
 /** What is worn for each kind of trick, if that is anything one sees. */
 const WORN = {

@@ -525,6 +525,8 @@ export class Kept {
   readonly coats: Coats;
   /** How far off the place the picture is about anything is kept. */
   reach = Infinity;
+  /** How much of what is to be done by and by there is time for, 1 being all of it (`Pace.spare`). */
+  spare = 1;
 
   private readonly batch: Batch;
   private frame = 0;
@@ -702,7 +704,7 @@ export class Kept {
     const now = performance.now();
     const longest = some ? LONGEST.arena : LONGEST.race;
     const since = now - this.when;
-    this.share = Math.min(longest, Math.max(0.5, since / USUAL));
+    this.share = Math.min(longest, Math.max(0.5, since / USUAL)) * this.spare;
     this.speed = (Math.hypot(look.at[0] - this.was.x, look.at[1] - this.was.y) * 1000) / since;
     this.when = now;
     this.coats.round = whole;
