@@ -89,6 +89,8 @@ export const UNIT = {
   u_mirror: 17,
   u_deep: 18,
   u_past: 19,
+  // what `u_from` is, read point by point and never between them
+  u_own: 20,
 } as const;
 
 const UNITS = { things: UNIT.u_things, quads: UNIT.u_quads, faces: UNIT.u_faces } as const;

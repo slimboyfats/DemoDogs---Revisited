@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EDGE, EVEN } from './edges';
+import { EDGE, EVEN, TELLS, TURNED } from './edges';
 import { MOTES_FS } from './motes';
 import { PUFF_FS } from './puffs';
 import * as S from './shaders';
@@ -18,7 +18,34 @@ describe('what a point tells of its edges', () => {
   it('can be told from light that was laid on top', () => {
     // light over light goes no further than white, and what that leaves over is no edge: whoever reads
     // it takes no more than this
-    expect((lights + 1) * light).toBeLessThanOrEqual(255);
+    expect(TELLS).toBeLessThanOrEqual(1);
+    expect((TELLS * 255) % light).toBeCloseTo(0);
+  });
+
+  it('is read with one sum for each side', () => {
+    const turned = (v: number): number => {
+      const at = v / light;
+      return Math.max((at - Math.floor(at)) * light - TURNED.mark, 0);
+    };
+    /** How much of the one lies in the other, in steps: `off` of them is the edge from the middle of the
+     * point that tells of it, on the side `of`. */
+    const beyond = (off: number): number => Math.max(steps / 2 - off - 0.5, 0);
+    const this_side = (off: number): number => Math.max(off + 0.5 - steps / 2, 0);
+    for (let told = 0; told < light; told++)
+      for (const lit of [0, 1, lights])
+        for (const [i] of sides.entries()) {
+          const [of, off] = [Math.floor((told - 1) / steps), (told - 1) % steps];
+          const says = told > 0 && told < EVEN;
+          const all = told + lit * light;
+          const what = `${told} at ${sides[i]!}`;
+          // an edge of its own on that side, and one of the point over there on the side that is here
+          expect(turned(TURNED.own[i]! - all), what).toBeCloseTo(
+            says && of === i ? beyond(off) : 0,
+          );
+          expect(turned(all + TURNED.theirs[i]!), what).toBeCloseTo(
+            says && of === (i ^ 1) ? this_side(off) : 0,
+          );
+        }
   });
 
   it('is told by all that moves', () => {
