@@ -1,7 +1,10 @@
 import { beforeAll, describe, expect, it, test, vi } from 'vitest';
 import { M } from '../engine/materials';
+import type { Mat4 } from '../engine/math';
+import type { Renderer } from '../engine/renderer';
 import type { Row } from '../world/rows';
 import type { ArenaName } from '../world/worlds';
+import { LOOMS } from './cans';
 import { alone, foeOf, phones, type Stage } from './testing';
 import type { Controls, Vehicle } from './vehicle';
 
@@ -113,6 +116,28 @@ describe('the cans in a row', () => {
     expect(comes(0.6)).toBe(0.6);
     expect(comes(0.2)).toBeGreaterThan(0.3);
   });
+});
+
+it('is no bigger right before the eye than beside the one who drives', () => {
+  const { cans } = alone('bruiser').game.bout!;
+  const row = cans.rows.find((r) => r.high)!;
+  const { x, y } = row.cans[5]!;
+  const z = row.z[5]!;
+  /** How high the one is that hangs there, and where its middle is, seen from so far off. */
+  const seen = (off: number): [high: number, middle: number] => {
+    const drawn: Mat4[] = [];
+    const r = { sees: () => true, draw: (_: unknown, m: Mat4) => drawn.push(m.slice()) };
+    cans.draw(r as unknown as Renderer, { x0: 0, y0: 0, x1: 0, y1: 0 }, [x + off, y, z]);
+    const nearest = (m: Mat4): number => Math.hypot(m[12]! - x, m[13]! - y);
+    const m = drawn.sort((a, b) => nearest(a) - nearest(b))[0]!;
+    return [m[10]! * 21, m[14]! + (m[10]! * 21) / 2];
+  };
+  const [near, by, far] = [40, 120, 600].map(seen);
+  expect(near![0]).toBeCloseTo(40 * LOOMS, 3);
+  expect(by![0]).toBeCloseTo(120 * LOOMS, 3);
+  expect(far![0]).toBe(42);
+  // and it hangs where it did
+  for (const [, middle] of [near!, by!, far!]) expect(Math.abs(middle - z)).toBeLessThan(6);
 });
 
 describe.each(['arena', 'moon', 'gulch'] as const)('the way home in %s', (name: ArenaName) => {
