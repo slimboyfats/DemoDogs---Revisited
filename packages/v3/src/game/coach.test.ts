@@ -120,6 +120,32 @@ describe('who has never played', () => {
     expect(told[0]!.secs).toBeLessThan(6);
   });
 
+  it('is told of their own dome, and of none where everyone is for themselves', () => {
+    // whoever plays with friends may be on either side
+    const crew = ['bruiser', 'wasp', 'streak', 'tank', 'mule', 'puffer'] as const;
+    for (const [mine, name] of [
+      [0, 'BLUE'],
+      [5, 'ORANGE'],
+    ] as const) {
+      game.lineUp({ crew, mine, seed: 5, rivals: 1 });
+      game.begin(1);
+      while (!game.race.running) game.step(idle());
+      while (game.me.load!.n < 200) {
+        const { load, x, y, z } = game.me;
+        load!.takes(game.me, 3, load!.n, x, y, z + 20);
+      }
+      const says = new Coach(game, new Set(['drive', 'smash'])).says(false);
+      expect(says).toBe(`Bring your blocks home: into the ${name} dome`);
+    }
+    // (there everybody is a side of their own, and whoever drives here is the last of them)
+    const { game: alone } = blankGame('bruiser', undefined, 'solo');
+    alone.twist = ['none'];
+    begins(alone);
+    const says = listens(alone, new Coach(alone, new Set()), 40).map((t) => t.says);
+    expect(says).toContain('Smash things: the blocks fly to you');
+    expect(says.some((s) => /dome|planet/i.test(s))).toBe(false);
+  });
+
   it('is told of the keys if those are what they have', () => {
     begins(game);
     const [first] = listens(game, new Coach(game, new Set()), 1, true);
