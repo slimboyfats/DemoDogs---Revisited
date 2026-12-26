@@ -23,6 +23,9 @@ const LONG = 3;
 const LONGS: ReadonlySet<Job['kind']> = new Set([
   ...(['thing', 'vehicle', 'painted', 'plain', 'beyond'] as const),
 ]);
+/** What is seen from near by (game/fines.ts) takes longer yet: whoever is at that has enough to do, and all the
+ * ground is for the others. */
+const LONGEST = 20;
 /** What only has to be fetched is next to nothing: the more of that is asked for at a time the better. */
 const LIGHT = 1 / 8;
 /** They are waited for so long at most, in ms: one that never comes must not keep a page shut. */
@@ -47,6 +50,9 @@ interface Builder {
  */
 export class Pool {
   private readonly builders: Builder[] = [];
+  /** Who sculpts all that is seen from near by. A browser gets faster at what it has done before, so whoever
+   * has made a vehicle has one of those in little more than half the time, and a hat in a third. */
+  private sculptor: Builder | null = null;
   private readonly waiting: Waiting[] = [];
   private readonly out = new Map<number, Waiting & { readonly hands: number; by: Builder }>();
   private next = 1;
@@ -94,6 +100,7 @@ export class Pool {
   private loses(b: Builder): void {
     const { builders, waiting, out } = this;
     builders.splice(builders.indexOf(b), 1);
+    if (this.sculptor === b) this.sculptor = null;
     for (const [id, it] of out)
       if (it.by === b) {
         out.delete(id);
@@ -182,14 +189,18 @@ export class Pool {
       const [w] = waiting.splice(best, 1);
       const id = this.next++;
       const { job, copied } = w!;
-      const looks = this.looks && isKept(job);
+      // (a vehicle as it is seen from near by is put away by itself: that may be there or not)
+      const alone = job.kind === 'fine';
+      if (alone || job.kind === 'vehicle') this.sculptor ??= b;
+      const by = alone ? this.sculptor! : b;
+      const looks = (this.looks || alone) && isKept(job);
       // (what there is in a world alone is not there before all of that is)
-      const light = looks && (!('world' in job) || this.laid.has(job.world));
-      const hands = light ? LIGHT : LONGS.has(job.kind) ? LONG : 1;
-      this.out.set(id, { ...w!, hands, by: b });
-      b.busy += hands;
+      const light = looks && !alone && (!('world' in job) || this.laid.has(job.world));
+      const hands = light ? LIGHT : alone ? LONGEST : LONGS.has(job.kind) ? LONG : 1;
+      this.out.set(id, { ...w!, hands, by });
+      by.busy += hands;
       // what is handed over for good is gone if that one never comes, and somebody else is to do it
-      b.w.postMessage({ id, job, looks }, copied || !b.here ? [] : given(job));
+      by.w.postMessage({ id, job, looks }, copied || !by.here ? [] : given(job));
     }
   }
 }

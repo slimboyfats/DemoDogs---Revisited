@@ -55,7 +55,7 @@ interface Worn {
 }
 
 /** What the builders have to make for a hat to be seen. */
-export const hatOf = (hat: Hat | null): readonly string[] =>
+export const hatOf = (hat: Hat | Sign | null): readonly string[] =>
   hat ? [`hat-${hat}`, ...(hat === 'propeller' ? ['hat-blades'] : [])] : [];
 
 /** The hats of all of them, on their heads or in the air over those: who wears which is for others to say
@@ -75,7 +75,7 @@ export class Hats {
   private look(name: string): Handle {
     let h = this.looks.get(name);
     if (!h) {
-      h = this.r.upload(thing(name).mesh, PASS.picture | PASS.sun);
+      h = this.r.upload(thing(name).mesh, PASS.picture | PASS.sun, name);
       this.looks.set(name, h);
     }
     return h;

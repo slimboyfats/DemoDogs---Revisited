@@ -48,7 +48,7 @@ const roof = (x: number): number =>
       ? CAB.roof - 1
       : x < 35
         ? CAB.roof
-        : CAB.roof - Math.floor((x - 35) * 1.55);
+        : CAB.roof + 0.499 - (x - 35) * 1.55;
 
 function body({ paint, dark, second, number }: MonsterPaint): Volume {
   const v = new Volume(L + 4, 46, 63);
@@ -124,7 +124,7 @@ function body({ paint, dark, second, number }: MonsterPaint): Volume {
       if (z < HOOD + 1 || z > top) return was;
       const h = z < 40 ? 12.5 : z < 44 ? 11.8 : 10.8;
       if (a > h) return was;
-      if (x > 35 && z > top - 1.6) return a > h - 1.5 ? paint : M.glass;
+      if (x > 35 && z > top - 2) return a > h - 1.5 ? paint : M.glass;
       if (z > CAB.roof - 1) return paint;
       if (x < CAB.back + 2) return within(z, 38, 45) && a < 8 ? M.glass : paint;
       if (a < h - 1) return M.seam;
