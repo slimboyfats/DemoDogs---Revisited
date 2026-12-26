@@ -12,7 +12,7 @@ import type { Offer, Wonder } from './wonder';
 const EYES = { far: 1000, side: 1.15, near: 260, close: 130 } as const;
 /** The picture comes round after the vehicle and not with it (`TURNS` in chase.ts): so much a second of the
  * way there is to go, and no faster than that. Whoever has just whipped round does not see yet what is before
- * their nose: a third of what struck them unseen was let go there. */
+ * their nose: three in ten missiles that were meant for them were let go there. */
 const ROUND = { by: 1.5, most: 1.9 } as const;
 /** What is as big as a house is seen from so far off. */
 const WIDE = 1500;
