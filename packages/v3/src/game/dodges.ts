@@ -13,10 +13,10 @@ import type { Vehicle } from './vehicle';
  * soon as it is not any more and nothing has struck them meanwhile.
  */
 const DODGES = { soon: 0.3, tank: 0.35, blocks: 24 } as const;
-/** They fly off in a ring about whoever jumped, so fast out and up, begin so far from the middle of it and are
- * bigger than most (`SIZES` in scrap.ts); for `shy` seconds one sees them all about, then they snap to the
+/** They fly off in a ring about whoever jumped, so fast out and up, begin so far beyond all that is on them and
+ * are bigger than most (`SIZES` in scrap.ts); for `shy` seconds one sees them all about, then they snap to the
  * magnet all at once. */
-const RING = { from: 24, out: 300, up: 95, shy: 0.2, big: 12 } as const;
+const RING = { from: 24, out: 300, up: 95, shy: 0.24, big: 13 } as const;
 
 export class Dodges {
   /** Since when something has been on its way under each of them, in the order of the game's vehicles. */
@@ -49,12 +49,13 @@ export class Dodges {
     const { game, bout } = this;
     v.boost = Math.min(1, v.boost + DODGES.tank);
     const floor = game.world.surface(v.x, v.y);
+    const from = RING.from + (v.load?.reach ?? 0);
     const first = game.roll() * Math.PI * 2;
     for (let i = 0; i < DODGES.blocks; i++) {
       const a = first + (i / DODGES.blocks) * Math.PI * 2;
       const [c, s] = [Math.cos(a), Math.sin(a)];
       bout.scrap.throws(
-        [v.x + c * RING.from, v.y + s * RING.from, Math.max(floor + 12, v.z - 6)],
+        [v.x + c * from, v.y + s * from, Math.max(floor + 12, v.z - 6)],
         [v.vx + c * RING.out, v.vy + s * RING.out, RING.up],
         i % 3 ? M.gold : M.goldLight,
         ((RING.big + (i % 3)) << 4) | (i & 3),

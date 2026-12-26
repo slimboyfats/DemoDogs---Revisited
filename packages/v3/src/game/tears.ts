@@ -24,7 +24,7 @@ const EARTH = 0.66;
  * more they do it again, a bell higher each time. Those are bigger (`SIZES` in scrap.ts) and fly up higher, in a
  * fan about the tail, and one sees them for longer. */
 const GOLD = { first: 0.75, every: 1, blocks: 12 } as const;
-const BURSTS = { on: 0.7, out: 130, up: 200, shy: 0.36, big: 12, bells: 0.3 } as const;
+const BURSTS = { on: 0.7, out: 130, up: 200, shy: 0.36, big: 13, bells: 0.3 } as const;
 
 export class Tears {
   /** So far each of them has slid since the last one, in the order of the game's vehicles; and how often they
