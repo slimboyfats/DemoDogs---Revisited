@@ -50,7 +50,7 @@ const GIVES = { after: 0.4, part: 0.7, least: 24, most: 130 } as const;
 /** There are so many times as many cubes in whatever stood there as anybody else gets out of it, and so many more times
  * the further their side is `behind`. More: the two are worth more together than each by itself, as a mate on a leash
  * gets less than one that goes where it likes; of all numbers it is this one that turns who wins. */
-const WORTH = { each: 2.4, behind: 1.6 } as const;
+const WORTH = { each: 2.4, behind: 4 } as const;
 /** With so many cubes in it something is as great a thump as there is. */
 const HEFT = 300;
 /** How long it trembles after something ran into it, in seconds. */

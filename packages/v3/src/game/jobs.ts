@@ -28,6 +28,11 @@ const STAYS = { far: 1500, much: 0.12, near: 1050, keen: 3.2 } as const;
  * time. With no more of a rest than the others have it came every 27 seconds, and that lost a new driver their round. */
 const STEALS = { rests: 26, most: 60 } as const;
 
+/** What one of the others has knocked out of what people have at home is not its own until it is home with that: whoever
+ * drives and strikes it on its way has all of it back at that one blow, as has the mate on their leash for them, if it is
+ * no fewer than so many. The guard at home gets out of it what any blow does, and leaves the rest of it to them. */
+const LOOT = 30;
+
 /** What each of them wears for that. */
 const WEARS: Readonly<Record<Job, Sign>> = { hunter: 'horns', thief: 'cap', guard: 'shield' };
 
@@ -76,6 +81,8 @@ export class Jobs {
   /** By their makes. */
   private all: ReadonlyMap<string, Job> = new Map();
   private dealt = false;
+  /** How much of what people had at home each of them is on its way with. */
+  private readonly loot: number[] = [];
 
   constructor(
     private readonly game: Game,
@@ -156,10 +163,49 @@ export class Jobs {
     return this.bout.thieves.of(this.game.who(v)) === at;
   }
 
+  // ---- what is on its way out of what people have at home
+
+  /** One has knocked so many out of that. */
+  took(who: number, n: number): void {
+    if (this.of(this.game.vehicles[who]!)) this.loot[who] = (this.loot[who] ?? 0) + n;
+  }
+
+  /** It is home with them. */
+  keeps(who: number): void {
+    this.loot[who] = 0;
+  }
+
+  /** How many of them it has on it. */
+  has(who: number): number {
+    return Math.min(this.loot[who] ?? 0, this.game.vehicles[who]!.load?.n ?? 0);
+  }
+
+  /** Whoever is on its way with the most of them, if those are so many. */
+  thief(least: number): Vehicle | null {
+    let [most, by]: [number, Vehicle | null] = [least - 1, null];
+    for (const [k, v] of this.game.vehicles.entries())
+      if (v.alive && this.has(k) > most) [most, by] = [this.has(k), v];
+    return by;
+  }
+
+  /** Somebody strikes one: how many come off it for that at the least. */
+  caught(v: Vehicle, by: Vehicle | null): number {
+    const { game, bout } = this;
+    const who = game.who(v);
+    if (!v.alive) this.keeps(who);
+    const n = this.has(who);
+    if (!by || n < LOOT || !bout.foes(v, by)) return 0;
+    if (!by.driven && !bout.wings.of(game.who(by))) return 0;
+    this.keeps(who);
+    bout.debts.returns(by, v);
+    return n;
+  }
+
   *print(): Generator<number> {
-    for (const v of this.game.vehicles) {
+    for (const [k, v] of this.game.vehicles.entries()) {
       const job = this.of(v);
       yield job ? JOBS.indexOf(job) : -1;
+      yield this.loot[k] ?? 0;
     }
   }
 }

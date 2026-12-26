@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Make } from './garage';
 import { JOBS, shares } from './jobs';
 import { alone, blankGame, party, run } from './testing';
+import type { Vehicle } from './vehicle';
 
 describe('what each of three rivals is there for', () => {
   const three: readonly (readonly Make[])[] = [
@@ -106,5 +107,71 @@ describe('what each of three rivals is there for', () => {
     expect(none(game)).toBe(false);
     game.lineUp(party(['bruiser', 'wasp', 'tank', 'mule', 'mech', 'streak']));
     if (new Set(game.people.map((v) => v.team)).size === 2) expect(none(game)).toBe(true);
+  });
+});
+
+describe('whoever has robbed what people have at home', () => {
+  const stage = alone();
+  const { game } = stage;
+  /** One with that job on its way with so many of ours and some more, out on the lawn. */
+  const robs = (job: string, n: number, anew = true): Vehicle => {
+    if (anew) stage.again('bruiser');
+    const { jobs } = game.bout!;
+    const v = game.vehicles.find((o) => jobs.of(o) === job)!;
+    stage.put(v, 0, 700, 0);
+    stage.loads(v, n + 250);
+    jobs.took(game.who(v), n);
+    return v;
+  };
+  const strikes = (v: Vehicle, by: Vehicle): number => {
+    const had = v.load!.n;
+    game.bout!.hits(v, by, { part: 0.2, least: 5, hard: 100, spoils: 0.5 }, v.x, v.y, v.z);
+    return had - v.load!.n;
+  };
+
+  it('gives all of it back at one blow, and it is told as what was ours', () => {
+    const thief = robs('thief', 400);
+    const { bout, me } = Object.assign(game, { bout: game.bout! });
+    stage.put(me, 60, 700, 0);
+    expect(bout.robber).toBe(thief);
+    expect(strikes(thief, me)).toBe(400);
+    expect(bout.robber).toBeNull();
+    stage.goes(1.5, () => ({}));
+    expect(me.load!.n).toBeGreaterThan(330);
+    expect(bout.sums.all.got.back).toBeGreaterThan(330);
+    // that was it: the next blow is one like any other
+    const { n } = thief.load!;
+    expect(strikes(thief, me)).toBeLessThan(n / 2);
+  });
+
+  it('gives it back to the mate on the leash as well, but the one at home leaves it to whoever drives', () => {
+    for (const leashed of [true, false]) {
+      stage.again('bruiser');
+      run(game, 0.2);
+      const thief = robs('thief', 400, false);
+      const { wings, jobs } = game.bout!;
+      const mates = game.vehicles.filter((v) => v.team === game.me.team && v !== game.me);
+      const by = mates.find((v) => !!wings.of(game.who(v)) === leashed)!;
+      stage.put(by, 60, 700, 0);
+      const n = strikes(thief, by);
+      if (leashed) expect(n).toBe(400);
+      else expect(n).toBeLessThan(300);
+      expect(jobs.has(game.who(thief))).toBe(leashed ? 0 : 400);
+    }
+  });
+
+  it('has got away with it once it is home, or if it is one of its own who runs into it', () => {
+    const thief = robs('hunter', 300);
+    const { jobs, planets } = game.bout!;
+    const other = game.vehicles.find((v) => v.team === thief.team && v !== thief)!;
+    expect(jobs.caught(thief, other)).toBe(0);
+    expect(jobs.has(game.who(thief))).toBe(300);
+    const { x, y } = planets[thief.team]!;
+    stage.put(thief, x, y, 0);
+    for (let i = 0; i < 6; i++) game.bout!.step(1 / 120, i);
+    expect(jobs.has(game.who(thief))).toBe(0);
+    stage.put(thief, 0, 700, 0);
+    stage.loads(thief, 300);
+    expect(strikes(thief, game.me)).toBeLessThan(200);
   });
 });
