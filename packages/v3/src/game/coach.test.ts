@@ -215,8 +215,10 @@ describe('who has just begun to unpack it', () => {
     const { me, vehicles } = game;
     const thief = vehicles.find((v) => bout.jobs.of(v) === 'thief')!;
     while (bout.present!.shut) game.step({ ...idle(), gas: 1 });
+    // (they may have caught one in the rounds before)
+    const known = [...knows, 'leash'].filter((id) => id !== 'thief');
     const says = (more: readonly string[] = []): string =>
-      new Coach(game, new Set([...knows, 'leash', ...more])).says(false);
+      new Coach(game, new Set([...known, ...more])).says(false);
     expect(says()).not.toMatch(/thief/);
     for (let i = thief.load!.n; i < 200; i++) thief.load!.takes(thief, 3, i, 0, 0, 40);
     bout.jobs.took(game.who(thief), 200);
