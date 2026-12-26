@@ -32,8 +32,9 @@ const WORDS = 2;
 const PAST = 0.2;
 /** It is heard so many times a second, of the 120 steps there are in one: each so many of them. */
 const EVERY = 4;
-/** How far into the picture something has to be to be seen in it. */
-const EDGE = 0.03;
+/** How far into the picture something has to be to be seen in it, and how far if one did not see it so far:
+ * a sign for it is not to come and go. */
+const EDGE = { out: 0.03, in: 0.08 } as const;
 /** How the dog at the wheel shows it: how soon its head is round, a second; how much bigger that is by the
  * time it is there, and in a bark; and how far up it goes. */
 const HEAD = { round: 16, big: 0.55, barks: 0.8, up: 5, jumps: 7 } as const;
@@ -60,7 +61,7 @@ interface Heard {
   over: boolean;
   /** Who it is, if it is somebody who drives at one. */
   who: Vehicle | null;
-  /** Whether one did not see it as it was first heard. */
+  /** Whether it is not in the picture. */
   hid: boolean;
 }
 
@@ -147,7 +148,7 @@ export class Ears {
     return now;
   }
 
-  /** What comes from where one did not see it. */
+  /** What comes and is not in the picture: once it is, that says it by itself. */
   get behind(): Heed | null {
     return this.there && this.it.hid ? this.heed : null;
   }
@@ -224,7 +225,7 @@ export class Ears {
       // another one, and not the same a bit further on
       const other = !was || it.who !== who || Math.hypot(it.x - x, it.y - y) > 200;
       if (other) [this.told, it.hid] = [false, false];
-      it.hid ||= !seen(spot, it.x, it.y);
+      it.hid = !seen(spot, it.x, it.y, it.hid ? EDGE.in : EDGE.out);
     } else it.who = null;
     const { time } = game;
     if (!(leans || tail) || (time > this.till && time < this.began + LEANS.apart)) return;
@@ -281,8 +282,8 @@ export class Ears {
   }
 }
 
-/** Whether a place on the ground is in the picture. */
-function seen(spot: Spot, x: number, y: number): boolean {
+/** Whether a place on the ground is in the picture, so far from its edge. */
+function seen(spot: Spot, x: number, y: number, edge: number = EDGE.out): boolean {
   const [u, v] = spot(x, y, 12);
-  return u > EDGE && u < 1 - EDGE && v > 0 && v < 1 - EDGE;
+  return u > edge && u < 1 - edge && v > 0 && v < 1 - edge;
 }

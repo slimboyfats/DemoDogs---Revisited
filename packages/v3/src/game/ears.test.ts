@@ -64,11 +64,14 @@ describe('what is let go at one from behind', () => {
     let near = 0;
     let red = 0;
     let first = -1;
+    // whether the red arrow was there while it was out of the picture, and in it
+    const signs = [new Set<boolean>(), new Set<boolean>()];
     goes(1.6, undefined, () => {
       if (!ears.heed?.near) return;
       if (first < 0) first = game.time;
       expect(ears.heed.x).toBeLessThan(me.x);
-      expect(ears.behind).not.toBeNull();
+      const [, down] = view.chase.plainly()(ears.heed.x, ears.heed.y, 12);
+      if (down > 1.1 || down < 0.85) signs[Number(down < 1)]!.add(ears.behind !== null);
       expect(ears.heed.near).toBeGreaterThanOrEqual(near - 0.02);
       near = Math.max(near, ears.heed.near);
       if (ears.jump) red = Math.max(red, game.time);
@@ -76,6 +79,7 @@ describe('what is let go at one from behind', () => {
       expect(ears.jump && !barks()).toBe(false);
     });
     expect(barks()).toBe(1);
+    expect(signs.map((q) => [...q])).toEqual([[true], [false]]);
     expect(near).toBeGreaterThan(0.6);
     expect(red).toBeGreaterThan(said[0]!.at);
     // it had something to be told before
