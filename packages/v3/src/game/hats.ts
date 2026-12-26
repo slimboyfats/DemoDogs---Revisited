@@ -88,8 +88,9 @@ export class Hats {
   }
 
   /** The hat of one of them, that wears `hat` now; `is`: it as the picture has it, that is so many seconds
-   * after the last one. */
-  draw(v: Vehicle, is: Vehicle, hat: Hat | Sign | null, dt: number): void {
+   * after the last one; `grows`: how much bigger its dog's head is there than it is without that (ears.ts). The
+   * hat is as big as ever, on top of it. */
+  draw(v: Vehicle, is: Vehicle, hat: Hat | Sign | null, dt: number, grows = 0): void {
     const perch = PERCH[v.name];
     let worn = this.on.get(v);
     if (!worn) {
@@ -109,8 +110,17 @@ export class Hats {
     if (!hat || dog.gone) return;
     const { load } = v;
     const at = chain(dog.m, translation(...HEAD));
-    // the dog of a mech stays where it is, whatever is piled up on it: only its hat does not
-    if (load && is.spec.kind === 'mech') at[14] = Math.max(at[14]!, is.z + load.high(0, 0));
+    let up = grows * HEAD[2];
+    // the dog of a mech stays where it is, whatever is piled up on it: only its hat does not, and that is on
+    // top of the pile however the two of them lie
+    if (load && is.spec.kind === 'mech') {
+      const on = is.frames(0, 1, identity());
+      let over = load.high(0, 0);
+      for (let i = 0; i < 3; i++) over -= (at[12 + i]! - on[12 + i]!) * on[8 + i]!;
+      over = Math.max(0, over);
+      for (let i = 0; i < 3; i++) at[12 + i]! += on[8 + i]! * over;
+      up = Math.max(0, up - over);
+    }
     if (perch) {
       const [px, py, pz] = perch;
       const z = Math.max(pz, load?.high(px, py) ?? 0);
@@ -120,8 +130,10 @@ export class Hats {
       const w = worn.over * worn.over * (3 - 2 * worn.over);
       if (w < 0.5) at.set(there.subarray(0, 12));
       for (let i = 12; i < 15; i++) at[i] = there[i]! + (at[i]! - there[i]!) * w;
+      up *= w;
     }
     this.floats(worn, at, dt);
+    for (let i = 0; i < 3; i++) at[12 + i]! += at[8 + i]! * up;
     if (worn.comes && worn.z === worn.head) {
       worn.comes = false;
       this.lands(v, is);

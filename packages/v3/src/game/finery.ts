@@ -119,7 +119,8 @@ export class Finery {
 
   /** The hat of one of them; `is`: it as the picture has it. */
   draw(v: Vehicle, is: Vehicle): void {
-    this.hats.draw(v, is, this.head(v), this.dt);
+    const { me, ears } = this.game;
+    this.hats.draw(v, is, this.head(v), this.dt, v === me ? ears.grows : 0);
   }
 
   /** How high over the ground one of them goes up to, hat and all; without one it is nothing. */
