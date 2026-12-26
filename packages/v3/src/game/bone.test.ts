@@ -124,6 +124,34 @@ describe('the golden bone', () => {
     expect(bone().state).toBe('held');
   });
 
+  it('has whoever just got it left alone for a moment, and shine instead of coming and going', () => {
+    lies();
+    const { me, game } = stage;
+    stage.put(me, 0, 700, 0);
+    goes(0.05);
+    const b = bone();
+    expect(b.holder).toBe(me);
+    const seen: number[] = [];
+    let gone = 0;
+    goes(1.8, {}, [], () => {
+      if (game.flickers(me)) gone++;
+      seen.push(b.shines(me));
+    });
+    expect(gone).toBe(0);
+    expect(Math.min(...seen)).toBeGreaterThan(0);
+    expect(Math.max(...seen)).toBeGreaterThan(0.4);
+    goes(0.4);
+    expect([me.safe > 0, b.shines(me), b.shines(foe())]).toEqual([false, 0, 0]);
+    // anybody else comes and goes in the picture as long as nothing can be done to them
+    const o = foe();
+    o.safe = 2;
+    gone = 0;
+    goes(1, {}, [], () => {
+      if (game.flickers(o)) gone++;
+    });
+    expect(gone).toBeGreaterThan(20);
+  });
+
   it('is not to be had off somebody by one of their own side', () => {
     const me = held(200);
     smashes(mate(), 900);

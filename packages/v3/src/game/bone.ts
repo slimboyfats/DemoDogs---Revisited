@@ -135,6 +135,12 @@ export class Bone {
     return far < CUTS.most && Math.hypot(home.x - v.x, home.y - v.y) - home.r < way * CUTS.sooner;
   }
 
+  /** How much somebody shines (`Renderer.flash`): whoever has just got it, for as long as nothing can be done to
+   * them. */
+  shines(v: Vehicle): number {
+    return v === this.holder && v.safe > 0 ? this.look.glows(v.safe) : 0;
+  }
+
   /** How high over the ground what one sees of it goes. */
   get top(): number {
     return this.look.top;

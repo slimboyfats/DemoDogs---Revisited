@@ -96,6 +96,8 @@ const MOVING = { ahead: 190, about: 300 } as const;
 /** In a big world what is further off than this from the eye is seen from afar whatever is known of
  * it; the ground goes over into the picture of it from so much of the way out on, and to where. */
 const OVER = { from: 0.72, to: 0.93 } as const;
+/** What shines like gold shines so much less in green and in blue (`flash`). */
+const GOLDEN = [0.7, 0.1] as const;
 /** A block takes in no less than this many points of the screen, or bigger ones are drawn. */
 const LEAST = 1.7;
 /** How high up the middle of a thing is, more or less; and what is right beside the eye counts as this
@@ -499,9 +501,10 @@ export class Renderer {
     return (LEAST * Math.max(deep, Math.hypot(dx, dy) * SIDEWAYS)) / (this.broad * 1000);
   }
 
-  /** What moves is so much lighter from here on, all of it: 0 is as it is, 1 nothing but white. */
-  flash(k: number): void {
+  /** What moves is so much lighter from here on, all of it: 0 is as it is, 1 nothing but white, or gold. */
+  flash(k: number, golden = false): void {
     this.all.own.fill(1 + k, 0, 3);
+    if (golden) this.all.own.set([1 + k * GOLDEN[0], 1 + k * GOLDEN[1]], 1);
   }
 
   /** Draw a mesh in this frame, where `m` puts it. One that stands upright may lean over by `lx`,
