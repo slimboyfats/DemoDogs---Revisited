@@ -6,7 +6,7 @@ import type { Crowd } from '../engine/shaped';
 import { Volume } from '../engine/volume';
 import { dice, within } from './kit';
 import type { DogLook } from './dog';
-import { BENCHES, FANS, seat, STAND } from './trackside';
+import { BENCHES, seat, STAND, WATCHERS } from './trackside';
 
 /**
  * Who sits in the stands. Near by each of them is a model of its own (`fan`); from afar all those of
@@ -27,17 +27,19 @@ export interface Seated {
   readonly own: number;
 }
 
+/** What all of them wear under their shirts. */
+export const LEGS = M.sandDark;
 /** How many looks people in the crowd have, and with those who are in the colours of the two homes. */
 export const LOOKS = 10;
-export const DRESSED = LOOKS + HOLDS.length * FANS.length;
+export const DRESSED = LOOKS + HOLDS.length * WATCHERS.length;
 /** Which of them somebody of the look `look` has who holds with one of the homes. */
 export const holding = (look: number, home: 0 | 1): number =>
-  LOOKS + home * FANS.length + (look % FANS.length);
+  LOOKS + home * WATCHERS.length + (look % WATCHERS.length);
 /** What the `i`th of them is like, and the shirt that goes with it. */
 export function dressed(i: number): readonly [DogLook, number] {
   const k = i - LOOKS;
-  const dog = FANS[(k < 0 ? i : k) % FANS.length]!;
-  return [dog, k < 0 ? SHIRTS[i % SHIRTS.length]! : HOLDS[Math.floor(k / FANS.length)]!];
+  const dog = WATCHERS[(k < 0 ? i : k) % WATCHERS.length]!;
+  return [dog, k < 0 ? SHIRTS[i % SHIRTS.length]! : HOLDS[Math.floor(k / WATCHERS.length)]!];
 }
 
 /** Everyone on a grandstand: how far along it they are is `u`, as if it was as long at its back as in
@@ -79,9 +81,9 @@ export const along = (u: number, y: number, r = 0): number =>
 /** One of them, 6 blocks broad and 9 high: legs and shirt, a head with a muzzle and eyes, ears down
  * its sides. It looks to where y is less; its middle is at 3, 3. */
 function whole(look: number, shirt: number, up: boolean): Volume {
-  const { fur, mask, ears } = FANS[look % FANS.length]!;
+  const { fur, mask, ears } = WATCHERS[look % WATCHERS.length]!;
   const v = new Volume(6, 5, 9);
-  v.box(1, 2, 0, 5, 4, 2, M.denim).box(1, 2, 2, 5, 4, 5, shirt);
+  v.box(1, 2, 0, 5, 4, 2, LEGS).box(1, 2, 2, 5, 4, 5, shirt);
   v.box(1, 1, 5, 5, 5, 8, fur).box(2, 0, 5, 4, 1, 6, mask).box(2, 1, 7, 4, 5, 8, mask);
   for (const x of [1, 4]) v.set(x, 1, 6, M.black);
   for (const x of [0, 5]) {
@@ -94,10 +96,10 @@ function whole(look: number, shirt: number, up: boolean): Volume {
 /** The same for one who is a dozen points high in the picture, or two: one box with all of that painted
  * on it, eyes and all, as it costs nothing what the side of a box looks like. */
 function painted(look: number, shirt: number): Volume {
-  const { fur, mask, ears } = FANS[look % FANS.length]!;
+  const { fur, mask, ears } = WATCHERS[look % WATCHERS.length]!;
   return new Volume(6, 5, 9).shape((x, y, z) => {
     if (!within(y, 1, 4)) return 0;
-    if (z < 5) return z < 2 ? M.denim : shirt;
+    if (z < 5) return z < 2 ? LEGS : shirt;
     if (z < 8 && !within(x, 1, 5)) return ears;
     if (y > 2 || z > 8) return fur;
     const eyes = within(z, 6, 7);
@@ -107,7 +109,7 @@ function painted(look: number, shirt: number): Volume {
 
 /** And for one so far off that there is nothing but a head on a shirt, and some air to the next. */
 function mere(look: number, shirt: number): Volume {
-  const { fur } = FANS[look % FANS.length]!;
+  const { fur } = WATCHERS[look % WATCHERS.length]!;
   return new Volume(6, 5, 9).box(0, 1, 0, 5, 4, 5, shirt).box(0, 1, 5, 5, 4, 9, fur);
 }
 
@@ -173,7 +175,7 @@ export function crowded(
       const [x, y, z] = places[i] as [number, number, number];
       const [right, left] = next[i]!;
       return {
-        mesh: kind(look % FANS.length, shirt, up, !!right, !!left),
+        mesh: kind(look % WATCHERS.length, shirt, up, !!right, !!left),
         x: x - 3,
         y: y - 3,
         z,

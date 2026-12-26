@@ -34,7 +34,7 @@ export function spills(fx: Effects, x: number, y: number, z: number): void {
   for (let i = 0; i < 34; i++) {
     const a = some(fx) * Math.PI * 2;
     const out = 90 + some(fx) * 260;
-    fx.cubes.add({
+    fx.bit({
       x: x + Math.cos(a) * 60,
       y: y + Math.sin(a) * 60,
       z: z + 10 + some(fx) * 30,
@@ -88,7 +88,7 @@ export function bursts(fx: Effects, x: number, y: number): void {
   for (let i = 0; i < 48; i++) {
     const a = some(fx) * Math.PI * 2;
     const out = 60 + some(fx) * 230;
-    fx.cubes.add({
+    fx.bit({
       x: x + Math.cos(a) * 30,
       y: y + Math.sin(a) * 30,
       z: 20 + some(fx) * 30,

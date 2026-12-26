@@ -16,6 +16,8 @@ export interface Dome {
   readonly r: number;
   /** As the screen shows it, 0 to 1 each. */
   readonly color: Vec3;
+  /** The same at its edge, where one looks along it. */
+  readonly trim: Vec3;
   /** How much it flares up now, and how much of it is left where it stands before what matters. */
   readonly flares: number;
   readonly thin: number;
@@ -54,6 +56,7 @@ void main() {
 
 const FS = `${HEAD}
 uniform mediump vec3 u_color;
+uniform mediump vec3 u_trim;   // its colour at its very edge
 uniform vec4 u_how;            // how much one looks out of it, 0 to 1; how much it flares, how thin it is, its knocks
 uniform vec4 u_knocks[${KNOCKS}];
 in vec3 v_c;
@@ -74,7 +77,7 @@ void main() {
   float face = abs(dot(normalize(v_way), normalize(v_c)));
   float rim = 1.0 - face;
   rim *= rim * rim;
-  float foot = exp(-v_c.z * 0.6);
+  float foot = exp(-max(v_c.z - 1.0, 0.0) * 0.9);
   // light goes up it, now and then
   float up = v_c.z / ${CELLS.toFixed(1)};
   highp float time = u_time;
@@ -86,8 +89,10 @@ void main() {
     ring += (1.0 - k.w) * exp(-abs(distance(v_c, k.xyz) - 0.5 - k.w * 8.0) * 1.1);
   }
   ring = min(ring, 1.2);
-  float a = 0.11 + 0.07 * roll + rim * 0.46 + seam * 0.2 + sweep * 0.12;
-  a = a * mix(1.0, u_how.z, face) + foot * 0.34 + ring * 0.6 + u_how.y * (0.18 + 0.2 * roll);
+  // and the very edge of it is of the side's other colour, so that it stands out before anything
+  float edge = smoothstep(0.72, 1.0, 1.0 - face);
+  float a = 0.16 + 0.09 * roll + rim * 0.8 + seam * 0.22 + sweep * 0.12 + edge * 0.4;
+  a = a * mix(1.0, u_how.z, face) + foot * 0.6 + ring * 0.6 + u_how.y * (0.18 + 0.2 * roll);
   // what is right before the eye is hardly there, and for whoever looks out of it there is a low wall of
   // light and nothing over that
   a *= smoothstep(40.0, 330.0, length(v_way)) * 0.86 + 0.14;
@@ -99,8 +104,8 @@ void main() {
     vec3 far = mix(vec3(9.0), left / max(steps, 1e-4), abs(v_ends));
     a *= clamp(min(far.x, min(far.y, far.z)) + 0.5, 0.0, 1.0);
   }
-  float white = clamp(seam * 0.55 + rim * 0.3 + ring * 0.6 + u_how.y * 0.4 + sweep * 0.3, 0.0, 0.9);
-  vec3 c = mix(u_color, vec3(1.0), white) * (0.86 + 0.14 * v_n.z);
+  float white = clamp(seam * 0.3 + ring * 0.6 + u_how.y * 0.4 + sweep * 0.2, 0.0, 0.9);
+  vec3 c = mix(mix(u_color, vec3(1.0), white), u_trim, edge) * (0.86 + 0.14 * v_n.z);
   o_color = vec4(c * a, a);
 }`;
 
@@ -200,6 +205,7 @@ export class Domes {
       const out = Math.max(0, Math.min(1, (d.thin - OPEN.at) / (OPEN.to - OPEN.at)));
       p.four('u_at', d.x, d.y, d.z, size);
       p.three('u_color', d.color[0], d.color[1], d.color[2]);
+      p.three('u_trim', d.trim[0], d.trim[1], d.trim[2]);
       p.four('u_how', 1 - out, d.flares, d.thin, n);
       if (n) gl.uniform4fv(p.u('u_knocks'), knocks);
       const much = out > 0 ? this.count : this.low;

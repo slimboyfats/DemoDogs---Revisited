@@ -28,6 +28,8 @@ export function atStake(game: Game, bout: Bout, nth: (n: number) => string): AtS
     return { says: `WANTED! GET AWAY: ${Math.ceil(wanted.left)}`, is: 'full' };
   const mine = bout.score(me.team);
   const foe = short(game, bout);
+  // the arrow shows the way home by then, and the crown who leads
+  if (bout.teams && game.calms) return NOTHING;
   if (!bout.teams) {
     if (foe) return foe;
     const { order } = bout;

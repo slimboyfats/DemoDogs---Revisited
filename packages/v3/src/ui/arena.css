@@ -291,6 +291,13 @@
   height: 36px;
   top: 52px;
 }
+/* nobody wants these in the middle of a round: of dark glass, or they are the brightest thing there is */
+.arena ~ #gear,
+.arena ~ #gear:not([hidden]) ~ #full {
+  background: #14264f73;
+  color: #fff;
+  box-shadow: none;
+}
 
 /* ---- words */
 .arena #tells {

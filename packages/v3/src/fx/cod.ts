@@ -26,7 +26,7 @@ export function breaks(
     const a = some(fx) * Math.PI * 2;
     const [c, s] = [Math.cos(a), Math.sin(a)];
     const out = 70 + some(fx) * 250;
-    fx.cubes.add({
+    fx.bit({
       x: x + c * r * (0.5 + some(fx) * 0.5),
       y: y + s * r * (0.5 + some(fx) * 0.5),
       z: 2 + some(fx) * 8,
@@ -45,7 +45,7 @@ export function breaks(
     // the nearer the middle, the higher
     const far = some(fx);
     const out = 30 + 130 * far;
-    fx.cubes.add({
+    fx.bit({
       x: x + c * r * far * 0.9,
       y: y + s * r * far * 0.9,
       z: some(fx) * 14,
@@ -114,7 +114,7 @@ export function dives(fx: Effects, x: number, y: number, r: number): void {
   for (let i = 0; i < 40; i++) {
     const a = some(fx) * Math.PI * 2;
     const out = 30 + some(fx) * 90;
-    fx.cubes.add({
+    fx.bit({
       x: x + Math.cos(a) * r * some(fx),
       y: y + Math.sin(a) * r * some(fx),
       z: some(fx) * 6,

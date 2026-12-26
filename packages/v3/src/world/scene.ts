@@ -1,6 +1,7 @@
 import { about, grown, within } from '../engine/area';
 import { sq } from '../engine/exact';
 import type { Brush } from '../engine/batch';
+import { ENDS } from '../engine/cheers';
 import type { Ice, Tufts } from '../engine/kept';
 import { chain, mul, rotation, translation, type Mat4 } from '../engine/math';
 import type { Area, Handle, Renderer, Still } from '../engine/renderer';
@@ -410,7 +411,7 @@ export class Scene implements Still {
         this.several(`flag${k}-`, WAVES),
       );
     // whoever holds with a home is in its colours, and so are its flags
-    const own = (f: Watcher | Pole): boolean => this.sides && !!f.home;
+    const own = (f: Watcher | Pole): boolean => this.sides && !!f.home && Math.abs(f.x) >= ENDS;
     const side = (f: Pole): 0 | 1 => (f.x < 0 ? 0 : 1);
     for (const f of this.laid.crowd) {
       const look = own(f) ? holding(f.look, side(f)) : f.look;
@@ -509,6 +510,11 @@ export class Scene implements Still {
       const far = r + s.reach;
       if (!s.gone && sq(s.x - x) + sq(s.y - y) < far * far) f(s);
     });
+  }
+
+  /** Whether such a thing belongs there, also while it is gone. */
+  has(name: string): boolean {
+    return this.laid.spots.some((s) => s.name === name);
   }
 
   /** Take a thing out of the world: it is somewhere else now, or nowhere. */

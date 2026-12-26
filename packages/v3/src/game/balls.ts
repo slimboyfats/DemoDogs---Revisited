@@ -1,5 +1,5 @@
 import { chain, rotation, translation, type Vec3 } from '../engine/math';
-import type { Handle, Renderer } from '../engine/renderer';
+import type { Renderer } from '../engine/renderer';
 import { bang } from '../fx/arena';
 import { chainOf, trails } from '../fx/arsenal';
 import { BALL } from '../models/arsenal';
@@ -8,6 +8,7 @@ import type { Solid } from '../world/solid';
 import { FLUNG } from './arms';
 import type { Hit } from './bout';
 import type { Game } from './game';
+import type { Looks } from './sides';
 import type { Prey, Vehicle } from './vehicle';
 import type { Coming } from './wonder';
 
@@ -59,7 +60,7 @@ export class Balls {
 
   constructor(
     private readonly game: Game,
-    private readonly look: Handle,
+    private readonly looks: Looks,
   ) {}
 
   clear(): void {
@@ -275,7 +276,7 @@ export class Balls {
     const { game } = this;
     for (const w of this.all) {
       if (w.flies) {
-        this.drawn(r, w.flies);
+        this.drawn(r, w.by, w.flies);
         continue;
       }
       const v = game.shown(w.by);
@@ -284,13 +285,14 @@ export class Balls {
       const roof = v.z + Math.max(v.spec.hull.high, v.load?.box[3] ?? 0) * 0.6;
       const k = 1 - BALL / 2 / Math.max(BALL, Math.hypot(dx, dy));
       chainOf(r, [v.x, v.y, roof], [v.x + dx * k, v.y + dy * k, roof + (z - roof) * k], 7);
-      r.draw(this.look, hangs(x, y, z, Math.atan2(dy, dx), game.time * 3));
+      const look = game.sides.look(this.looks, w.by);
+      r.draw(look, hangs(x, y, z, Math.atan2(dy, dx), game.time * 3));
       r.pools.shade(x, y, game.world.surface(x, y) + 0.15, 0, 20, 20, 10, 0.5);
     }
   }
 
   /** One that flies, with its chain behind it. */
-  private drawn(r: Renderer, { x, y, z, a, age }: NonNullable<Swing['flies']>): void {
+  private drawn(r: Renderer, by: Vehicle, { x, y, z, a, age }: NonNullable<Swing['flies']>): void {
     const [c, s] = [Math.cos(a), Math.sin(a)];
     const wags = Math.sin(age * 22) * 14;
     chainOf(
@@ -299,7 +301,7 @@ export class Balls {
       [x - c * 14, y - s * 14, z],
       7,
     );
-    r.draw(this.look, hangs(x, y, z, a, age * 13));
+    r.draw(this.game.sides.look(this.looks, by), hangs(x, y, z, a, age * 13));
     r.pools.shade(x, y, this.game.world.surface(x, y) + 0.15, 0, 20, 20, 10, 0.5);
   }
 

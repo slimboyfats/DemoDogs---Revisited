@@ -201,13 +201,13 @@ export class Showing {
     const s = tallies[k]!;
     const run = this.run(s);
     const { bands, glad, helmet } = this.paint(k);
-    this.bands(p, run > 0 ? glad : run ? ALARM : bands, run ? 40 : 9);
+    // nothing on it moves in a round, or one would look there and not at the pitch
+    this.bands(p, run > 0 ? glad : run ? ALARM : bands, 0);
     const first = !bout.even && bout.order[0] === k && s.n > 0;
     this.dog(p, 3, this.star(k), helmet, run > 0 ? 'cheers' : run ? 'gasps' : 'looks', first);
     const says = run ? `${run > 0 ? '+' : '-'}${Math.abs(run)}` : String(Math.round(s.told));
     const big = broad(says, 3) <= LAMPS.wide - FACE - 8 ? 3 : 2;
-    const flashes = run > 0 && Math.floor(this.game.time * 6) & 1;
-    p.word(says, (FACE + 4 + LAMPS.wide) / 2, 14, big, flashes ? INK.gold : INK.white);
+    p.word(says, (FACE + 4 + LAMPS.wide) / 2, 14, big, run > 0 ? INK.gold : INK.white);
   }
 
   /** The long sides': the time and what both have, one after the other, and what there is to shout. */
@@ -215,13 +215,13 @@ export class Showing {
     const { bout, game, word, tallies } = this;
     const { time } = game;
     if (time < word.till) {
-      this.bands(p, DAWN, 40);
-      p.word(word.says, LAMPS.wide / 2, 14 + (Math.floor(time * 8) & 1), 2, INK.white);
+      this.bands(p, NIGHT, 0);
+      p.word(word.says, LAMPS.wide / 2, 14, 2, INK.gold);
       return;
     }
     const shows = time % (TURNS.time + TURNS.counts);
     if (shows < TURNS.time || !bout.teams) {
-      this.bands(p, NIGHT);
+      this.bands(p, NIGHT, 0);
       this.halves(p, 32);
       const left = Math.ceil(bout.left);
       const says = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;

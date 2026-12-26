@@ -172,6 +172,8 @@ export class Haul {
     signs.at(at.left + (x + broad / 2) * big, at.top + (tall / 2) * big, size * big);
     const color = on && k >= SWELLS.green[0] && k < SWELLS.green[1] ? green : white;
     ink.number(n, 'pile', -broad / 2, DOWN * highOf('pile', low), color);
+    // where rounds are easy to follow no lot pays more than another, so there is nothing to fill up to
+    if (this.game.calms) return at.left + (x + broad) * big;
     // its ends are round, and so is that of what there is of it
     const [wide, thick] = [(line.right - line.left) / big, (line.bottom - line.top) / big];
     const { has, rest: left } = STAKES[this.stake.is];

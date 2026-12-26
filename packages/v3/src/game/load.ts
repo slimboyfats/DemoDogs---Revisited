@@ -4,6 +4,7 @@ import type { Renderer } from '../engine/renderer';
 import { Heap, SNAPPED } from './heap';
 import type { RigPart } from './rig';
 import { EDGE, FULL, seatsOf, type Seats } from './seats';
+import { TRIMS, type Dye } from './sides';
 import type { Spec } from './specs';
 import type { Vehicle } from './vehicle';
 
@@ -39,6 +40,19 @@ export interface Away {
 
 /** Where cubes sit on each make, whatever coat of paint it has: once for all of them. */
 const known = new WeakMap<Spec, Seats>();
+/** And which of the seats are of the trim of either side. */
+const trims = new WeakMap<Seats, readonly Uint8Array[]>();
+
+function trimsOf(seats: Seats): readonly Uint8Array[] {
+  const { at } = seats;
+  let all = trims.get(seats);
+  if (!all) {
+    const k = [...Array(at.length / 3).keys()].map((i) => i * 3);
+    all = TRIMS.map((is) => Uint8Array.from(k, (o) => +is(at[o]!, at[o + 1]!, at[o + 2]!)));
+    trims.set(seats, all);
+  }
+  return all;
+}
 /** Somebody has worked that out already (work/jobs.ts). */
 export function knows(spec: Spec, seats: Seats): void {
   known.set(spec, seats);
@@ -61,14 +75,16 @@ export class Load {
   private readonly was = new Float32Array(FULL * 3);
   private readonly age = new Float32Array(FULL);
   private readonly seats: Seats;
+  private readonly trims: Uint8Array;
   /** How it moves, and what it looks like. */
   readonly heap = new Heap();
   private readonly to = identity();
 
-  constructor({ stock, spec }: Pick<Vehicle, 'stock' | 'spec'>) {
+  constructor({ stock, spec, team }: Pick<Vehicle, 'stock' | 'spec' | 'team'>) {
     const seats = known.get(spec) ?? seatsOf(stock.vehicle, spec);
     knows(spec, seats);
     this.seats = seats;
+    this.trims = trimsOf(seats)[team]!;
   }
 
   get full(): boolean {
@@ -267,9 +283,10 @@ export class Load {
     }
   }
 
-  draw(r: Renderer, v: Vehicle): void {
-    const { sits: n, seats, m, own, was, age } = this;
+  /** `dye`: what they are made of as they are this one's (sides.ts). */
+  draw(r: Renderer, v: Vehicle, dye: Dye | null): void {
+    const { sits: n, seats, m, own, was, age, trims } = this;
     const { at, hides, high } = seats;
-    this.heap.draw(r.cubes, v, { n, at, hides, top: high[n]!, m, own, was, age });
+    this.heap.draw(r.cubes, v, { n, at, hides, top: high[n]!, m, own, was, age, dye, trims });
   }
 }

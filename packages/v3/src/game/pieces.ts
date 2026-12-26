@@ -202,8 +202,15 @@ export class Pieces {
 
   constructor(private readonly r: Renderer) {}
 
-  /** A piece that came away from something, from the builders. */
-  fromBit(bit: Bit, whole: Mat4, scale = 1, of: Partial<Kind> = {}): Piece {
+  /** A piece that came away from something, from the builders; `under`: what that was without its coat
+   * of paint, if it had one. */
+  fromBit(
+    bit: Bit,
+    whole: Mat4,
+    scale = 1,
+    of: Partial<Kind> = {},
+    under: Volume | undefined = undefined,
+  ): Piece {
     const { brittle = false, light = 0 } = of;
     const vol = new Volume(...bit.size, bit.cells);
     const h = this.r.upload(bit.mesh, PASS.picture | PASS.sun);
@@ -211,6 +218,7 @@ export class Pieces {
     const model: Model = {
       name: 'piece',
       vol,
+      under: under?.part(bit.at, bit.size),
       h,
       rough: null,
       count: bit.count,
@@ -224,7 +232,8 @@ export class Pieces {
    * it behaves from now on, if not as before. */
   fromSolid(s: Solid, kind = s.model.kind): Piece {
     const mine = s.own && s.h !== s.model.h ? s.h : null;
-    const model: Model = { ...s.model, vol: s.vol, h: s.h, rough: null, count: s.left, kind };
+    const { vol, under, h, left: count } = s;
+    const model: Model = { ...s.model, vol, under, h, rough: null, count, kind };
     const p = new Piece(model, s.m, s.weight, mine);
     [p.per, p.due, p.by] = [s.per, s.due, s.by];
     // the picture of it goes with the piece; what is left behind has nothing of its own

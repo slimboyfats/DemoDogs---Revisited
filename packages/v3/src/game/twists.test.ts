@@ -3,18 +3,19 @@ import { airOf } from '../world/worlds';
 import type { WorldName } from '../world/worlds';
 import type { Game } from './game';
 import { blankGame, run } from './testing';
-import type { Twist } from './twists';
+import { AT, ONCE, type Twist } from './twists';
 
-/** A round of its own with those two in it, right up to the first of them. */
-function upTo(twist: readonly string[], world: WorldName = 'arena'): Game {
+/** A round of its own with that in it, right up to it. */
+function upTo(twist: readonly string[], world: WorldName = 'arena', calm = true): Game {
   const { game } = blankGame('bruiser', undefined, world);
-  game.twist = twist;
+  Object.assign(game, { twist, calm, bones: false });
   game.lineUp('bruiser');
   game.begin(1);
   game.race.clock = 0;
   run(game, 0.1);
-  game.bout!.left = game.bout!.teams ? 96.5 : 85.5;
-  for (let i = 0; i < 80 && !game.bout!.twists.on; i++) run(game, 0.1);
+  const bout = game.bout!;
+  bout.left = (calm ? ONCE : AT)[bout.rules][0]! + 3.5;
+  for (let i = 0; i < 80 && !bout.twists.on; i++) run(game, 0.1);
   return game;
 }
 
@@ -30,24 +31,59 @@ function deals(game: Game, rounds: number): Twist[][] {
 }
 
 describe('twists', () => {
-  it('two others come up than in the round before, and all of them sooner or later', () => {
+  it.each([
+    ['one', true, 1],
+    ['two where all of it comes at once', false, 2],
+  ])('has %s, another than in the round before, and all of them sooner or later', (_, calm, n) => {
     const { game } = blankGame('bruiser', undefined, 'arena');
-    const all = deals(game, 14);
-    for (const [i, two] of all.entries()) {
-      expect(new Set(two).size).toBe(2);
-      for (const t of two) expect(all[i - 1] ?? []).not.toContain(t);
+    game.calm = calm;
+    const all = deals(game, 28 / n);
+    for (const [i, some] of all.entries()) {
+      expect(new Set(some).size).toBe(n);
+      for (const t of some) expect(all[i - 1] ?? []).not.toContain(t);
     }
     expect([...new Set(all.flat())].sort()).toEqual(
       ['arms', 'boost', 'moon', 'rain', 'raid'].sort(),
     );
   });
 
-  it('has two for a round where there is little to choose from', () => {
+  it('has one for a round where there is little to choose from, too', () => {
     const { game } = blankGame('bruiser', undefined, 'moon-solo');
-    for (const two of deals(game, 5)) {
-      expect(new Set(two).size).toBe(2);
-      expect(two).not.toContain('raid');
-      expect(two).not.toContain('moon');
+    for (const some of deals(game, 5)) {
+      expect(some).toHaveLength(1);
+      expect(some).not.toContain('raid');
+      expect(some).not.toContain('moon');
+    }
+  });
+
+  it('waits until the golden bone is gone, and a while more, but not until the end', () => {
+    for (const [goes, comes] of [
+      [60, true],
+      [44, false],
+    ] as const) {
+      const { game } = blankGame('bruiser', undefined, 'arena');
+      game.twist = ['boost'];
+      game.lineUp('bruiser');
+      game.begin(1);
+      // nobody goes for it
+      Object.assign(game, { drivers: [] });
+      game.race.clock = 0;
+      run(game, 0.1);
+      const twists = game.bout!.twists;
+      const bone = game.bout!.bone!;
+      game.bout!.left = bone.next = 72.1;
+      run(game, 0.3);
+      expect(bone.out).toBe(true);
+      while (game.bout!.left > goes) {
+        run(game, 0.5);
+        expect(twists.on).toBe(null);
+      }
+      // it is out of the way, and the next one is not due yet
+      Object.assign(bone, { state: 'none', next: 0 });
+      run(game, 5);
+      expect(twists.on).toBe(null);
+      run(game, 2);
+      expect(twists.on).toBe(comes ? 'boost' : null);
     }
   });
 
@@ -61,7 +97,13 @@ describe('twists', () => {
     expect(game.me.boost).toBeGreaterThan(0.98);
     run(game, 17);
     expect(twists.on).toBe(null);
-    expect(game.bout!.left).toBeGreaterThan(70);
+    expect(game.bout!.left).toBeGreaterThan(44);
+  });
+
+  it('is the first of two early on, where all of it comes at once', () => {
+    const game = upTo(['boost'], 'arena', false);
+    expect(game.bout!.twists.on).toBe('boost');
+    expect(game.bout!.left).toBeGreaterThan(90);
   });
 
   it('pulls as hard as ever once the moon jumps are over, and in the next round', () => {

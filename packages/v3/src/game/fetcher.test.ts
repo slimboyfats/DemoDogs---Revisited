@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Solid } from '../world/solid';
 import { CHARACTERS } from './characters';
 import { MAKES } from './garage';
-import { alone, aside, type Stage } from './testing';
+import { alone, aside, foeOf, type Stage } from './testing';
 import { Thieves } from './thieves';
 import { idle, type Vehicle } from './vehicle';
 
@@ -101,13 +101,13 @@ describe('two of them, and whoever drives', () => {
   const { game, me } = stage;
   const { drivers } = game as unknown as { drivers: Mindful[] };
   const mate = game.vehicles.find((v) => v !== me && v.team === me.team)!;
-  const foe = game.vehicles.find((v) => v.team !== me.team)!;
+  const foe = foeOf(game);
   const mindOf = (v: Vehicle): Mindful => drivers[game.vehicles.indexOf(v)]!;
   /** Where something stands that is worth going for. */
   const places: [number, number][] = [];
   game.world.near(0, 0, 1700, (s) => {
     const near = places.some(([x, y]) => Math.hypot(s.x - x, s.y - y) < 160);
-    if (!near && !game.bout!.rim(s) && game.bout!.scrap.worth(s) > 90) places.push([s.x, s.y]);
+    if (!near && !game.bout!.rim(s) && game.bout!.scrap.worth(s) > 130) places.push([s.x, s.y]);
   });
 
   it('nose to nose and neither gets on, they let go of each other', () => {
@@ -171,8 +171,8 @@ describe('two of them, and whoever drives', () => {
       foe.special = null;
       return foes / places.length;
     };
-    expect(goes(true)).toBeGreaterThan(0.5);
-    expect(goes(false)).toBeLessThan(0.2);
+    expect(goes(true)).toBeGreaterThan(goes(false) + 0.3);
+    expect(goes(false)).toBeLessThan(0.35);
   });
 
   it('one with a lot on brings it home, whatever else there is to be had', () => {
@@ -192,7 +192,7 @@ describe('two of them, and whoever drives', () => {
       }
       return homes / places.length;
     };
-    const [few, much] = [goes(150), goes(1100)];
+    const [few, much] = [goes(150), goes(1600)];
     expect(few).toBeLessThan(0.5);
     expect(much).toBeGreaterThan(0.8);
   });

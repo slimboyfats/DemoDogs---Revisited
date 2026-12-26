@@ -14,7 +14,7 @@ export function spills(fx: Effects, x: number, y: number, z: number, vx: number,
   for (let i = 0; i < 46; i++) {
     const a = some(fx) * Math.PI * 2;
     const out = 40 + some(fx) * 190;
-    fx.cubes.add({
+    fx.bit({
       x: x + half(fx) * 50,
       y: y + half(fx) * 50,
       z: z + some(fx) * 24,
