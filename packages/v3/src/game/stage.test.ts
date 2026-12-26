@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Solid } from '../world/solid';
 import { matters } from './matters';
 import { alone, aside, type Stage } from './testing';
@@ -65,6 +65,17 @@ describe('what may begin before the eyes of whoever drives', () => {
     expect(stage.free).toBe(false);
     game.time += 1;
     expect(stage.free).toBe(true);
+  });
+
+  it('is one of those too, what an arena has of its own, for as long as that calls all of them', () => {
+    const { bout, news } = alone('bruiser', 'moon').game;
+    const { stage, great } = bout!;
+    const calls = vi.spyOn(great!, 'calls', 'get').mockReturnValue(true);
+    stage.step();
+    expect([stage.on, stage.free]).toEqual(['great', false]);
+    calls.mockReturnValue(false);
+    expect([stage.on, stage.free]).toEqual([null, false]);
+    expect(news.some((n) => n.tone === 'bad')).toBe(false);
   });
 
   it('is not what comes back there: that comes down behind their backs, and before them if it is dull', () => {

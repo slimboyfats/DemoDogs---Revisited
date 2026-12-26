@@ -158,7 +158,7 @@ export class Hooks {
     if (v === game.me) {
       game.felt = 1;
       game.fx.shake += 7;
-      game.news.push({ text: `HOOKED BY ${game.called(by)}`, tone: 'bad' });
+      game.news.push({ text: `HOOKED BY ${game.called(by)}`, tone: 'bad', who: by });
     }
     game.harm(v, PULLS.harm, by);
   }

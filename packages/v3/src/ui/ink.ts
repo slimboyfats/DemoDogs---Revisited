@@ -346,7 +346,7 @@ export class Ink {
   private readonly pens = {
     name: figures('name'),
     load: figures('load'),
-    price: figures('price', '+'),
+    price: figures('price', '+\u2212'),
     count: figures('count', '+\u2212'),
     chain: figures('chain', '\u00d7'),
     side: figures('side', ','),

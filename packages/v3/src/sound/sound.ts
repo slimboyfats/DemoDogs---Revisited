@@ -110,7 +110,10 @@ const GREAT: ReadonlySet<Noise['what']> = new Set([
   'toot',
   'foghorn',
 ]);
-/** What is heard so many times as far off as anything else. */
+/** What is heard so many times as far off as anything else. All else is, in an arena where rounds are easy
+ * to follow (`Game.calms`), only so much of that far off: what is right by whoever drives, and what they do
+ * themselves. */
+const CALM = 0.6;
 const WIDE: Partial<Record<Noise['what'], number>> = {
   liftoff: 3.4,
   landing: 2.6,
@@ -531,12 +534,13 @@ export class Sound {
     return { near, side: Math.max(-0.8, Math.min(0.8, right / 420)), far };
   }
 
-  /** All that happened since the last time. It is taken off the list. */
-  hear(noises: Noise[], ear: Ear): void {
+  /** All that happened since the last time. It is taken off the list. `calm`: only what is right by the
+   * ear, but for what is to be heard from afar. */
+  hear(noises: Noise[], ear: Ear, calm = false): void {
     const t = this.now;
     for (const { what, x, y, loud, voice = 1 } of noises.splice(0)) {
       if (this.deaf) continue;
-      const { near, side, far } = this.from(x, y, ear, WIDE[what]);
+      const { near, side, far } = this.from(x, y, ear, WIDE[what] ?? (calm ? CALM : 1));
       const v = near * loud;
       const since = t - (this.last.get(what) ?? -9);
       if (v < 0.02 || since < (APART[what] ?? 0)) continue;

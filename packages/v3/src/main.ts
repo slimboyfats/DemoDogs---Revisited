@@ -317,7 +317,7 @@ async function play(open: Site): Promise<void> {
           continue;
         }
         sound.at(now - from);
-        sound.hear(game.noises, game.ear);
+        sound.hear(game.noises, game.ear, game.bout !== null && game.calms);
         if (game.waiting) sound.quiet();
         else if (i % 2 === 0) sound.engines(game, game.ear);
       }
@@ -1086,7 +1086,7 @@ async function play(open: Site): Promise<void> {
       navigator.vibrate?.(Math.round(12 + game.felt * 60));
       game.felt = 0;
     }
-    sound?.hear(game.noises, game.ear);
+    sound?.hear(game.noises, game.ear, game.bout !== null && game.calms);
     game.noises.length = 0;
     // the wall stands by the time one sees how it came out
     if (game.cuts < wipe.comes) void wipe.over(() => until(() => game.cuts === Infinity));

@@ -24,7 +24,10 @@ const PLACE = { left: 0, right: 750, top: 0, bottom: 32 };
 const [BLUE, ORANGE] = TEAMS.map((t) => hex(tint(t.color))) as [string, string];
 const [WHITE, YELLOW, GLASS] = ['ffffffff', 'ff1fd2ff', 'd934170b'];
 
-function board(team = 0): {
+function board(
+  team = 0,
+  loses = true,
+): {
   bout: ReturnType<typeof round>;
   /** The board as it is drawn so many seconds later, at rest by then if that is a while. */
   drawn: (after?: number) => string[];
@@ -34,7 +37,7 @@ function board(team = 0): {
   const { tops, spans } = placesOf({ '#score': PLACE });
   const bout = round();
   const score = new Score(ink, tops);
-  score.begins(bout as unknown as Bout, team);
+  score.begins(bout as unknown as Bout, team, loses);
   const drawn = (after = 1): string[] => {
     score.stands(bout as unknown as Bout, team);
     ink.time += after;
@@ -100,6 +103,34 @@ test('what comes in is seen as a flash, and what somebody took as a red one', ()
   // less green in it than before
   expect((red >> 8) & 255).toBeLessThan((was >> 8) & 255);
   expect(drawn()[1]!.endsWith(ORANGE)).toBe(true);
+});
+
+test('how many were taken out of the own planet stands beside its count for a while', () => {
+  vi.stubGlobal('innerHeight', 290);
+  const lost = ({ drawn }: ReturnType<typeof board>): string | undefined =>
+    drawn(0.5)
+      .find((l) => l.startsWith('\u2212'))
+      ?.split(' ')[0];
+  const one = board();
+  one.bout.has = [2000, 700];
+  one.drawn();
+  // what is hardly anything is not told of, nor what the others lose
+  one.bout.has = [1950, 100];
+  expect(lost(one)).toBe(undefined);
+  one.drawn(2);
+  one.bout.has = [1700, 100];
+  expect(lost(one)).toBe('\u2212250');
+  // and what goes one after another is one number
+  one.bout.has = [1500, 100];
+  expect(lost(one)).toBe('\u2212450');
+  expect(one.drawn(1.5).some((l) => l.startsWith('\u2212'))).toBe(true);
+  expect(one.drawn(1).some((l) => l.startsWith('\u2212'))).toBe(false);
+  // where all goes on as it did there is none
+  const other = board(0, false);
+  other.bout.has = [2000, 0];
+  other.drawn();
+  other.bout.has = [900, 0];
+  expect(lost(other)).toBe(undefined);
 });
 
 test('at the end the clock is yellow and says that all counts double, and in the last run how long that is', () => {

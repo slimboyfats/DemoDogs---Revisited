@@ -52,7 +52,7 @@ const LOOT = { cube: 1.6, most: 700, keeps: 350 } as const;
  * way there.
  */
 export class Goals {
-  private readonly tells = $('#tells');
+  private readonly words = [$('#tells'), $('#tip')];
   /** How much of the way down out of the way of words they are. */
   private clear = 0;
   /** Whom the way to is shown. */
@@ -157,7 +157,7 @@ export class Goals {
     const danger = this.danger(spot);
     if (danger) this.points('beware', danger, w, h, spot);
     const { time, bout } = this.game;
-    const words = bout !== null && this.tells.childElementCount > 0;
+    const words = bout !== null && this.words.some((q) => q.firstChild !== null);
     this.clear += (Number(words) - this.clear) * 0.25;
     let n = 0;
     for (const t of this.places) {

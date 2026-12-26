@@ -435,8 +435,8 @@ export class Fetcher implements Mind {
       if (h && Math.hypot(s.x - h.x, s.y - h.y) < h.r) return;
       weigh({ kind: 'thing', s }, s.x, s.y, Math.min(room, scrap.worth(s)));
     });
-    // one great thing at a time
-    const offer = bout.stage.on && game.calms ? null : bout.great?.offers(v);
+    // one great thing at a time: none is set off now, but what is under way is there to be had
+    const offer = bout.stage.free || bout.great?.going ? bout.great?.offers(v) : null;
     if (offer) {
       const { x, y, cubes, lit } = offer;
       weigh({ kind: lit ? 'lot' : 'wonder', x, y }, x, y, Math.min(room, cubes));

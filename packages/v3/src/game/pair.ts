@@ -46,6 +46,12 @@ export class Pair implements Wonder {
   get hoard(): Hoard | null {
     return this.first.hoard ?? this.second.hoard ?? null;
   }
+  get going(): boolean {
+    return this.parts.some((w) => w.going);
+  }
+  get calls(): boolean {
+    return this.parts.some((w) => w.calls);
+  }
   get movers(): readonly object[] {
     return this.parts.flatMap((w) => w.movers ?? []);
   }
