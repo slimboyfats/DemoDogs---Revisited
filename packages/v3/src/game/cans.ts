@@ -111,7 +111,7 @@ export class Cans {
     const has = (this.has[who] ??= { row: null, n: 0, till: 0 });
     has.n = has.row === row && has.till > game.time ? has.n + 1 : 1;
     Object.assign(has, { row, till: game.time + CANS.next });
-    if (v.driven && !bout.roads.none) {
+    if (v.driven && game.rewards) {
       // what is in it flies on with whoever has it, and on to their pile
       const { scrap } = bout;
       for (let n = Math.min(CANS.most, has.n * CANS.more); n > 0; n--) {

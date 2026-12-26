@@ -40,7 +40,7 @@ export class Tears {
   /** Whether the ground comes off under a vehicle now. */
   does(v: Vehicle): boolean {
     if (!v.driven || v.slid < TEARS.after || v.speed < TEARS.fast) return false;
-    return !v.flying && !v.aloof && !v.wet && !this.bout.roads.none;
+    return !v.flying && !v.aloof && !v.wet && this.game.rewards;
   }
 
   /** `dt` seconds on for one of them. */

@@ -9,6 +9,7 @@ import type { Make } from './garage';
 import { Scrap } from './scrap';
 import { alone, type Stage } from './testing';
 import { bump } from './touching';
+import { EVERYTHING, unpacked } from './unpacks';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
 let stage: Stage;
@@ -83,6 +84,14 @@ describe('whoever goes round in a slide in an arena', () => {
     stage.game.roads = false;
     expect(drives(stage, 2.4, SLIDES)).toBe(0);
     stage.game.roads = true;
+  });
+
+  it('but whoever is new has it from the very first round on, long before they unpack a road', () => {
+    const { game } = stage;
+    game.unpacks = () => unpacked(0);
+    expect(drives(stage, 1.5, SLIDES)).toBeGreaterThan(20);
+    expect(game.bout!.roads.none).toBe(true);
+    game.unpacks = () => EVERYTHING;
   });
 
   it('nor one that nobody drives: it is one thing less to watch', () => {

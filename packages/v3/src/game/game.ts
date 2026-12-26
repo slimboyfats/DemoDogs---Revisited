@@ -709,6 +709,13 @@ export class Game {
     return this.box.lacks.has(what);
   }
 
+  /** Whether what whoever drives does by themselves brings something: from the very first round on, but for the
+   * road, which somebody new has yet to unpack. `?drive=none` is for whoever plays by themselves: friends have to
+   * have one and the same round. */
+  get rewards(): boolean {
+    return this.roads || this.party !== null;
+  }
+
   /** Whether an arena has what changes it in the middle of this round. `?change=none` is for whoever
    * plays by themselves: friends have to have one and the same round. */
   get changing(): boolean {

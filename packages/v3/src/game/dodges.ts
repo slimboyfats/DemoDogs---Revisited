@@ -29,7 +29,7 @@ export class Dodges {
 
   /** A moment on for one of them. */
   step(v: Vehicle, who: number): void {
-    if (!v.driven || this.bout.roads.none) return;
+    if (!v.driven || !this.game.rewards) return;
     const { game, bout, since } = this;
     const comes = game.arms.comes(v);
     const near = comes !== null && comes.in < DODGES.soon;
