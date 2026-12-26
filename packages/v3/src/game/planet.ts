@@ -27,6 +27,8 @@ const TRIMMED = [
   (x: number, _: number, z: number) => Math.abs(z + x * 0.4) < 2.4,
   (x: number, _: number, z: number) => (x * 0.6 + z + 64) % 8 < 2.4,
 ] as const;
+/** So much of 255 all of it shines by itself: it hangs in the shade of its dome, and is what one looks at. */
+const SHINES = 50;
 /** What comes to it goes round it first: for so many seconds in all, on a way that lies aslant and so
  * far outside of it, once round if it would be less than `least` of a turn. No more than so many do so at
  * a time: a whole load of them was a cloud that hid the planet and whoever brought it. */
@@ -520,7 +522,6 @@ export class Planet implements Prey {
     const off = Math.hypot(mx - eye[0], my - eye[1], mz - eye[2]) - this.r * BELT.out - BELT.more;
     if (off <= NEARS.near + NEARS.more + COMES.out) shrinks(ROWS, eye);
     r.cubes.takes(ROWS);
-    r.halos.add(mx, my, mz, this.r * 2.5 + 34, 0, 0, this.light, 0.2 + 0.05 * beats);
   }
 
   /** Which of its cubes one can see, and what each of them looks like: that is the same until one comes
@@ -548,7 +549,7 @@ export class Planet implements Prey {
       b[o + 7] =
         gold[k] && w >= gilt
           ? Swarm.lit(Swarm.paint(m[k]!, w & 3), GILDS.shines)
-          : Swarm.paint(tinted(dye, m[k]!, trims[k]), w & 3);
+          : Swarm.lit(Swarm.paint(tinted(dye, m[k]!, trims[k]), w & 3), SHINES);
       o += 8;
     }
   }
