@@ -1,7 +1,16 @@
 import type { Make } from './garage';
 
 /** All there is to do in an arena for one that nobody drives. */
-export type Doing = 'home' | 'lot' | 'thing' | 'foe' | 'planet' | 'crate' | 'pad' | 'wonder';
+export type Doing =
+  | 'home'
+  | 'lot'
+  | 'thing'
+  | 'foe'
+  | 'planet'
+  | 'crate'
+  | 'pad'
+  | 'wonder'
+  | 'bone';
 
 /** What a dog is like, whom nobody drives, in a few numbers. */
 export interface Character {

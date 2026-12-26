@@ -17,6 +17,7 @@ import { Finish } from './finish';
 import type { Game } from './game';
 import { FULL, Load } from './load';
 import type { Mind } from './minds';
+import { Bone } from './bone';
 import { Pads } from './pads';
 import { finds } from './arms';
 import { LIGHTS, type Planet } from './planet';
@@ -226,6 +227,8 @@ export class Bout {
   readonly evens: Evens;
   /** What there is to be won and lost all the while. */
   readonly stakes: Stakes;
+  /** The one thing everybody is after, unless it is left out (`?bone=none`). */
+  readonly bone: Bone | null;
   /** How it comes to its end. */
   readonly finish: Finish;
   /** What happens in this round and did not in the last one. */
@@ -288,6 +291,7 @@ export class Bout {
     this.sums = new Sums(game);
     this.left = lasts;
     this.brief = lasts / LASTS[rules];
+    this.bone = game.boned ? new Bone(game, this) : null;
     this.knocks = arena.homes.map(() => []);
     this.flared = arena.homes.map(() => -9);
     [this.brings, this.gets, this.steals, this.hauls] = [0, 1, 2, 3].map(() =>
@@ -497,6 +501,8 @@ export class Bout {
   } | null {
     const { hoard, rain = null } = this.great ?? {};
     const falls = rain ?? this.twists.rain;
+    if (this.bone?.out && this.bone.holder !== this.game.me)
+      return { x: this.bone.x, y: this.bone.y, top: this.bone.z + 90 };
     if (this.drops.prize) return this.drops.prize;
     if (falls) return { ...falls, top: 40 };
     return hoard ? { x: hoard.x, y: hoard.y, top: hoard.z, told: true } : null;
@@ -541,7 +547,7 @@ export class Bout {
       this.smash.keeps(v, dt);
       if (game.waiting || !game.race.running || this.over) continue;
       const heavy = 1 - (1 - HEAVY) * Math.min(1, load.on / FULL);
-      v.help = heavy * this.evens.pace(v) * this.tricks.pace(v);
+      v.help = heavy * this.evens.pace(v) * this.tricks.pace(v) * (this.bone?.pace(v) ?? 1);
       if (!this.teams) load.sets(dt);
       if (v.leapt) this.leaps(v);
       if (v.lands) this.lands(v);
@@ -563,6 +569,7 @@ export class Bout {
     this.tricks.step(dt);
     this.great?.step(dt);
     if (tick % 2) this.throws.step(dt * 2);
+    if (tick % 2) this.bone?.step(dt * 2);
     if (this.over) {
       this.after += dt;
       return;
@@ -774,6 +781,16 @@ export class Bout {
     if (v === game.me) this.sums.add('home', n);
   }
 
+  /** One has brought home what everybody is after, and that is worth so many: nobody has a greater feast. */
+  crowns(v: Vehicle, n: number): void {
+    const { game } = this;
+    this.rolled(game.who(v), n);
+    const { k, x, y, high, r } = this.planets[v.team]!;
+    feast(game.fx, x, y, high, r, LIGHTS[k]!, 1);
+    game.noise('jackpot', x, y);
+    if (v === game.me) game.fx.jolt(v.x, v.y, 4);
+  }
+
   /** One goes for what the others have brought home: it costs some speed, and is felt. */
   private raids(v: Vehicle, who: number): void {
     const { game, loots } = this;
@@ -874,6 +891,7 @@ export class Bout {
     if (by && v.alive) {
       this.strikes(v, n / Math.max(load.n, MERCY.room));
       this.stakes.struck(v, by, n, load.n);
+      this.bone?.struck(v, by, n / Math.max(load.n, MERCY.room), part >= 1);
     }
     if (v === game.me && !safe) this.sums.add('lost', Math.min(n, load.n));
     for (let k = Math.min(n, load.n); k > 0; k--) {
@@ -998,6 +1016,8 @@ export class Bout {
       const { n: had } = v.load!;
       const part = Math.min(RAMS.most, hard * k * this.debts.settles(by, v));
       const n = Math.min(Math.ceil(had * RAMS.most), Math.floor(had * part + 10 * k));
+      // (whoever has nothing else on them has that to lose)
+      this.bone?.struck(v, by, 1, true);
       this.sheds(v, n, x, y, z, 130 + speed * 0.5, by, SPOILS.ram);
       this.pays(by, v, n);
       if (!both) this.sends(v, by, own);
@@ -1075,6 +1095,7 @@ export class Bout {
     const foe = by && this.foes(v, by) ? by : null;
     for (const s of v.rig.parts) s.by = game.who(foe);
     if (foe) this.stakes.struck(v, foe, 0, 0, true);
+    this.bone?.off(v, foe);
     if (!load?.n) return;
     const n = v.driven && !this.teams ? Math.ceil(load.n * load.loose) : load.n;
     if (this.housed(v, v.x, v.y)) {
@@ -1215,6 +1236,7 @@ export class Bout {
       this.drops.draw(r);
       this.twists.draw(r);
       this.throws.draw(r);
+      this.bone?.draw(r);
       this.great?.draw(r);
       if (!game.waiting) this.below.draw(r);
     }
@@ -1255,6 +1277,7 @@ export class Bout {
     yield* this.chains.print();
     yield* this.debts.print();
     yield* this.throws.print();
+    if (this.bone) yield* this.bone.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;
   }
 }

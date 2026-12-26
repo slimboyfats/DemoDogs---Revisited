@@ -1,0 +1,124 @@
+import { M } from '../engine/materials';
+import { chain, identity, rotation, scaling, translation, type Mat4, type Vec3 } from '../engine/math';
+import { PASS, type Handle, type Renderer } from '../engine/renderer';
+import { bang } from '../fx/arena';
+import { catches, line } from '../fx/throws';
+import type { Model } from '../world/solid';
+import { COMES, type Bone } from './bone';
+import type { Bout } from './bout';
+import type { Game } from './game';
+import { ring } from './lobs';
+import { lookOf } from './looks';
+import type { Planet } from './planet';
+import type { Vehicle } from './vehicle';
+
+/** How big its blocks are as it lies there, on somebody's roof, and as it goes round a planet it was brought
+ * to. */
+const SIZES = { lies: 1.5, held: 0.95, home: 0.8 } as const;
+/** How high over the ground it hangs, how far up and down it goes there, how fast, and how it leans. */
+const HANGS = { over: 10, bobs: 6, beats: 2.6, leans: 0.22 } as const;
+/** How far over a pile it is. */
+const OVER = 5;
+/** How high up the line of light goes that says from anywhere where it is, and where it begins over it. */
+const LIGHT = { high: 620, from: 14 } as const;
+/** Those at home go round it: how far out beyond the dome, how high up, and how fast. */
+const ROUND = { out: 26, high: 150, turns: 0.35 } as const;
+/** For so long it is bigger as somebody gets it, and by how much. */
+const POPS = { lasts: 0.35, much: 0.7 } as const;
+
+/** What there is to be seen of the golden bone. */
+export class BoneLook {
+  private readonly model: Model;
+  private readonly target: Handle;
+  private readonly at: Mat4 = identity();
+  private popped = -9;
+
+  constructor(
+    private readonly game: Game,
+    private readonly bout: Bout,
+    private readonly bone: Bone,
+  ) {
+    this.model = game.world.model('prize-bone');
+    this.target = lookOf(game.r, 'arms-target', PASS.picture);
+  }
+
+  /** Somebody has it now. */
+  taken(v: Vehicle): void {
+    const { game, bout } = this;
+    this.popped = game.time;
+    const { x, y, z, vx, vy } = game.shown(v);
+    if (game.fx.seen(x, y)) catches(game.fx, x, y, z + 30, vx, vy, bout.colour(v));
+  }
+
+  /** It was struck off somebody. */
+  off([x, y, z]: Vec3): void {
+    const { fx } = this.game;
+    if (fx.seen(x, y)) bang(fx, x, y, z, 1.1);
+  }
+
+  /** It is at home there. */
+  home(p: Planet): void {
+    const { game } = this;
+    p.feast(1);
+    game.world.gust(p.x, p.y, 22, game.time);
+  }
+
+  draw(r: Renderer): void {
+    const { game, bout, bone } = this;
+    const { time } = game;
+    this.homes(r);
+    const { state, x, y, z, a, t } = bone;
+    if (state === 'none') return;
+    const v = state === 'held' ? game.shown(bone.holder!) : null;
+    const light = bone.holder ? bout.colour(bone.holder) : M.fireGold;
+    if (v) {
+      const pops = Math.max(0, 1 - (time - this.popped) / POPS.lasts);
+      const size = SIZES.held * (1 + POPS.much * pops * pops);
+      const over = bone.over(v) + OVER;
+      const [ox, oy, oz] = v.load!.heap.carries(v, over);
+      const m = chain(
+        v.frames(0, 1, this.at),
+        translation(ox, oy, over + oz),
+        // it lies across, as in a dog's mouth, and what is flat of it looks back and up
+        rotation(1, -0.5),
+        rotation(2, Math.PI / 2),
+        translation(0, 0, (this.model.vol.sx * size) / 2),
+        rotation(1, Math.PI / 2),
+      );
+      this.puts(r, m, size, 0.5);
+      const top = v.z + over + oz + this.model.vol.sx * size;
+      line(r, [v.x, v.y, top + LIGHT.from], [v.x, v.y, top + LIGHT.high], 0, time, light);
+      return;
+    }
+    const lands = state === 'comes';
+    const bobs = state === 'lies' ? HANGS.over + Math.sin(t * HANGS.beats) * HANGS.bobs : HANGS.over;
+    const spin = state === 'flies' ? t * 11 : HANGS.leans;
+    const m = chain(translation(x, y, z + bobs), rotation(2, a), rotation(1, spin));
+    this.puts(r, m, SIZES.lies, 0);
+    if (lands) ring(r, this.target, [x, y, 0], t / COMES.takes, time, 1.7);
+    const from = lands ? 0 : z + this.model.vol.sz * SIZES.lies + LIGHT.from;
+    line(r, [x, y, from], [x, y, from + LIGHT.high], 0, time, light);
+  }
+
+  /** It stands on the middle of its foot at a place, or `mid` (0.5) its middle is there. */
+  private puts(r: Renderer, m: Mat4, size: number, mid: number): void {
+    const { h, vol } = this.model;
+    const [sx, sy, sz] = [vol.sx / 2, vol.sy / 2, vol.sz * mid];
+    r.draw(h, chain(m, scaling(size), translation(-sx, -sy, -sz)));
+  }
+
+  /** Those that are at home go round what is there: one sees how many. */
+  private homes(r: Renderer): void {
+    const { game, bout, bone } = this;
+    for (const p of bout.planets) {
+      const n = bone.home[p.k]!;
+      const far = bout.arena.homes[p.k]!.r + ROUND.out;
+      for (let i = 0; i < n; i++) {
+        const b = (i / n) * Math.PI * 2 + game.time * ROUND.turns * (p.k ? -1 : 1);
+        const [x, y] = [p.x + Math.cos(b) * far, p.y + Math.sin(b) * far];
+        const m = chain(translation(x, y, ROUND.high), rotation(2, b * 2.7), rotation(1, 0.35));
+        this.puts(r, m, SIZES.home, 0.5);
+      }
+    }
+  }
+}
