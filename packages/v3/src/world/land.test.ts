@@ -113,3 +113,32 @@ test('a world one leaves gives its lists back, and level ground elsewhere is sti
   // whoever asks once more all the same hears how it was before anybody was there
   expect([left.height(40, 30), left.top(400, 30)]).toEqual([0, before]);
 });
+
+test('a new hole has the ground made anew where it is, and not all over its square', () => {
+  const r = new Blank();
+  const told: { x0: number; y0: number; x1: number; y1: number }[] = [];
+  Object.assign(r.kept, { spoil: (a: (typeof told)[number]) => told.push(a) });
+  const l = new Land(
+    'arena',
+    ground(course),
+    r as unknown as Renderer,
+    new Pool(),
+    130,
+    () => LEVEL,
+  );
+  l.want(about(100, 100, 130), 100, 100, { at: [100, 100, 0], away: 60, heading: 0 });
+  told.length = 0;
+  const first = l.dig({ x: 90, y: 100, z: 4, r: 6 });
+  expect(told).toHaveLength(1);
+  const [a] = told;
+  expect(a!.x0).toBeLessThan(90 - 10);
+  expect(a!.x1).toBeGreaterThan(90 + 10);
+  expect((a!.x1 - a!.x0) * (a!.y1 - a!.y0)).toBeLessThan(32 * 32);
+  // the next one leaves the first alone, and one that is filled in is seen to where it was
+  l.dig({ x: 115, y: 75, z: 4, r: 3 });
+  expect(told).toHaveLength(2);
+  expect(told[1]!.x0).toBeGreaterThan(100);
+  l.swap(first, null);
+  expect(told).toHaveLength(3);
+  expect(told[2]).toEqual(a);
+});

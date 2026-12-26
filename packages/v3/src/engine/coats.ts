@@ -20,15 +20,15 @@ export interface Coat {
   readonly at: number;
   /** The stretch of level ground its own shadow falls on: there the sun's map tells of it. */
   readonly area: Area;
-  /** Whether it was ever painted, and whether it should be again: something about it has changed
-   * since, or not all of its light was known then. */
+  /** Whether it was ever painted, and when it is to be again: something about it has changed since, or
+   * not all of its light was known then. */
   done: boolean;
-  old: boolean;
+  due: number;
   /** When it was last asked for, in frames. */
   used: number;
 }
 
-/** Whether the sun's map is as it should be all over a stretch. */
+/** Whether all that a coat is painted by is as it should be over a stretch. */
 export type Known = (area: Area) => boolean;
 
 /** Rows of the table: as many faces as there is room for, by 2048. */
@@ -91,13 +91,13 @@ export class Coats {
         at: at * BY,
         area: shadeOf(h, m, slope),
         done: false,
-        old: true,
+        due: 0,
         used: 0,
       };
       this.coats.set(who, c);
     }
     c.used = this.frame;
-    if (c.old) this.wanted.push(c);
+    if (c.due < Infinity) this.wanted.push(c);
     return c;
   }
 
@@ -116,28 +116,30 @@ export class Coats {
     return -1;
   }
 
-  /** The shade on some stretch of level ground has changed. */
-  spoil({ x0, y0, x1, y1 }: Area): void {
+  /** The light on some stretch of level ground has changed: whatever gets some of that is to be painted
+   * again by then. */
+  spoil({ x0, y0, x1, y1 }: Area, due: number): void {
     for (const c of this.coats.values()) {
       const { area: a } = c;
-      if (a.x1 > x0 && a.x0 < x1 && a.y1 > y0 && a.y0 < y1) c.old = true;
+      if (a.x1 > x0 && a.x0 < x1 && a.y1 > y0 && a.y0 < y1) c.due = Math.min(c.due, due);
     }
   }
 
   /**
    * Which of those that were asked for since the last time are to be painted: whoever has none yet, and
-   * no more than so many of those that look another way by now. Whether there are any.
+   * no more than so many of those that look another way by `now`, or else all of them. Whether there are any.
    */
-  pick(known: Known, most: number): boolean {
+  pick(known: Known, some: { now: number; most: number } | null): boolean {
     const { batch, wanted } = this;
     this.frame++;
     this.painted = 0;
     let again = 0;
     for (const c of wanted) {
+      if (c.done && some && c.due > some.now) continue;
       const sure = known(c.area);
-      if (c.done && (!sure || again++ >= most)) continue;
+      if (c.done && (!sure || (some && again++ >= some.most))) continue;
       c.done = true;
-      c.old = !sure;
+      c.due = sure ? Infinity : 0;
       batch.may = PASS.coat;
       batch.own[0] = c.at - c.h.base;
       batch.draw(c.h, c.m);

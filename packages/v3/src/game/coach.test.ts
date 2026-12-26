@@ -120,6 +120,16 @@ describe('who has never played', () => {
     expect(told[0]!.secs).toBeLessThan(6);
   });
 
+  it('is told what to do each for themselves, too, where there are no sides and no homes', () => {
+    const { game: alone } = blankGame('bruiser', undefined, 'solo');
+    alone.twist = ['none'];
+    begins(alone);
+    expect(alone.me.team).toBeGreaterThan(1);
+    const says = listens(alone, new Coach(alone, new Set(), () => 0), 30).map((t) => t.says);
+    expect(says).toContain('Smash things: the blocks fly to you');
+    expect(says.join()).not.toMatch(/dome|undefined/);
+  });
+
   it('is told of the keys if those are what they have', () => {
     begins(game);
     const [first] = listens(game, new Coach(game, new Set()), 1, true);
