@@ -73,10 +73,10 @@ export class Roads {
     this.paving = new Paving(game, this);
   }
 
-  /** `?drive=none` is for whoever plays by themselves: friends have to have one and the same round. */
+  /** Whether nobody has one: they are left out, or not unpacked yet. */
   get none(): boolean {
     const { game } = this;
-    return (!game.roads || game.lacks('road')) && !game.party;
+    return !game.rewards || (game.lacks('road') && !game.party);
   }
 
   /** What the wheels of one on a road stand on: that goes on as it does right under them. */
