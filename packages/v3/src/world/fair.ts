@@ -75,8 +75,6 @@ const VANS = [
 ] as const;
 /** Presents, side by side. */
 const STACKS = [
-  [500, 360],
-  [500, -360],
   [1610, 480],
   [1610, -480],
 ] as const;
@@ -137,12 +135,12 @@ export const FAIR: Arena = {
   // the wheel, the coaster and a strip of the sky stand over the rim
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
   crates: spots(true, [
-    [0, 420, 3],
-    [1560, 0, 3],
+    [0, 420],
+    [1560, 0],
     [BIGTOP.x, BIGTOP.y - 200],
     [STALLS.x, STALLS.y - 230],
-    [2443, 850, 2],
-    [2443, -850, 2],
+    [2443, 850],
+    [2443, -850],
     [CAROUSEL.x - 560, CAROUSEL.y + 260],
   ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],

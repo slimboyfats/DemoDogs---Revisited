@@ -357,6 +357,7 @@ export class Throws {
     if (!bout.domed(by, t.x, t.y, t.r + 20)) return false;
     bout.crossed(by.team, t.x, t.y, t.z);
     bout.stores(by, game.who(by), n, n);
+    bout.bone?.thrown(t);
     if (game.fx.seen(t.x, t.y)) bang(game.fx, t.x, t.y, t.z, 1);
     if (by === game.me && n >= LONG)
       game.news.push({ text: 'LONG SHOT!', big: true, tone: 'good' });

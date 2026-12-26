@@ -74,7 +74,7 @@ export class Finish {
 
   /** Whether one can still bring home what it has before the last run is over. */
   private makes(v: Vehicle): boolean {
-    if (!v.alive || !v.load?.n) return false;
+    if (!v.alive || !this.bout.carries(v)) return false;
     const h = this.bout.home(v)!;
     const off = Math.max(0, Math.hypot(v.x - h.x, v.y - h.y) - h.r);
     return off / RUN.fast + RUN.off < RUN.most - Math.max(0, this.run);
@@ -86,7 +86,7 @@ export class Finish {
     let n = bout.score(team);
     for (const v of game.vehicles)
       if (v.team === team && v.alive && v.load && bout.housed(v, v.x, v.y))
-        n += v.load.n * bout.times;
+        n += bout.carries(v);
     return n;
   }
 
@@ -102,7 +102,7 @@ export class Finish {
     let more = Math.min(a, b);
     for (const v of game.vehicles)
       if (v.team === behind && !bout.housed(v, v.x, v.y) && this.makes(v))
-        more += v.load!.n * bout.times;
+        more += bout.carries(v);
     if (more <= first) return false;
     if (this.run < 0) this.begins(behind);
     return true;

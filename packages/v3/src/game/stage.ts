@@ -40,8 +40,8 @@ export class Stage {
 
   /** What is on now for all of them, if anything is. */
   get on(): Great | null {
-    const { drops, twists } = this.bout;
-    return drops.prize ? 'bone' : twists.on ? 'twist' : null;
+    const { bone, drops, twists } = this.bout;
+    return bone?.out || drops.prize ? 'bone' : twists.on ? 'twist' : null;
   }
 
   /** Whether something great may begin now. */

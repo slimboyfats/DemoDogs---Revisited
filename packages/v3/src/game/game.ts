@@ -467,6 +467,8 @@ export class Game {
   twist: readonly string[] = [];
   /** Whether arenas change in the middle of a round: told not to by `?change=none` (`changing`). */
   changes = true;
+  /** Whether there is a golden bone to bring home: `?bone=none` (`boned`). */
+  bones = true;
   luck = 0;
   /** Whether every make has a trick of its own in an arena. */
   tricks = true;
@@ -637,6 +639,11 @@ export class Game {
    * plays by themselves: friends have to have one and the same round. */
   get changing(): boolean {
     return this.changes || this.party !== null;
+  }
+
+  /** The same for the golden bone. */
+  get boned(): boolean {
+    return this.bones || this.party !== null;
   }
 
   /** Whether rounds are easy to follow. `?calm=none` is for whoever plays by themselves, as that is. */

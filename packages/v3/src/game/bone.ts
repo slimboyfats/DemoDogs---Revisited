@@ -1,0 +1,508 @@
+import { M } from '../engine/materials';
+import type { Renderer } from '../engine/renderer';
+import { glints } from '../fx/arena';
+import { quake } from '../fx/cats';
+import { BoneLook } from './bone-look';
+import type { Bout } from './bout';
+import type { Game } from './game';
+import type { Throw } from './throws';
+import type { Vehicle } from './vehicle';
+
+/** When they come: the first one so many seconds after the start, the next so many after one is home or
+ * gone, and none with fewer seconds left than that. Less of `rests`: there is always one, and nobody has
+ * a moment to gather anything. How long one falls, and from how high. */
+export const COMES = { first: 9, rests: 9, last: 12, takes: 3.4, from: 1100 } as const;
+/** What one is worth: home with it, so many cubes at one go. Where nobody has a home there are so many in
+ * it, and whoever has it gets so many of them a second. */
+export const WORTH = { teams: 2000, solo: 450, each: 25 } as const;
+/** Where it comes down: no further off the middle than that, with so much room about it. Of so many such places it
+ * is the one that whoever drives gets to in just about the time it takes to come down, at such a speed: it is
+ * for them above all. */
+const PLACE = {
+  teams: { x: 130, y: 1450 },
+  solo: { x: 1500, y: 1250 },
+  ...{ room: 120, tries: 24, fast: 380, takes: 2.9 },
+} as const;
+/** For so many seconds one is out at the most: after that it goes to pieces where it is, and what it was
+ * made of is for whoever is there. */
+const LASTS = 40;
+/** One has it from so near on, beside one's own hull, and if one is no higher up than so. */
+const GRIP = { near: 26, high: 120 } as const;
+/** Whoever has it is so much slower, if nobody drives them: that is what gives the others a chance. People do not
+ * need that: they lost four out of five with it. */
+const HEAVY = 0.9;
+/** It comes off whoever was struck for such a part of what they carry, all in all, as a laser burns on and
+ * one rocket comes after another; and so much of that is forgotten with each second. Whoever did it has it
+ * right away if they are that near; else it lies there for anybody. */
+const OFF = { part: 0.1, heals: 0.12, near: 190 } as const;
+/** How it changes hands: in so many seconds, and how high it goes. Or it lies so far off, after some more. */
+const FLIES = { takes: 0.42, up: 70, least: 130, most: 230, lies: 0.8, high: 130 } as const;
+/** For so many seconds nobody can take it off whoever has just got it, and for so many those cannot have it
+ * who have just lost it: or it goes to and fro between two of them. */
+const HOLDS = { keeps: 1.2, barred: 1.5 } as const;
+/** What those that nobody drives see in it, in cubes: as it lies there; and on somebody else, on top of what
+ * that one carries: less of it on people, as those are worth more to them anyway. How much sooner than it is down they are there at the most, in seconds. */
+const SEEMS = { lies: 800, held: 900, people: 450, early: 0.7, fast: 400 } as const;
+/** Where people are on one side only it is theirs to play for. Their mates leave them so much of it if one of them is on
+ * the way there, that fast or right beside it, and not so many blocks further off than they are, and see to
+ * the others instead; and those come so much later than they could, in seconds. */
+const LEAVES = { much: 0.15, within: 500, fast: 120, near: 260, late: 1 } as const;
+
+const STATES = ['none', 'comes', 'lies', 'held', 'flies'] as const;
+
+/**
+ * The golden bone: one at a time, for all to see from anywhere, and worth more than anything else there is.
+ * It comes down near the middle, whoever drives into it has it on the roof, and it is off again only by a
+ * hard smash or a shot, as everything is that one carries. Home with it! Where nobody has a home it pays for
+ * as long as one holds it.
+ */
+export class Bone {
+  state: (typeof STATES)[number] = 'none';
+  /** Whoever has it, also while it is out there with all they threw. */
+  holder: Vehicle | null = null;
+  /** Where it is: on somebody's roof, on its way or on the ground; how far round it has turned. */
+  x = 0;
+  y = 0;
+  z = 0;
+  a = 0;
+  /** For how many seconds it has been like that, and out at all. */
+  t = 0;
+  age = 0;
+  /** With how many seconds left in the round the next one is due. */
+  next: number;
+  /** How many of them each side has at home. */
+  readonly home = [0, 0];
+  /** How many cubes there are left in it, where it pays. */
+  private pays = 0;
+  private drips = 0;
+  /** How much whoever has it was struck. */
+  private sore = 0;
+  /** Where it flies from and to; or to whom; or with what. */
+  private from = [0, 0, 0] as [number, number, number];
+  private to: { readonly x: number; readonly y: number } | null = null;
+  private pile: Throw | null = null;
+  /** Until when somebody cannot have it who has just lost it. */
+  private readonly barred = new WeakMap<Vehicle, number>();
+  /** What became of them in this round, for whoever wants to know. */
+  readonly told = { comes: 0, taken: 0, lost: 0, home: 0, burst: 0 };
+  private readonly look: BoneLook;
+
+  constructor(
+    private readonly game: Game,
+    private readonly bout: Bout,
+  ) {
+    this.next = bout.left - COMES.first;
+    this.look = new BoneLook(game, bout, this);
+  }
+
+  /** Whether there is one: from the moment it sets out until it is home or gone. */
+  get out(): boolean {
+    return this.state !== 'none';
+  }
+
+  /** Whether nobody has it, and it can be had. */
+  get free(): boolean {
+    return (
+      this.state === 'comes' ||
+      this.state === 'lies' ||
+      (this.state === 'flies' && this.to !== null && !('load' in this.to))
+    );
+  }
+
+  /** Whether whoever drives here is to go for it: nobody has it, or one of the others. */
+  get calls(): boolean {
+    const { holder, bout, game } = this;
+    return this.out && (!holder || bout.foes(game.me, holder));
+  }
+
+  /** How high over the ground what one sees of it goes. */
+  get top(): number {
+    return this.look.top;
+  }
+
+  /** What part of its speed somebody has. */
+  pace(v: Vehicle): number {
+    return v === this.holder && !this.pile && !v.driven ? HEAVY : 1;
+  }
+
+  /** What it is worth at home to whoever has it. */
+  worth(v: Vehicle): number {
+    return v === this.holder && this.bout.teams ? WORTH.teams : 0;
+  }
+
+  // ---- so many seconds on
+
+  step(dt: number): void {
+    const { bout, state } = this;
+    this.t += dt;
+    this.a = (this.a + dt * 2.4) % (Math.PI * 2);
+    if (bout.over) return;
+    if (state === 'none') {
+      if (bout.left <= this.next && this.may()) this.begins();
+      return;
+    }
+    this.age += dt;
+    this.sore = Math.max(0, this.sore - OFF.heals * dt);
+    if (state === 'comes') this.falls();
+    else if (state === 'lies') this.lies();
+    else if (state === 'flies') this.flies();
+    if (this.state === 'held') this.rides(dt);
+    if (this.age > LASTS && (this.state === 'lies' || this.state === 'held')) this.bursts();
+  }
+
+  /** Whether one may set out now: there is time for it, and nothing else that is great goes on. */
+  private may(): boolean {
+    const { bout } = this;
+    return bout.left > COMES.last && !bout.twists.on && bout.stage.free;
+  }
+
+  /** The next one is on its way: as near to the one side as to the other, or nearer to whichever is behind. */
+  private begins(): void {
+    const { game, bout } = this;
+    const off = PLACE[bout.rules];
+    let [x, y, least] = [0, 0, Infinity];
+    for (let k = 0; k < PLACE.tries; k++) {
+      const u = bout.evens.bone + (game.roll() * 2 - 1) * off.x;
+      const w = (game.roll() * 2 - 1) * off.y;
+      const far = this.late(u, w);
+      if (far < least && this.room(u, w, PLACE.room)) [x, y, least] = [u, w, far];
+    }
+    [this.x, this.y, this.z] = [x, y, COMES.from];
+    [this.holder, this.pile, this.to, this.age, this.sore] = [null, null, null, 0, 0];
+    this.pays = WORTH.solo;
+    this.told.comes++;
+    this.now('comes');
+    game.noise('whistle', x, y, 1);
+    game.noise('prize', game.me.x, game.me.y, 0.8);
+    game.news.push({ text: 'GOLDEN BONE!', big: true, tone: 'good' });
+  }
+
+  /** By how many seconds those who drive are too late there, or too early: of each side the one that is the
+   * nearest. */
+  private late(x: number, y: number): number {
+    const { game, bout } = this;
+    const by = new Map<number, number>();
+    for (const v of game.people) {
+      const k = bout.teams ? v.team : game.who(v);
+      const t = v.alive ? Math.hypot(v.x - x, v.y - y) / PLACE.fast : 9;
+      by.set(k, Math.min(by.get(k) ?? 9, t));
+    }
+    let n = 0;
+    for (const t of by.values()) n += Math.abs(t - PLACE.takes);
+    return n;
+  }
+
+  /** Whether nothing stands about a place that one cannot drive over. */
+  private room(x: number, y: number, r: number): boolean {
+    const { game, bout } = this;
+    let free = bout.arena.inside(x, y) > r && !bout.great?.keeps?.(x, y);
+    if (free)
+      game.world.near(x, y, r, (s) => {
+        if (s.model.kind.hold === 'fixed') free = false;
+      });
+    return free;
+  }
+
+  private now(state: Bone['state']): void {
+    [this.state, this.t] = [state, 0];
+  }
+
+  private falls(): void {
+    const { game, x, y } = this;
+    const k = Math.min(1, this.t / COMES.takes);
+    this.z = COMES.from * (1 - k * k);
+    if (k < 1) return;
+    this.z = 0;
+    this.now('lies');
+    const { world, fx } = game;
+    this.bout.scrap.wake(x, y, 60);
+    this.bout.scrap.blast(x, y, 0, 22, null);
+    quake(fx, x, y, 0, 22, world.land.top(x, y));
+    fx.jolt(x, y, 6);
+    world.gust(x, y, 20, game.time);
+    game.noise('land', x, y, 1);
+    this.lies();
+  }
+
+  /** Whoever is the nearest to it has it. */
+  private lies(): void {
+    const { game, x, y } = this;
+    if (game.chance() < 0.4) glints(game.fx, x, y, 30, 120);
+    let is: Vehicle | null = null;
+    let least = Infinity;
+    for (const v of game.vehicles) {
+      if (!v.alive || v.away || v.taken || v.z > GRIP.high) continue;
+      if (game.time < (this.barred.get(v) ?? 0)) continue;
+      const [dx, dy] = [x - v.x, y - v.y];
+      const [c, s] = [Math.cos(v.a), Math.sin(v.a)];
+      const { long, wide } = v.spec.hull;
+      const [u, w] = [
+        Math.max(0, Math.abs(dx * c + dy * s) - long),
+        Math.max(0, Math.abs(dy * c - dx * s) - wide),
+      ];
+      const far = Math.hypot(u, w);
+      if (far < GRIP.near && far < least) [is, least] = [v, far];
+    }
+    if (is) this.takes(is);
+  }
+
+  /** Somebody has it now. Whoever was left alone for a moment is so no longer. */
+  private takes(v: Vehicle): void {
+    const { game } = this;
+    this.holder = v;
+    v.safe = this.sore = this.drips = 0;
+    [this.pile, this.to] = [null, null];
+    this.told.taken++;
+    this.now('held');
+    const { me } = game;
+    game.noise('snatch', v.x, v.y, 1);
+    this.look.taken(v);
+    if (v !== me) return;
+    game.noise('prize', v.x, v.y);
+    [game.fx.shake, game.felt] = [game.fx.shake + 3, Math.max(game.felt, 0.8)];
+    game.news.push({
+      text: this.bout.teams ? 'BRING IT HOME!' : 'HOLD ON TO IT!',
+      big: true,
+      tone: 'good',
+    });
+  }
+
+  /** On somebody's roof: home with it, or it pays as long as they have it. */
+  private rides(dt: number): void {
+    const { bout, holder: v } = this;
+    if (!v) return;
+    if (!v.alive || v.away) {
+      this.off(v, null);
+      return;
+    }
+    const { out } = v.load!;
+    if (out) {
+      // it goes with all that one threw (`thrown`)
+      this.pile = out as Throw;
+      this.now('flies');
+      return;
+    }
+    this.on(v);
+    if (bout.teams) {
+      if (bout.domed(v, v.x, v.y)) this.brings(v);
+      return;
+    }
+    this.drips += dt * WORTH.each;
+    for (; this.drips >= 1 && this.pays > 0; this.drips--) this.drip(v);
+    if (this.pays <= 0) this.gone();
+  }
+
+  /** It is where that one is, over all that it carries. */
+  private on(v: Vehicle): void {
+    [this.x, this.y, this.z] = [v.x, v.y, v.z + this.over(v)];
+  }
+
+  /** How high over somebody's feet it stands. */
+  over(v: Vehicle): number {
+    return Math.max(v.spec.hull.high, v.load?.box[3] ?? 0);
+  }
+
+  /** One cube of it is for whoever has it. */
+  private drip(v: Vehicle): void {
+    const { game, bout, x, y, z } = this;
+    this.pays--;
+    const wild = (): number => (game.roll() - 0.5) * 160;
+    bout.scrap.throws(
+      [x, y, z + 20],
+      [v.vx * 0.8 + wild(), v.vy * 0.8 + wild(), 90 + game.roll() * 90],
+      game.roll() > 0.3 ? M.gold : M.goldLight,
+      undefined,
+      0.06 + game.roll() * 0.12,
+      -1,
+      game.who(v),
+    );
+  }
+
+  /** On its way: with all that somebody threw, to whoever struck it off, or to where it will lie. */
+  private flies(): void {
+    const { game, pile, to, holder, t } = this;
+    if (pile) {
+      const v = holder!;
+      [this.x, this.y, this.z] = [pile.x, pile.y, pile.z];
+      if (v.alive && v.load?.out === pile) return;
+      // it is back on that one's roof, or that one is gone
+      this.pile = null;
+      if (v.alive) this.now('held');
+      else this.off(v, null);
+      return;
+    }
+    if (!to) return;
+    const on = 'load' in to ? (to as Vehicle) : null;
+    if (on && (!on.alive || on.away)) {
+      this.lands(on.x, on.y);
+      return;
+    }
+    const k = Math.min(1, t / (on ? FLIES.takes : FLIES.lies));
+    const end = on ? on.z + this.over(on) : 0;
+    const [fx, fy, fz] = this.from;
+    const up = Math.sin(k * Math.PI) * (on ? FLIES.up : FLIES.high);
+    [this.x, this.y, this.z] = [
+      fx + (to.x - fx) * k,
+      fy + (to.y - fy) * k,
+      fz + (end - fz) * k + up,
+    ];
+    if (k < 1) return;
+    if (on) this.takes(on);
+    else {
+      this.now('lies');
+      game.noise('land', this.x, this.y, 0.5);
+      game.fx.jolt(this.x, this.y, 2);
+    }
+  }
+
+  /** Nobody has it: it comes down there. */
+  private lands(x: number, y: number): void {
+    this.from = [this.x, this.y, this.z];
+    this.to = { x, y };
+    this.now('flies');
+  }
+
+  // ---- how one loses it
+
+  /** Somebody who has it was struck by another one, for such a part of what they carry; `pulls`: it goes to
+   * that one from wherever they are, as it hangs on their chain. */
+  struck(v: Vehicle, by: Vehicle, part: number, pulls = false): void {
+    if (v !== this.holder || this.bout.over) return;
+    if (this.t < HOLDS.keeps && !this.pile) return;
+    this.sore += part;
+    if (this.sore < OFF.part) return;
+    this.off(v, by, pulls);
+  }
+
+  /** It is off somebody: whoever did that has it if they are near, else it lies there. */
+  off(v: Vehicle, by: Vehicle | null, pulls = false): void {
+    if (v !== this.holder) return;
+    const { game, bout } = this;
+    const { me } = game;
+    this.barred.set(v, game.time + HOLDS.barred);
+    if (!this.pile) this.on(v);
+    const near =
+      by?.alive && (pulls || Math.hypot(by.x - this.x, by.y - this.y) < OFF.near) ? by : null;
+    [this.holder, this.pile, this.sore] = [null, null, 0];
+    this.told.lost++;
+    this.from = [this.x, this.y, this.z];
+    this.to = near ?? this.beside(v, by);
+    this.now('flies');
+    this.look.off(this.from);
+    game.noise('snatch', v.x, v.y, 1);
+    if (v === me)
+      game.news.push({
+        text: near ? `${game.called(near)} TOOK THE BONE` : 'YOU LOST THE BONE',
+        big: true,
+        tone: 'bad',
+      });
+    else if (near && !bout.foes(near, me) && near !== me)
+      // (whoever has it says so by its light)
+      game.noise('prize', me.x, me.y, 0.4);
+  }
+
+  /** Where it comes to lie: on beyond whoever lost it, seen from whoever struck them, where there is room. */
+  private beside(v: Vehicle, by: Vehicle | null): { x: number; y: number } {
+    const { game, bout } = this;
+    const way = by ? Math.atan2(v.y - by.y, v.x - by.x) : game.roll() * Math.PI * 2;
+    for (let k = 0; k < 9; k++) {
+      const a = way + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.6 + (game.roll() - 0.5) * 0.7;
+      const far = FLIES.least + game.roll() * (FLIES.most - FLIES.least);
+      const [x, y] = [this.x + Math.cos(a) * far, this.y + Math.sin(a) * far];
+      const home = bout.arena.homes.some((h) => Math.hypot(h.x - x, h.y - y) < h.r + 30);
+      if (!home && this.room(x, y, 46)) return { x, y };
+    }
+    return { x: v.x, y: v.y };
+  }
+
+  // ---- how it ends
+
+  /** What somebody threw is home, and that was with it. */
+  thrown(t: Throw): void {
+    if (this.pile === t || (this.holder === t.by && this.state === 'held')) this.brings(t.by);
+  }
+
+  /** It is home: all of it goes up to what is there already. */
+  private brings(v: Vehicle): void {
+    const { game, bout } = this;
+    const p = bout.planets[v.team]!;
+    // it is worth as much at any time: the end would hang on nothing else
+    const n = WORTH.teams / bout.times;
+    for (let i = 0; i < n; i++)
+      p.takes(this.x, this.y, this.z + 20, i % 4 ? M.gold : M.goldLight, (i * 37) & 255);
+    this.home[v.team]!++;
+    this.told.home++;
+    bout.crowns(v, n);
+    this.look.home(p);
+    if (v === game.me) [game.fx.shake, game.felt] = [game.fx.shake + 4, 1];
+    this.gone();
+  }
+
+  /** Nobody got it home in all that time: it goes to pieces, for whoever is there. */
+  private bursts(): void {
+    const { game, bout, x, y } = this;
+    this.told.burst++;
+    const n = bout.teams ? WORTH.teams / 2 : this.pays;
+    for (let k = 0; k < n; k++) {
+      const a = game.roll() * Math.PI * 2;
+      const out = 80 + game.roll() * 420;
+      bout.scrap.throws(
+        [x, y, this.z + 30],
+        [Math.cos(a) * out, Math.sin(a) * out, 140 + game.roll() * 260],
+        k % 4 ? M.gold : M.goldLight,
+      );
+    }
+    game.noise('burst', x, y, 0.8);
+    game.fx.jolt(x, y, 7);
+    this.gone();
+  }
+
+  private gone(): void {
+    [this.holder, this.pile, this.to] = [null, null, null];
+    this.next = this.bout.left - COMES.rests;
+    this.now('none');
+  }
+
+  // ---- what those make of it whom nobody drives
+
+  /** While nobody has it: where it is, or will be, and how many cubes that is worth to one. */
+  offers(v: Vehicle): { readonly x: number; readonly y: number; readonly cubes: number } | null {
+    if (!this.free || this.game.time < (this.barred.get(v) ?? 0)) return null;
+    const { game, bout } = this;
+    const { x, y } = this.state === 'flies' ? this.to! : this;
+    const far = Math.hypot(x - v.x, y - v.y);
+    const [is] = game.people;
+    const theirs = is && game.people.every((p) => !bout.foes(is, p)) ? is : null;
+    const foe = theirs !== null && bout.foes(v, theirs);
+    // nobody stands about and waits for it to come down
+    const lands = this.state === 'comes' ? COMES.takes - this.t : 0;
+    if (far / SEEMS.fast < lands - (foe ? -LEAVES.late : SEEMS.early)) return null;
+    const goes = (p: Vehicle): boolean => {
+      const [dx, dy] = [x - p.x, y - p.y];
+      const off = Math.hypot(dx, dy);
+      if (!p.alive || off > far + LEAVES.within) return false;
+      return off < LEAVES.near || p.vx * dx + p.vy * dy > LEAVES.fast * off;
+    };
+    const left = theirs && !foe && game.people.some(goes) ? LEAVES.much : 1;
+    return { x, y, cubes: SEEMS.lies * left };
+  }
+
+  /** And what they see in whoever has it, on top of what that one carries. */
+  draws(v: Vehicle): number {
+    if (v !== this.holder) return 0;
+    return v.driven ? SEEMS.people : SEEMS.held;
+  }
+
+  // ---- the picture
+
+  draw(r: Renderer): void {
+    this.look.draw(r);
+  }
+
+  *print(): Generator<number> {
+    yield STATES.indexOf(this.state);
+    yield this.game.who(this.holder);
+    for (const n of [this.x, this.y, this.z, this.t, this.next, this.sore, this.pays]) yield n;
+    yield* this.home;
+  }
+}

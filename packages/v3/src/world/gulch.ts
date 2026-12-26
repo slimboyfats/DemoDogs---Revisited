@@ -98,10 +98,8 @@ const TANK = { x: 1720, y: 1690 } as const;
 const BLAST = { x: 430, y: -1500, gap: 52, half: 96 } as const;
 /** Carts and crates, side by side. */
 const STACKS = [
-  [520, -330],
   [1560, -330],
   [1620, 850],
-  [330, 860],
 ] as const;
 /** Cactuses, three and three. */
 const GREEN = [
@@ -151,12 +149,12 @@ export const GULCH: Arena = {
   // the towers, the train and a strip of the sky stand over the rim
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
   crates: spots(true, [
-    [0, 420, 3],
-    [1560, 0, 3],
+    [0, 420],
+    [1560, 0],
     [RING.x, RING.y],
     [STREET.x, STREET.y],
-    [2443, 850, 2],
-    [2443, -850, 2],
+    [2443, 850],
+    [2443, -850],
     [CAMP.x - 660, CAMP.y - 130],
   ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
