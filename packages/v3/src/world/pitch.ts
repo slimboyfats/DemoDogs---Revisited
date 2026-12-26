@@ -213,14 +213,40 @@ export function road(
 export const oblong = (u: number, v: number, w: number, h: number): number =>
   Math.min(w - Math.abs(u), h - Math.abs(v));
 
+/** What is laid into the floor of a home: rays that all run to its middle, a round plate there, and in
+ * that a bone across the way out, as this is where the golden one belongs. */
+const INLAY = { rays: 16, plate: 88, rim: 7, cell: 6.5, on: 26 } as const;
+const BONE = [
+  '.###.........###.',
+  '#####.......#####',
+  '#################',
+  '.###############.',
+  '#################',
+  '#####.......#####',
+  '.###.........###.',
+] as const;
+
 /** The homes: a bold ring in the team's colour, and all within it so pale that who comes home there
  * is seen on it. 0 for a place that is in none of them. */
 export function homely(x: number, y: number, roll: number): number {
-  const far = Math.hypot(Math.abs(x) - HOME.x, y);
+  const s = x < 0 ? 1 : -1;
+  // from its middle towards the pitch, and to the left of that
+  const [u, v] = [HOME.x + s * x, s * y];
+  const far = Math.hypot(u, v);
   if (far >= HOME.r + 16) return 0;
   if (far > HOME.r + 5) return of(M.line, 0.45 + roll * 0.3);
-  if (far > HOME.r - 20) return of(x < 0 ? M.blue : M.orange, 0.4 + roll * 0.25);
-  return of(x < 0 ? M.homeBlue : M.homeOrange, 0.42 + roll * 0.2);
+  const blue = x < 0;
+  if (far > HOME.r - 20) return of(blue ? M.blue : M.orange, 0.4 + roll * 0.25);
+  const [pale, deep] = blue ? [M.homeBlue, M.homeBlueDeep] : [M.homeOrange, M.homeOrangeDeep];
+  const white = blue ? M.homeWhite : M.petalWhite;
+  if (far > INLAY.plate) {
+    if (far < INLAY.plate + INLAY.rim) return of(white, 0.5 + roll * 0.2);
+    const ray = (Math.atan2(v, u) / Math.PI / 2 + 1) * INLAY.rays;
+    return of(Math.floor(ray * 2) & 1 ? pale : white, 0.42 + roll * 0.2);
+  }
+  const { cell, on } = INLAY;
+  const bone = BONE[Math.floor(3.5 - (u - on) / cell)]?.[Math.floor(8.5 - v / cell)] === '#';
+  return of(bone ? white : deep, 0.42 + roll * 0.2);
 }
 
 /** The lines of a pitch: across its middle, round that, and before each home. */

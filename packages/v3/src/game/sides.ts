@@ -5,6 +5,7 @@ import { SMOKES, type Smoke } from '../fx/trails';
 import { SIDES } from '../models/liveries';
 import type { Game } from './game';
 import type { Kin, Make } from './garage';
+import type { Paint } from './prizes';
 import type { Vehicle } from './vehicle';
 
 /** What a cube of any material is made of to look at as long as somebody has it, by its number; after
@@ -75,11 +76,16 @@ const MAKES: Readonly<Record<Make, Dye>> = {
   puffer: dye(M.pinkDark, M.pink, M.blossom),
 };
 
+/** Whose colours of its own are too like those of a side: for the others would not know what it is. */
+const LIKE: ReadonlySet<Kin | Paint> = new Set(['mule', 'hauler', 'tiger'] as const);
+
 /**
  * Whoever wears my colour is with me: that is all one has to know in a fight of eight. So where two
  * sides play, all that is somebody's is in the colour of their side and nothing else is: what they
  * drive (models/liveries.ts), what they carry and throw, what flies to them, and what they brought
- * home. What is nobody's has its own colours. It is only there to be looked at, and no rule asks.
+ * home. What is nobody's has its own colours. And what whoever plays here drives has those they picked
+ * it for: nobody has to be told who they are themselves. It is only there to be looked at, and no rule
+ * asks.
  */
 export class Sides {
   constructor(private readonly game: Game) {}
@@ -91,6 +97,15 @@ export class Sides {
   /** In whose colours whoever is on a side is painted: in none but their own where there are none. */
   livery(team: number): number | null {
     return this.on && this.game.bout?.teams ? team : null;
+  }
+
+  /** And what this one is painted in: null is its own paint. */
+  coat(v: Vehicle): number | null {
+    const { game } = this;
+    const paint = game.finery.coat(v.name);
+    const own =
+      v === game.me && game.stocks.mine && !LIKE.has(v.name) && !(paint && LIKE.has(paint));
+    return own ? null : this.livery(v.team);
   }
 
   /** What is a vehicle's has this colour. */

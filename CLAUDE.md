@@ -848,7 +848,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   Judge by `moments.mjs`, `detv.sh`, `gcs.py` and, that nothing goes another way, `prints.sh` (`tools/w/smooth` of the shared folder).
 - **In a V3 arena whoever wears my colour is with me** (models/liveries.ts, game/sides.ts; `?sides=none`: every car in its own). In teams all
   that is a side's is blue with white or orange with black: cars (which make it is one sees by its shape; a new one needs a row in `LIVERIES`, a new
-  coat of paint one in `COATS`: its pattern in two tones), piles, planets, shots, fire, what is thrown or flies to somebody (`Sides.livery`, `look`, `tinted`). Where the sun does
+  coat of paint one in `COATS`: its pattern in two tones), piles, planets, shots, fire, what is thrown or flies to somebody (`Sides.livery`, `look`, `tinted`). What whoever
+  plays here drives keeps the paint they picked, on their own screen alone (`Sides.coat`; Joel on one flat blue car on a white floor: "the visuals of the car in the start"), unless that
+  looks like a side's by itself (`LIKE`: MULE, HAULER, the tiger coat); `?mine=side`: it has its side's too. Where the sun does
   not get to the light is blue, in which orange is brown: cubes of that give off a little of their own (`OWN` in engine/swarm.ts; `Swarm.lit` for more). Colour never says
   it alone: piles have white stripes or black bands (`patterned`), and the one mark over each other car (ui/round.ts, tag.ts), there and on the map, is a disc for a mate
   and a point with a number for a rival. There is one arrow (`Goals.aim`): in my colour it says home, golden the bone or a lot; far
@@ -858,11 +860,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   never). There is one at a time, as at any moment one is to see at one look what the round is about. It comes down about the middle, whoever drives into it has
   it on the roof, and it comes off only as blocks do, by a hard smash or a shot (`struck`). It leaps at people who go by it, as loose blocks do (`GRIP`): a thumb misses
   things by about that much, and on the moon one leaps past them. Home it is 2,000 blocks at one go, about a seventh of what a side has in the end (`WORTH`): enough
-  to turn a round, too little to leave the rest of it alone; where nobody has a home it pays for as long as one holds it, about as much in a round (it has to: with 25
-  blocks a second whoever held it long came in no better than whoever left it alone; `holds.py`). Rivals cut its bearer off on the way home and
-  do not run after them (`cuts`), and carry it slower themselves (`HEAVY`); mates leave it to whoever drives, unless a rival is nearer (`left`). Who gets away with it
-  for certain is one rule (`calls`): then the arrow lets go of them, and so does everybody. All come flying at whoever gets it, so people who just did are left alone
-  for two seconds, and light up instead of blinking (`HOLDS`, `shines`).
+  to turn a round, too little to leave the rest of it alone (`worth.py`: the side of somebody who goes for it wins 52 of 100 rounds, of somebody who never does 40);
+  where nobody has a home it pays for as long as one holds it, about as much in a round. There it is somewhere to go (the lead changes 3.1 times a minute and not
+  2.5), but nobody wins by it, whatever it pays, most likely as whoever has more loses more. Rivals cut its bearer off on the way home and do not run after them
+  (`cuts`), and carry it slower themselves (`HEAVY`); mates leave it to whoever drives, unless a rival is nearer (`left`). Who gets away with it for certain is one
+  rule (`calls`): then the arrow lets go of them, and so does everybody. All come flying at whoever gets it, so people who just did are left alone for two seconds,
+  and light up instead of blinking (`HOLDS`, `shines`).
   For it half of what stood in the arenas went (about 120 things in each, not 220), and what is left stands two by two on the way between dome and middle, not in the
   corners and not in a heap (whoever comes first has all of that), and is worth more (`WORTH` in game/scrap.ts): who adds a thing takes another away. It is that which
   makes rounds calmer, not the bone: with it there is as much to watch as without. Judge a change by whole rounds with and without it, a new driver and a good one
