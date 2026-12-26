@@ -1,6 +1,6 @@
 import type { Shades } from './batch';
-import { corners } from './gl';
 import { linear, M, MATERIALS, materialOf } from './materials';
+import { Turns } from './turns';
 
 /** Numbers to one: its middle and side, turn, tip and length, and its colour in one. */
 const SIZE = 8;
@@ -88,8 +88,7 @@ export class Swarm {
    * list when the shadows are drawn. */
   private readonly casts = new List();
   private readonly bare = new List();
-  private readonly vaos: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer }[] = [];
-  private turn = 0;
+  private readonly on: Turns;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -97,12 +96,7 @@ export class Swarm {
     private readonly flat = false,
   ) {
     const seen = flat ? null : gl.createBuffer();
-    // three buffers, so that none is written to while the chip still draws from it
-    for (let i = 0; i < 3; i++) {
-      const vao = gl.createVertexArray();
-      const buffer = gl.createBuffer();
-      corners(gl, vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    this.on = new Turns(gl, () => {
       for (let k = 0; k < 3; k++) {
         gl.enableVertexAttribArray(k);
         gl.vertexAttribDivisor(k, 1);
@@ -110,12 +104,9 @@ export class Swarm {
       gl.vertexAttribPointer(0, 4, gl.FLOAT, false, SIZE * 4, 0);
       gl.vertexAttribPointer(1, 3, gl.FLOAT, false, SIZE * 4, 16);
       gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, SIZE * 4, 28);
-      if (seen) {
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, seen);
-        if (!i) gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, SEEN, gl.STATIC_DRAW);
-      }
-      this.vaos.push({ vao, buffer });
-    }
+      if (seen) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, seen);
+    });
+    if (seen) gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, SEEN, gl.STATIC_DRAW);
   }
 
   /** One more: `m` its material, `much` its glow (0 to 2, over the material's own) or how thick
@@ -234,16 +225,13 @@ export class Swarm {
       g.speck(f[o]!, f[o + 1]!, f[o + 2]!, f[o + 3]! * 0.7 + f[o + 6]! * 0.5);
   }
 
-  /** Hand the list to the graphics chip: `draw` may then be called for each pass. All of it goes there in
-   * one: where one asks for room first, a browser fills that with nothing and sends that as well. */
+  /** Hand the list to the graphics chip, all of it in one: `draw` may then be called for each pass. */
   send(): void {
-    const { gl, casts, bare, n } = this;
+    const { casts, bare, n } = this;
     if (!n) return;
     const all = casts.n ? casts : bare;
     if (all === casts) casts.follows(bare);
-    this.turn = (this.turn + 1) % 3;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vaos[this.turn]!.buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, all.bytes, gl.DYNAMIC_DRAW, 0, n * SIZE);
+    this.on.send(all.bytes, n * SIZE);
   }
 
   /** Draw them all, or only those that throw a shadow. */
@@ -251,7 +239,7 @@ export class Swarm {
     const n = casts ? this.casts.n : this.n;
     if (!n) return;
     const { gl } = this;
-    corners(gl, this.vaos[this.turn]!.vao);
+    this.on.shows();
     if (this.flat) gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
     else gl.drawElementsInstanced(gl.TRIANGLES, SEEN.length, gl.UNSIGNED_BYTE, 0, n);
   }

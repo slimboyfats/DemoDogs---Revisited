@@ -1,12 +1,13 @@
 import type { Area } from './area';
 import { ROUGHLY } from './digits';
-import { bind, corners, Program, texture } from './gl';
+import { bind, Program, texture } from './gl';
 import { M, materialTable } from './materials';
 import type { Mat4 } from './math';
 import { SQUARE } from './painter';
 import { CLOUDED, HAZE, HEAD, ICE, LIGHTS, LIVING, PLAINLY, SHOWN } from './shaders';
 import type { Distant } from './shaped';
 import { spent } from './spent';
+import { Turns } from './turns';
 
 /**
  * The ground of a world that is too big to be painted block by block all at once. What lies about
@@ -209,8 +210,7 @@ export type Throws = (casts: Distant['casts'], m: Mat4) => void;
 
 export class Plain {
   private readonly p: Program;
-  private readonly vao: WebGLVertexArrayObject;
-  private readonly runs: WebGLBuffer;
+  private readonly on: Turns;
   private readonly slant: EXT_texture_filter_anisotropic | null;
   private list = new Int16Array(4 * 256);
   private n = 0;
@@ -239,13 +239,11 @@ export class Plain {
     units: Readonly<Record<string, number>>,
   ) {
     this.p = new Program(gl, 'plain', VS, FS, units);
-    this.vao = gl.createVertexArray();
-    this.runs = gl.createBuffer();
-    corners(gl, this.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.runs);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 4, gl.SHORT, false, 0, 0);
-    gl.vertexAttribDivisor(0, 1);
+    this.on = new Turns(gl, () => {
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 4, gl.SHORT, false, 0, 0);
+      gl.vertexAttribDivisor(0, 1);
+    });
     this.slant = gl.getExtension('EXT_texture_filter_anisotropic');
   }
 
@@ -496,7 +494,7 @@ export class Plain {
 
   /** It is to be drawn wherever that is not so: tell the chip where. */
   tells(): void {
-    const { gl, whole, cols, own, some } = this;
+    const { whole, cols, own, some } = this;
     this.n = 0;
     if (!whole) return;
     const a0 = whole.x0 / SQUARE;
@@ -530,8 +528,7 @@ export class Plain {
     own.fill(0);
     const { n } = this;
     if (!n) return;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.runs);
-    gl.bufferData(gl.ARRAY_BUFFER, this.list, gl.STREAM_DRAW, 0, n * 4);
+    this.on.send(this.list, n * 4);
   }
 
   /** Draw it there; `lit` tells the program of the light and the eye. */
@@ -539,7 +536,7 @@ export class Plain {
     const { gl, n } = this;
     if (!n) return;
     lit(this.p.use());
-    corners(gl, this.vao);
+    this.on.shows();
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
   }
 }

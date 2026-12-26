@@ -1,9 +1,9 @@
 import type { Shades } from './batch';
 import { ROUGHLY } from './digits';
-import { corners } from './gl';
 import type { Vec3 } from './math';
 import { linear, MATERIALS, materialOf } from './materials';
 import { CLOUDED, CUBE_EDGED, CUBED, HEAD, LIGHTS, SHADE, SHOWN } from './shaders';
+import { Turns } from './turns';
 
 /** How many cubes a puff has at most: few and big ones, all square with the world as the clouds of the sky
  * are. Of many small ones, each turned its own way, it was a round grey stone, and every one of them costs
@@ -161,8 +161,7 @@ export class Puffs {
   n = 0;
   private floats = new Float32Array(SIZE * 128);
   private bytes = new Uint32Array(this.floats.buffer);
-  private readonly vaos: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer }[] = [];
-  private turn = 0;
+  private readonly on: Turns;
   /** As the chip gets them: those of as many cubes one after another, and then once more those that
    * throw a shadow. */
   private sent = new Float32Array(0);
@@ -173,28 +172,22 @@ export class Puffs {
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     const seen = gl.createBuffer();
-    for (let i = 0; i < 3; i++) {
-      const vao = gl.createVertexArray();
-      const buffer = gl.createBuffer();
-      corners(gl, vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    this.on = new Turns(gl, () => {
       for (let k = 0; k < 3; k++) {
         gl.enableVertexAttribArray(k);
         gl.vertexAttribDivisor(k, 1);
       }
       this.starts(0);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, seen);
-      if (!i)
-        gl.bufferData(
-          gl.ELEMENT_ARRAY_BUFFER,
-          Uint16Array.from({ length: HEAP * SEEN.length }, (_, j) => {
-            const k = Math.floor(j / SEEN.length);
-            return k * CORNERS + SEEN[j - k * SEEN.length]!;
-          }),
-          gl.STATIC_DRAW,
-        );
-      this.vaos.push({ vao, buffer });
-    }
+    });
+    gl.bufferData(
+      gl.ELEMENT_ARRAY_BUFFER,
+      Uint16Array.from({ length: HEAP * SEEN.length }, (_, j) => {
+        const k = Math.floor(j / SEEN.length);
+        return k * CORNERS + SEEN[j - k * SEEN.length]!;
+      }),
+      gl.STATIC_DRAW,
+    );
   }
 
   /** One more: `wide` from its middle to its rim, `own` its dice, `t` how far on it is, 0 to 1;
@@ -254,7 +247,7 @@ export class Puffs {
   /** Hand the list to the graphics chip, for a picture taken from `eye`: `draw` may then be called
    * for each pass. */
   send(eye: Vec3): void {
-    const { gl, n, floats: f, heads, casts, lit } = this;
+    const { n, floats: f, heads, casts, lit } = this;
     if (!n) return;
     const all = (n + casts) * SIZE;
     if (this.sent.length < all) this.sent = new Float32Array(all * 2);
@@ -273,9 +266,7 @@ export class Puffs {
     for (let i = 0; i < n; i++) put(heads[kinds[i]!]!++ * SIZE, i * SIZE);
     // each head is where the next kind begins by now
     for (let i = 0; i < casts; i++) put((n + i) * SIZE, lit[i]!);
-    this.turn = (this.turn + 1) % 3;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vaos[this.turn]!.buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, sent, gl.DYNAMIC_DRAW, 0, all);
+    this.on.send(sent, all);
   }
 
   /** Where in the list what is drawn next begins, with that list bound. */
@@ -291,9 +282,7 @@ export class Puffs {
   draw(casts = false): void {
     const { gl, n, heads } = this;
     if (!n || (casts && !this.casts)) return;
-    const { vao, buffer } = this.vaos[this.turn]!;
-    corners(gl, vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    this.on.shows(true);
     const some = (from: number, many: number, cubes: number): void => {
       if (!many) return;
       this.starts(from);
