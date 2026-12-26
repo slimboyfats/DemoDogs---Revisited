@@ -1,5 +1,13 @@
 import { M } from '../engine/materials';
-import { chain, identity, rotation, scaling, translation, type Mat4, type Vec3 } from '../engine/math';
+import {
+  chain,
+  identity,
+  rotation,
+  scaling,
+  translation,
+  type Mat4,
+  type Vec3,
+} from '../engine/math';
 import { PASS, type Handle, type Renderer } from '../engine/renderer';
 import { bang } from '../fx/arena';
 import { catches, line } from '../fx/throws';
@@ -17,8 +25,10 @@ import type { Vehicle } from './vehicle';
 const SIZES = { lies: 1.5, held: 0.95, home: 0.8 } as const;
 /** How high over the ground it hangs, how far up and down it goes there, how fast, and how it leans. */
 const HANGS = { over: 10, bobs: 6, beats: 2.6, leans: 0.22 } as const;
-/** How far over a pile it is. */
+/** How far over a pile it is, and what is told of whoever has it over that. */
 const OVER = 5;
+/** Seen from further off than that it is drawn bigger, up to so much: from anywhere one sees who has it. */
+const GROWS = { from: 340, most: 2.3 } as const;
 /** How high up the line of light goes that says from anywhere where it is, and where it begins over it. */
 const LIGHT = { high: 620, from: 14 } as const;
 /** Those at home go round it: how far out beyond the dome, how high up, and how fast. */
@@ -32,6 +42,8 @@ export class BoneLook {
   private readonly target: Handle;
   private readonly at: Mat4 = identity();
   private popped = -9;
+  /** How high over the ground the upper end of it is. */
+  top = 0;
 
   constructor(
     private readonly game: Game,
@@ -69,11 +81,13 @@ export class BoneLook {
     this.homes(r);
     const { state, x, y, z, a, t } = bone;
     if (state === 'none') return;
+    const off = Math.hypot(x - r.from[0]!, y - r.from[1]!);
+    const grown = Math.max(1, Math.min(GROWS.most, off / GROWS.from));
     const v = state === 'held' ? game.shown(bone.holder!) : null;
     const light = bone.holder ? bout.colour(bone.holder) : M.fireGold;
     if (v) {
       const pops = Math.max(0, 1 - (time - this.popped) / POPS.lasts);
-      const size = SIZES.held * (1 + POPS.much * pops * pops);
+      const size = SIZES.held * grown * (1 + POPS.much * pops * pops);
       const over = bone.over(v) + OVER;
       const [ox, oy, oz] = v.load!.heap.carries(v, over);
       const m = chain(
@@ -86,18 +100,26 @@ export class BoneLook {
         rotation(1, Math.PI / 2),
       );
       this.puts(r, m, size, 0.5);
-      const top = v.z + over + oz + this.model.vol.sx * size;
-      line(r, [v.x, v.y, top + LIGHT.from], [v.x, v.y, top + LIGHT.high], 0, time, light);
+      this.top = v.z + over + oz + this.model.vol.sx * size;
+      // (whoever has it knows)
+      if (bone.holder !== game.me) this.shines(r, v.x, v.y, this.top + LIGHT.from, light);
       return;
     }
     const lands = state === 'comes';
-    const bobs = state === 'lies' ? HANGS.over + Math.sin(t * HANGS.beats) * HANGS.bobs : HANGS.over;
+    const bobs =
+      state === 'lies' ? HANGS.over + Math.sin(t * HANGS.beats) * HANGS.bobs : HANGS.over;
     const spin = state === 'flies' ? t * 11 : HANGS.leans;
     const m = chain(translation(x, y, z + bobs), rotation(2, a), rotation(1, spin));
-    this.puts(r, m, SIZES.lies, 0);
+    const size = SIZES.lies * grown;
+    this.puts(r, m, size, 0);
     if (lands) ring(r, this.target, [x, y, 0], t / COMES.takes, time, 1.7);
-    const from = lands ? 0 : z + this.model.vol.sz * SIZES.lies + LIGHT.from;
-    line(r, [x, y, from], [x, y, from + LIGHT.high], 0, time, light);
+    this.top = z + bobs + this.model.vol.sz * size;
+    this.shines(r, x, y, lands ? 0 : this.top + LIGHT.from, light);
+  }
+
+  /** A line of light goes up from there: that is seen over all that stands between. */
+  private shines(r: Renderer, x: number, y: number, from: number, light: number): void {
+    line(r, [x, y, from], [x, y, from + LIGHT.high], 0, this.game.time, light);
   }
 
   /** It stands on the middle of its foot at a place, or `mid` (0.5) its middle is there. */

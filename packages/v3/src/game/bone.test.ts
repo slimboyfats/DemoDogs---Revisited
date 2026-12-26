@@ -24,7 +24,7 @@ function goes(
   each?: () => void,
 ): void {
   const { game } = stage;
-  for (const till = game.time + seconds - 1e-6; game.time < till; ) {
+  for (const till = game.time + seconds - 1e-6; game.time < till;) {
     for (const [k, v] of game.vehicles.entries())
       if (v !== game.me && !others.includes(v)) aside(v, k);
     each?.();
@@ -135,6 +135,7 @@ describe('the golden bone', () => {
     const { x, y } = bone();
     expect(Math.hypot(x - me.x, y - me.y)).toBeGreaterThan(60);
     stage.put(mate(), x, y, 0);
+    mate().z = 0;
     goes(0.05, {}, [mate()]);
     expect(bone().holder).toBe(mate());
     game.wreck(mate(), foe());

@@ -494,7 +494,7 @@ export class Bout {
 
   /** The one thing everybody is to see and go for, how high up it reaches: the golden bone, where all
    * that great thing in the middle was made of comes down, or what somebody makes off with; `told`:
-   * how much that is stands over it. */
+   * one sees that in the picture as it is, so an arrow is only there while it is out of it. */
   get gold(): {
     readonly x: number;
     readonly y: number;
@@ -503,8 +503,8 @@ export class Bout {
   } | null {
     const { hoard, rain = null } = this.great ?? {};
     const falls = rain ?? this.twists.rain;
-    if (this.bone?.out && this.bone.holder !== this.game.me)
-      return { x: this.bone.x, y: this.bone.y, top: this.bone.z + 90 };
+    const { bone } = this;
+    if (bone?.calls) return { x: bone.x, y: bone.y, top: bone.top, told: Boolean(bone.holder) };
     if (this.drops.prize) return this.drops.prize;
     if (falls) return { ...falls, top: 40 };
     return hoard ? { x: hoard.x, y: hoard.y, top: hoard.z, told: true } : null;

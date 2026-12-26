@@ -1,13 +1,12 @@
-import { quake } from '../fx/cats';
-import { glints } from '../fx/arena';
 import { M } from '../engine/materials';
-import type { Rules } from '../world/pitch';
+import type { Renderer } from '../engine/renderer';
+import { glints } from '../fx/arena';
+import { quake } from '../fx/cats';
 import { BoneLook } from './bone-look';
 import type { Bout } from './bout';
 import type { Game } from './game';
 import type { Throw } from './throws';
 import type { Vehicle } from './vehicle';
-import type { Renderer } from '../engine/renderer';
 
 /** When they come: the first one so many seconds after the start, the next so many after one is home or
  * gone, and none with fewer seconds left than that. Less of `rests`: there is always one, and nobody has
@@ -108,6 +107,17 @@ export class Bone {
       this.state === 'lies' ||
       (this.state === 'flies' && this.to !== null && !('load' in this.to))
     );
+  }
+
+  /** Whether whoever drives here is to go for it: nobody has it, or one of the others. */
+  get calls(): boolean {
+    const { holder, bout, game } = this;
+    return this.out && (!holder || bout.foes(game.me, holder));
+  }
+
+  /** How high over the ground what one sees of it goes. */
+  get top(): number {
+    return this.look.top;
   }
 
   /** What part of its speed somebody has. */
@@ -496,6 +506,3 @@ export class Bone {
     yield* this.home;
   }
 }
-
-/** What there is of it in each of the ways to play: for whoever wants to say so. */
-export const worthOf = (rules: Rules): number => WORTH[rules];

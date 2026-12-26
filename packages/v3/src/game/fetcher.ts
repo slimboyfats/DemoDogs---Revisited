@@ -427,7 +427,8 @@ export class Fetcher implements Mind {
       const helps = on !== null && mates.some((p) => p === on);
       let more = game.feud?.wants(v, o) ?? 1;
       if (helps && game.calms) more *= HELPS.calm;
-      else more *= bout.evens.shows(o) * (helps ? HELPS.foe : 1);
+      // (whoever has the bone is gone for wherever that is)
+      else more *= (holds ? 1 : bout.evens.shows(o)) * (helps ? HELPS.foe : 1);
       if (on && on === bone?.holder && !bout.foes(v, bone.holder)) more *= BONE.helps;
       if (robs && has === richest) more *= 1 + robs;
       if (guards && home && Math.hypot(o.x - home.x, o.y - home.y) < GUARDS) more *= 1 + guards;
