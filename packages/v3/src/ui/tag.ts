@@ -1,5 +1,16 @@
 import { sq } from '../engine/exact';
-import { highOf, MARKS, STANDS, tint, WHITE, YELLOW, type Ink, type Print } from './ink';
+import {
+  EDGES,
+  highOf,
+  MARKS,
+  PINK,
+  STANDS,
+  tint,
+  WHITE,
+  YELLOW,
+  type Ink,
+  type Print,
+} from './ink';
 import { NAVY } from './map';
 
 /** What is as light as that, 0 to 1, has dark letters on it. */
@@ -8,12 +19,23 @@ const LIGHT = 0.3;
 const ROUND = { r: 7.5, edge: 2.6 } as const;
 /** What stands over all others comes to a point, and has a dark edge: if there is something to be told
  * of them, that is in a box over the point, so far over the place it is put at. */
-const POINTED = { box: 8, edge: 2.2, round: 3.5 } as const;
+const POINTED = { box: 8, round: 3.5 } as const;
+/** Whoever has the golden bone has a mark so much bigger than others. */
+const GOLDEN = 1.35;
 /** How much room there is in a box between two things, at the sides, over and under them. */
 const CHIP = { gap: 5, side: 6, over: 2, under: 3 } as const;
 /** How high a sign is that stands among the letters. */
 const SIGNS = { horns: 14, bone: 12 } as const;
-const [white, navy, yellow] = [WHITE, NAVY, YELLOW].map((c) => tint(c)) as [number, number, number];
+const [white, navy, yellow, pink] = [WHITE, NAVY, YELLOW, PINK].map((c) => tint(c)) as [
+  number,
+  number,
+  number,
+  number,
+];
+
+/** What somebody has just now that is to be told before all else: the golden bone, or what was on the
+ * vehicle of whoever is here. */
+export type Has = 'bone' | 'mine' | null;
 
 /** Whether white letters could not be read on it. */
 export function light(color: string): boolean {
@@ -25,7 +47,9 @@ export function light(color: string): boolean {
  * The one mark over somebody. Whether they are with one is to be seen and not to be read, and not by the
  * colour alone: round with a light edge is a friend, and what comes to a point and has a dark edge is
  * none. What more there is to be told is in it: who it is if that is a person, the horns of the one that
- * has it in for whoever plays here, a golden bone, and of one who is no friend what there is to be had.
+ * has it in for whoever plays here, and of one who is no friend what there is to be had. Whoever has the
+ * golden bone has that in it, a golden edge and nothing else; and it is pink over somebody who has just
+ * had what was one's own.
  */
 export class Tag {
   private readonly color: number;
@@ -52,18 +76,19 @@ export class Tag {
     this.seen = this.tells = false;
   }
 
-  /** Its lower end there on the page, so big; `n`: how many they carry, if that is to be told; `bone`:
-   * they have the golden one. */
-  put(x: number, y: number, size: number, n: number, bone = false): void {
-    const { ink, name, friend, color } = this;
+  /** Its lower end there on the page, so big; `n`: how many they carry, if that is to be told. */
+  put(x: number, y: number, size: number, n: number, has: Has = null): void {
+    const { ink, name, friend } = this;
     const { signs } = ink;
-    signs.at(x, y, size * ink.big);
+    const bone = has === 'bone';
+    const color = has === 'mine' ? pink : this.color;
+    signs.at(x, y, size * ink.big * (bone ? GOLDEN : 1));
     const mark = bone ? ink.bone : this.foe ? ink.horns : null;
     if (!mark && !name && !n) {
       if (friend) {
         const { r, edge } = ROUND;
         signs.box(-r, -r * 2 - edge, r * 2, r * 2, r, color, edge, white);
-      } else this.fang();
+      } else this.fang(color);
       return;
     }
     const { gap, side, over, under } = CHIP;
@@ -79,11 +104,17 @@ export class Tag {
     const top = foot - under - high;
     const base = top + (high - tall) / 2 + STANDS * tall;
     const all = high + over + under;
-    if (friend) signs.box(-wide / 2, top - over, wide, all, all / 2, color, ROUND.edge, white);
-    else this.fang(wide, top - over, all);
+    if (friend) {
+      const [l, t] = [-wide / 2, top - over];
+      if (bone) signs.box(l, t, wide, all, all / 2, color, EDGES.line, navy);
+      const edge = bone ? EDGES.broad : ROUND.edge;
+      signs.box(l, t, wide, all, all / 2, color, edge, bone ? yellow : white);
+    } else this.fang(color, bone, wide, top - over, all);
     let at = -wide / 2 + side;
     if (mark) {
-      signs.stamp(mark, at + room / 2, top + high / 2, bone ? yellow : this.letters);
+      const [u, v] = [at + room / 2, top + high / 2];
+      if (bone) signs.stamp(ink.about.bone, u, v, navy);
+      signs.stamp(mark, u, v, bone ? yellow : this.letters);
       at += room + gap;
     }
     if (name) {
@@ -93,15 +124,21 @@ export class Tag {
     if (n) ink.number(n, 'load', at, base, this.letters);
   }
 
-  /** What comes to a point down there, and the box over it if it is to be `wide`: the edge goes round
-   * both. */
-  private fang(wide = 0, top = 0, high = 0): void {
+  /** What comes to a point down there, and the box over it if it is to be `wide`: its edges go round
+   * both, each of them over all of the one before. */
+  private fang(color: number, golden = false, wide = 0, top = 0, high = 0): void {
     const { signs, fang, about } = this.ink;
-    const { edge: e, round } = POINTED;
-    if (wide) signs.box(-wide / 2 - e, top - e, wide + e * 2, high + e * 2, round + e, navy);
-    signs.stamp(about.fang, 0, 0, navy);
-    if (wide) signs.box(-wide / 2, top, wide, high, round, this.color);
-    signs.stamp(fang, 0, 0, this.color);
+    const { round } = POINTED;
+    const edge = (e: number, tip: Print, m: number): void => {
+      if (wide) signs.box(-wide / 2 - e, top - e, wide + e * 2, high + e * 2, round + e, m);
+      signs.stamp(tip, 0, 0, m);
+    };
+    if (golden) {
+      edge(EDGES.line, about.line, navy);
+      edge(EDGES.broad, about.broad, yellow);
+    } else edge(EDGES.all, about.fang, navy);
+    if (wide) signs.box(-wide / 2, top, wide, high, round, color);
+    signs.stamp(fang, 0, 0, color);
   }
 }
 
@@ -113,7 +150,7 @@ export function worth(ink: Ink, x: number, y: number, size: number, n: number): 
   const high = highOf('price');
   const top = -high - under;
   signs.at(x, y, size * ink.big);
-  const { edge, round } = POINTED;
-  signs.box(-wide / 2, top - over, wide, high + over + under, round, yellow, edge, navy);
+  const { round } = POINTED;
+  signs.box(-wide / 2, top - over, wide, high + over + under, round, yellow, EDGES.all, navy);
   ink.number(n, 'price', side - wide / 2, top + STANDS * high, navy, '+');
 }

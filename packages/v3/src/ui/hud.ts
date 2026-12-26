@@ -458,9 +458,9 @@ export class Hud {
         const r = 4.6 + 2.6 * Math.min(1, bout.score(k) / PLANETS);
         yield { x, y, r, color: TEAMS[k]!.color, edge: '#fff' };
       }
-    const { gold } = bout;
+    const { gold, bone } = bout;
     // it beats, so that nobody has to look for it
-    if (gold)
+    if (gold && !bone?.calls)
       yield {
         x: gold.x,
         y: gold.y,
@@ -480,6 +480,11 @@ export class Hud {
       yield { x: v.x, y: v.y, r, color, edge: friend || v.driven ? '#fff' : NAVY, friend };
     }
     yield { x: me.x, y: me.y, r: 3.6, color: '#fff', edge: NAVY, a: me.a };
+    // over whoever has it, or by itself
+    if (bone?.out) {
+      const r = 6.6 + 0.7 * Math.sin(time * 7);
+      yield { x: bone.x, y: bone.y, r, color: GOLD, edge: NAVY, bone: true };
+    }
   }
 
   /** The great thing of an arena, while it stands there, or all there are of it; what goes next; and

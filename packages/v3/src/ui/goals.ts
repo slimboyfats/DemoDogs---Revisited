@@ -22,18 +22,13 @@ const ROUND = { far: 0.17, flat: 0.55, long: 40, low: 14, under: 0.07 } as const
 const DOWN = { least: 62, words: 26, wide: 130 } as const;
 /** How much room it takes itself, to both sides and up. */
 const TAKES = { wide: 18, high: 36 } as const;
-/** How high what stands over somebody is, on the page. */
-const SIGN = 21;
-
 /** A place an arrow stands over, and how high up. */
 interface Place {
   readonly x: number;
   readonly y: number;
   readonly z: number;
   readonly high: number;
-  /** There is a sign over it already that says what they have: it stands over that. */
-  readonly signed?: boolean;
-  /** That sign says it all: there is an arrow only while it is not in the picture. */
+  /** There is a sign over it that says it all: there is an arrow only while it is not in the picture. */
   readonly told?: boolean;
 }
 /** How many cubes on one's vehicle it takes for the way home to be shown. */
@@ -58,16 +53,17 @@ export class Goals {
     private readonly ink: Ink,
   ) {}
 
-  /** Home, for one that carries enough to go there. */
+  /** Home, for one that carries enough to go there, or the golden bone. */
   private get home(): Place | null {
     const { bout, me } = this.game;
     const home = bout?.home(me);
     if (!home || bout!.over || !me.alive || bout!.domed(me, me.x, me.y, 0)) return null;
-    if ((me.load?.n ?? 0) < LOADED) return null;
+    if ((me.load?.n ?? 0) < LOADED && bout!.bone?.holder !== me) return null;
     return { x: home.x, y: home.y, z: 0, high: home.r + 6 };
   }
 
-  /** What everybody goes for now: the golden bone, on its way or there. */
+  /** What everybody goes for now: the golden bone or whoever of the others has it, or where there is a lot
+   * to be had. */
   private get prize(): Place | null {
     const { bout, me } = this.game;
     const p = bout?.gold;
@@ -75,18 +71,13 @@ export class Goals {
     return { x: p.x, y: p.y, z: 0, high: p.top, told: p.told ?? false };
   }
 
-  /** Whoever gets away with what was on one's own vehicle. */
-  private get robber(): Place | null {
-    const { bout, me } = this.game;
-    const v = me.alive && !bout?.over ? bout?.robber : null;
-    if (!v) return null;
-    const high = Math.max(v.spec.hull.high, v.load!.box[3]) + 9;
-    return { x: v.x, y: v.y, z: v.z, high, signed: true };
-  }
-
-  /** The one thing there is to go for now: there is no more than one arrow, or it says nothing. */
+  /** The one thing there is to go for now, as more than one arrow say nothing: the golden bone, then home
+   * with all one has, then anything else. */
   private get aim(): Place | null {
-    return this.prize ?? this.robber ?? this.home;
+    const { bout, me } = this.game;
+    const { calls = false, holder = null } = bout?.bone ?? {};
+    if (holder === me) return this.home;
+    return calls ? this.prize : (this.home ?? this.prize);
   }
 
   /** What there is to go for now. */
@@ -131,7 +122,7 @@ export class Goals {
       }
       const [, top] = spot(t.x, t.y, t.z + t.high + 5);
       const under = Math.abs(u - 0.5) * w < DOWN.wide ? this.clear * DOWN.words : 0;
-      const down = Math.max(top * h - (t.signed ? SIGN : 0), DOWN.least + under);
+      const down = Math.max(top * h, DOWN.least + under);
       // under what stands there, and not behind it
       const lies = this.tops.over(u * w, down, TAKES.wide, TAKES.high);
       const y = lies ? lies.bottom + TAKES.high : down;

@@ -68,7 +68,7 @@ export const YELLOW = '#ffd21f';
 /** How wide the signs are that stand among the letters. */
 export const MARKS = { crown: 18, horns: 20, bone: 22 } as const;
 const RED = '#ff3b30';
-const PINK = '#ff2f7e';
+export const PINK = '#ff2f7e';
 /** The arrows: how big each is beside how it is drawn, its colour, and how far over the place it is for
  * its tip is. All but the last have a light edge as well as a dark one. */
 const ARROWS = {
@@ -78,7 +78,8 @@ const ARROWS = {
   // the same two on a mission
   goal: { big: 34 / 30, color: PINK, up: 0.4 },
   there: { big: 52 / 30, color: PINK, up: 0.7 },
-  me: { big: 34 / 30, color: YELLOW, up: 2.5 },
+  // over whoever is here, who is white on the map as well
+  me: { big: 34 / 30, color: WHITE, up: 2.5 },
 } as const;
 export type Arrow = keyof typeof ARROWS;
 const ARROW = { is: 'M10 2h10v10h8L15 26 2 12h8z', box: [2, 2, 28, 26], tip: [15, 26] } as const;
@@ -268,12 +269,16 @@ function under(
   });
 }
 
-/** Whoever is here on the map, going to the right, by the middle; and what stands over a rival, by its
- * lower end. */
+/** Whoever is here on the map, going to the right, by the middle; what stands over a rival, by its lower
+ * end; and the golden bone. */
 const SHAPES = {
   goer: ['M17-0L-12 11.5V-11.5z', [-12, -11.5, 17, 11.5], 0.5, [0, 0]],
   fang: ['M0 0h18L9 12.5z', [0, 0, 18, 12.5], 1, [9, 12.5]],
+  bone: [blocks(BONE), [0, 0, 13, 7], MARKS.bone / 13, [6.5, 3.5]],
 } as const;
+/** How far the edges of what stands over a rival go out: of all of them, and of whoever has the golden
+ * bone, who has a line about a broad one. */
+export const EDGES = { all: 2.2, broad: 3, line: 4.6 } as const;
 
 /** A sign made of blocks, so wide on the page. */
 function sign(rows: readonly string[], wide: number): Print {
@@ -343,14 +348,17 @@ export class Ink {
   /** White, to be had in any colour. */
   readonly crown = sign(CROWN, MARKS.crown);
   readonly horns = sign(HORNS, MARKS.horns);
-  readonly bone = sign(BONE, MARKS.bone);
-  /** Whoever is here on the map (ten times as big as one that is a point half as wide), what stands over
-   * a rival, and what is about each of them. */
+  readonly bone = white(...SHAPES.bone);
+  /** Whoever is here on the map (ten times as big as one that is a point half as wide), and what stands
+   * over a rival; what is about each of them, and about the bone. */
   readonly goer = white(...SHAPES.goer);
   readonly fang = white(...SHAPES.fang);
   readonly about = {
     goer: under(...SHAPES.goer, 3.35),
-    fang: under(...SHAPES.fang, 2.2),
+    fang: under(...SHAPES.fang, EDGES.all),
+    broad: under(...SHAPES.fang, EDGES.broad),
+    line: under(...SHAPES.fang, EDGES.line),
+    bone: under(...SHAPES.bone, 0.95),
   } as const;
   /** What there is to be had: a cube, by its upper left corner. */
   readonly cube = drawn([0, 0, 24, 26], [0, 0], [23 / 24, 20 / 24], 0, (c) => {
@@ -476,7 +484,7 @@ export class Ink {
     const c = canvas.getContext('2d', { willReadFrequently: true })!;
     const all = [
       ...[this.crown, this.horns, this.bone, this.cube, this.hurt],
-      ...[this.goer, this.about.goer, this.fang, this.about.fang],
+      ...[this.goer, this.fang, ...Object.values(this.about)],
       ...Object.values(this.arrows),
       ...Object.values(this.pens).flatMap((p) => [...p.over.values(), ...p.under.values()]),
       ...this.words.values(),

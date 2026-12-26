@@ -29,11 +29,13 @@ export function inkOf(low = false): { ink: Ink; said: () => string[] } {
     ...{ signs, big: 1, low, time: 0, broad },
     crown: print('crown'),
     horns: print('horns'),
-    star: print('star'),
-    point: print('point'),
+    bone: print('bone'),
     cube: print('cube'),
     goer: print('goer'),
-    about: print('about'),
+    fang: print('fang'),
+    about: Object.fromEntries(
+      ['goer', 'fang', 'broad', 'line', 'bone'].map((is) => [is, print(`about-${is}`)]),
+    ),
     own: (is: string) => print(is),
     word: (text: string, _: string, c: string) => print(`${text} in ${c}`, text.length * 8),
     number: (n: number | string, _: string, x: number, y: number, c: number, first = ''): void =>

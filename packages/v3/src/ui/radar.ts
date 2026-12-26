@@ -1,5 +1,5 @@
 import type { Clear } from './clear';
-import { tint, type Ink, type Print } from './ink';
+import { MARKS, tint, type Ink, type Print } from './ink';
 import type { Chart, Dot } from './map';
 
 /** How much of it one sees: what is under it is a part of the arena. */
@@ -23,6 +23,7 @@ interface Mark {
   readonly a: number | undefined;
   readonly round: boolean | undefined;
   readonly friend: boolean | undefined;
+  readonly bone: boolean | undefined;
 }
 
 /**
@@ -56,9 +57,10 @@ export class Radar {
 
   /** Where everybody is by now, whoever lies on top last. */
   stands(dots: Iterable<Dot>): void {
-    this.marks = Array.from(dots, ({ x, y, color, edge, r, a, round, friend }) => {
+    this.marks = Array.from(dots, ({ x, y, color, edge, r, a, round, friend, bone }) => {
       const [u, v] = this.chart.at(x, y);
-      return { x: u, y: v, color: this.tint(color), edge: this.tint(edge), r, a, round, friend };
+      const [m, rim] = [this.tint(color), this.tint(edge)];
+      return { x: u, y: v, color: m, edge: rim, r, a, round, friend, bone };
     });
   }
 
@@ -70,21 +72,25 @@ export class Radar {
     const { signs, big } = ink;
     signs.at(at.left, at.top, big, 0, MUCH);
     signs.stamp(sheet, 0, 0);
-    for (const { x, y, r, color, edge, a, round, friend } of marks) {
-      if (a !== undefined) {
-        signs.at(at.left + x * big, at.top + y * big, r * ARROW * big, -a, MUCH);
-        signs.stamp(ink.about.goer, 0, 0, edge);
-        signs.stamp(ink.goer, 0, 0, color);
-        signs.at(at.left, at.top, big, 0, MUCH);
-      } else if (friend) {
-        signs.box(x - r, y - r, r * 2, r * 2, r, color, SIDES.edge, edge);
-      } else if (friend === false) {
-        const size = r * SIDES.fang;
-        signs.at(at.left + x * big, at.top + (y + SIDES.up * size) * big, size * big, 0, MUCH);
-        signs.stamp(ink.about.fang, 0, 0, edge);
-        signs.stamp(ink.fang, 0, 0, color);
-        signs.at(at.left, at.top, big, 0, MUCH);
-      } else if (round) {
+    const puts = (
+      is: 'goer' | 'fang' | 'bone',
+      { x, y, color, edge }: Mark,
+      size: number,
+      a = 0,
+      down = 0,
+    ): void => {
+      signs.at(at.left + x * big, at.top + (y + down) * big, size * big, a, MUCH);
+      signs.stamp(ink.about[is], 0, 0, edge);
+      signs.stamp(ink[is], 0, 0, color);
+      signs.at(at.left, at.top, big, 0, MUCH);
+    };
+    for (const m of marks) {
+      const { x, y, r, color, edge, a, round, friend } = m;
+      if (a !== undefined) puts('goer', m, r * ARROW, -a);
+      else if (m.bone) puts('bone', m, (r * 2) / MARKS.bone);
+      else if (friend) signs.box(x - r, y - r, r * 2, r * 2, r, color, SIDES.edge, edge);
+      else if (friend === false) puts('fang', m, r * SIDES.fang, 0, SIDES.up * r * SIDES.fang);
+      else if (round) {
         signs.box(x - r, y - r, r * 2, r * 2, r, color, RIM.round, edge);
         const hub = r * RIM.hub;
         signs.box(x - hub, y - hub, hub * 2, hub * 2, hub, edge);

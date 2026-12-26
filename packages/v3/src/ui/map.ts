@@ -146,6 +146,8 @@ export interface Dot {
   readonly round?: boolean;
   /** Somebody in an arena, and whether they are with whoever is here: a disc, or it comes to a point. */
   readonly friend?: boolean;
+  /** The golden bone. */
+  readonly bone?: boolean;
 }
 
 /** The lap from above, small, and a dot for everyone on it. */

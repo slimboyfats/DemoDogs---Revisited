@@ -9,11 +9,12 @@ import { Haul } from './haul';
 import { tint, WHITE, type Ink } from './ink';
 import { Score } from './score';
 import { Counts } from './sums';
-import { Tag, worth } from './tag';
+import { Tag, worth, type Has } from './tag';
 
 /** How far off somebody still has a mark. How much a rival has is told of those who are near, and from
  * so many cubes on (`rich`) from anywhere: that is what there is to be had. Fewer than `least` never are,
- * and one of whom it is told has to get so much further off first (`keeps`), or it would come and go. */
+ * and one of whom it is told has to get so much further off first (`keeps`), or it would come and go.
+ * Whoever has the golden bone, or what was one's own, is told of from anywhere. */
 const SEES = { far: 1300, near: 620, rich: 400, least: 25, keeps: 1.2 } as const;
 /** How big what stands over somebody is, near by and far off, and how far off that is; and how far
  * from the top of the page it stays. */
@@ -25,16 +26,22 @@ const HOARD = { near: 1.35, far: 0.9, wide: 56, high: 30, turns: 50 } as const;
  * get so much further out of the way first, or it would come and go. Words in the middle at the top,
  * as wide as that to both sides, have their place to themselves. */
 const APART = { x: 30, y: 15, again: 1.4, words: 140 } as const;
-/** How much room one takes itself: so far to both sides, and so high. */
+/** How much room one takes itself: so far to both sides, and so high; and how far it stands over all that
+ * is on a vehicle. */
 const TAKES = { wide: 26, high: 20 } as const;
+const OVER = 5;
+/** How far under what is at the top of the page the lower end of one is that has to be there. */
+const UNDER = 32;
 /** What is round whoever a rocket or a glove would go for: four corners, how far out they are and how
  * long and thick, with a light edge about it; how much smaller it gets, and how often a second, or one
  * would not see it over all that goes on. */
 const AIM = { out: 31.2, long: 16.8, thick: 6, edge: 2.4, beats: 0.14, every: 0.87 } as const;
 const [red, white] = [tint('#ff2f3f'), tint(WHITE)];
 
-/** Whoever is nearer is told of first, and drawn last. */
-const before = (a: Tagged, b: Tagged): number => a.far - b.far;
+/** Who is told of first, and drawn last: whoever has something, and then whoever is nearer. */
+const FIRST = { bone: 0, mine: 1, none: 2 } as const;
+const before = (a: Tagged, b: Tagged): number =>
+  FIRST[a.has ?? 'none'] - FIRST[b.has ?? 'none'] || a.far - b.far;
 
 /** Whose it is, by the place in the list, as whoever is back after being blown up is there in another
  * vehicle; and which one that is now, and how far off. */
@@ -43,6 +50,7 @@ interface Tagged {
   readonly who: number;
   v: Vehicle;
   far: number;
+  has: Has;
   /** Where on the page it stands, how big, and what they have. */
   x: number;
   y: number;
@@ -93,7 +101,7 @@ export class Round {
       const foe = game.feud?.foe === v;
       const name = v.driven ? game.called(v) : '';
       const tag = new Tag(ink, name, color, v.team === game.me.team, foe);
-      return [{ tag, who, v, far: 0, x: 0, y: 0, size: 0, n: 0 }];
+      return [{ tag, who, v, far: 0, has: null, x: 0, y: 0, size: 0, n: 0 }];
     });
     this.counts.knows(game.vehicles.map((v) => game.called(v)));
   }
@@ -128,33 +136,41 @@ export class Round {
     const { game, tags, there } = this;
     const { me } = game;
     const { low } = this.tops;
+    const { bone, robber } = game.bout!;
     for (const t of tags) {
-      t.v = game.vehicles[t.who]!;
-      t.far = Math.hypot(t.v.x - me.x, t.v.y - me.y);
+      const v = (t.v = game.vehicles[t.who]!);
+      t.far = Math.hypot(v.x - me.x, v.y - me.y);
+      t.has = v === bone?.holder ? 'bone' : v === robber && me.alive ? 'mine' : null;
     }
     tags.sort(before);
     there.length = 0;
     this.worth(w, h, spot);
     for (const it of tags) {
-      const { tag, v, far } = it;
-      const has = v.load?.n ?? 0;
-      const near = far < SEES.near * (tag.tells ? SEES.keeps : 1);
-      const n = !tag.friend && has >= (near ? SEES.least : SEES.rich) ? has : 0;
+      const { tag, v, far, has } = it;
+      const pile = v.load?.n ?? 0;
+      const near = has !== null || far < SEES.near * (tag.tells ? SEES.keeps : 1);
+      const told = !tag.friend && has !== 'bone';
+      const n = told && pile >= (near ? SEES.least : SEES.rich) ? pile : 0;
       // where the others are who play is seen from anywhere
-      if (!v.alive || (far > SEES.far && !n && !v.driven)) {
+      if (!v.alive || (far > SEES.far && !n && !v.driven && !has)) {
         tag.hide();
         continue;
       }
-      const { high } = v.spec.hull;
-      const up = Math.max(high + 9, (v.load?.box[3] ?? 0) + 9, game.finery.top(v) + 5);
-      const [u, t] = spot(v.x, v.y, v.z + up);
-      const [x, y] = [u * w, Math.max(t * h, SIZES.top)];
+      const top = Math.max(v.high, v.load?.box[3] ?? 0, game.finery.top(v));
+      const golden = has === 'bone' ? bone!.top - v.z : 0;
+      const [u, t] = spot(v.x, v.y, v.z + Math.max(top, golden) + OVER);
+      const x = u * w;
+      let y = Math.max(t * h, SIZES.top);
       // one that was not there has to have more room about it
       const room = tag.seen ? 1 : APART.again;
-      const clear =
-        (y - APART.y * room > low || Math.abs(x - w / 2) > APART.words * room) &&
-        !this.tops.over(x, y, TAKES.wide * room, TAKES.high * room) &&
-        !this.crowds(x, y, room);
+      const words = Math.abs(x - w / 2) <= APART.words * room;
+      const lies = this.tops.over(x, y, TAKES.wide * room, TAKES.high * room);
+      let clear = !lies && !(words && y - APART.y * room <= low) && !this.crowds(x, y, room);
+      if (has === 'bone') {
+        // for that one there is always room, under all that stands there
+        y = Math.max(y, lies ? lies.bottom + UNDER : 0, words ? low + UNDER : 0);
+        clear = true;
+      }
       if (u < -0.02 || u > 1.02 || t < 0.02 || t > 1 || !clear) {
         tag.hide();
         continue;
@@ -166,8 +182,8 @@ export class Round {
       there.push(x, y);
     }
     for (let i = tags.length - 1; i >= 0; i--) {
-      const { tag, x, y, size, n } = tags[i]!;
-      if (tag.seen) tag.put(x, y, size, n);
+      const { tag, x, y, size, n, has } = tags[i]!;
+      if (tag.seen) tag.put(x, y, size, n, has);
     }
   }
 
