@@ -195,6 +195,26 @@ describe('who has just begun to unpack it', () => {
     expect(coach.says(false)).toBe('A MISSILE! Point at somebody, press the yellow ring');
   });
 
+  it('sees what hands press for it as long as that is told', () => {
+    const press = { trick: 'ring', arms: 'ring', throw: 'twice', road: 'holds' } as const;
+    const first = ['drive', 'bark', 'smash', 'home', 'bone', 'pile', 'prey'];
+    for (const [bit, how] of Object.entries(press)) {
+      game.unpacks = () => unpacked(NEWS.findIndex((one) => one === bit) + 1);
+      begins(game);
+      const coach = new Coach(game, new Set(first));
+      let says = '';
+      for (let n = 0; !coach.press && n < 40 * 120; n++) {
+        says = coach.says(false);
+        game.step({ ...idle(), gas: 1 });
+      }
+      expect(says).toMatch(/^JUMP|ring/);
+      expect(coach.press).toBe(how);
+      // (big news has that place to itself, and nothing to be pressed)
+      expect(coach.says(false, true)).toBe('');
+      expect(coach.press).toBeNull();
+    }
+  });
+
   it('is told of the arena they are in with the last of them, and of all the rest a round later', () => {
     game.twist = ['none'];
     for (const id of ['drive', 'smash', 'home', 'bone', 'bark']) knows.add(id);
