@@ -57,8 +57,10 @@ const ROOM = 110;
 
 /** In an arena one sees past what flies about: of the crumbs only so many are there at all, none of them
  * is as big as what one can pick up (game/scrap.ts), and all are gone after so many seconds, up to `more`
- * later. Leaves are in the air for a little longer. */
-const CRUMBS = { some: 0.45, big: 2.8, life: 0.26, more: 0.3, leaves: 0.7 } as const;
+ * later. Leaves are in the air for a little longer, and there are fewer: a tree is all leaves, and one saw
+ * a cloud of them and no longer oneself. */
+const CRUMBS = { some: 0.45, big: 2.8, life: 0.26, more: 0.3 } as const;
+const LEAVES = { some: 0.2, life: 0.3 } as const;
 /** And the rest of what is there for show alone: dust and smoke, and what flies off that nobody can have
  * (boards, panes, paper). How much of it is left where it is whoever drives' own business, for how much of
  * its time, and how big; of what is not there is less yet (`Effects.matters`). */
@@ -213,13 +215,13 @@ export class Effects {
   /** One block of something, knocked loose; `big`: a side of it, if that is more than usual. */
   chip(x: number, y: number, z: number, m: number, vx = 0, vy = 0, hard = 1, big = 1): void {
     const brief = this.brief(x, y);
-    if (brief && this.p > CRUMBS.some) return;
+    const leaf = LEAFY.has(m);
+    if (brief && this.p > (leaf ? LEAVES : CRUMBS).some) return;
     const wide = big > 1 ? big * (0.65 + this.p * 0.35) : 1.4 + this.p * 1.7;
     const size = brief ? Math.min(wide, CRUMBS.big) : wide;
-    const leaf = LEAFY.has(m);
     // (and of the small ones some stay lying about, in a race)
     const long = leaf ? 1.1 + this.p * 1.5 : 0.7 + this.p * 1.1;
-    const soon = CRUMBS.life + this.p * CRUMBS.more + (leaf ? CRUMBS.leaves : 0);
+    const soon = CRUMBS.life + this.p * CRUMBS.more + (leaf ? LEAVES.life : 0);
     const life = brief ? soon : long + (leaf || big > 1 || this.p > 0.4 ? 0 : 1.8);
     this.cubes.add({
       x,
@@ -1232,9 +1234,11 @@ export class Effects {
   }
 
   /** The flash of a blast or of a blow: one white block in the middle and long points of light all round
-   * it, all there at once, as time may stand still just then, and gone after a few pictures. */
+   * it, all there at once, as time may stand still just then, and gone after a few pictures. (In the middle
+   * of a round they are shorter: near the eye they were golden planks across the picture.) */
   star(x: number, y: number, z: number, r: number, points: number): void {
-    const big = Math.sqrt(r / 17);
+    const brief = this.brief(x, y);
+    const big = Math.sqrt(r / 17) * (brief ? 0.75 : 1);
     this.glow(x, y, z, r * 3, 0.5, 0.07, M.white);
     this.cubes.add({
       ...{ x, y, z, vx: 0, vy: 0, vz: 0, size: r * 2, life: 0.075, m: M.fireHot, turn: 0.785 },
@@ -1258,7 +1262,7 @@ export class Effects {
         m: i % 3 ? M.fireGold : M.fireHot,
         drag: 7,
         glow: 0.5,
-        streak: 0.07,
+        streak: brief ? 0.035 : 0.07,
       });
     }
   }

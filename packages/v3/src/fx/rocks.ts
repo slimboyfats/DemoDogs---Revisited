@@ -5,8 +5,8 @@ const half = (fx: Effects): number => fx.cubes.roll() - 0.5;
 const some = (fx: Effects): number => fx.cubes.roll();
 
 /** What rocks as high as a house are made of, and what dust that makes. */
-const STUFF = [M.rust1, M.rust2, M.rust2, M.rust3, M.rust4, M.rustDark] as const;
-const DUST = [M.desertLight, M.puff, M.desert] as const;
+const STUFF = [M.rust1, M.rust2, M.rust3, M.rust3, M.rust4, M.rust4] as const;
+const DUST = [M.chalk, M.chalkLight, M.puff] as const;
 /** And what is in the heart of them, so many times in a hundred. */
 const ORE = [M.gold, M.teal, M.purple, M.goldLight, M.gold] as const;
 const ORES = 22;
@@ -35,7 +35,7 @@ export function gives(fx: Effects, x: number, y: number, r: number, a: number, m
       fall: 330,
     });
   }
-  fx.cloud(x, y, 0, () => M.desertLight, r, Math.round(7 * much));
+  fx.cloud(x, y, 0, () => M.chalk, r, Math.round(7 * much));
 }
 
 /** One of them is down, from its foot that far along that way and so wide: all along it rocks jump up
@@ -113,7 +113,7 @@ export function comesUp(fx: Effects, x: number, y: number, r: number): void {
       vz: soft ? 20 : 60 + some(fx) * 130,
       size: soft ? 14 + some(fx) * 16 : 2.5 + some(fx) * some(fx) * 9,
       life: 0.5 + some(fx) * 0.6,
-      m: soft ? M.desertLight : STUFF[Math.floor(some(fx) * STUFF.length)]!,
+      m: soft ? M.chalk : STUFF[Math.floor(some(fx) * STUFF.length)]!,
       fall: soft ? -4 : 320,
       drag: soft ? 2.4 : 0,
       from: soft ? 0.4 : 1,

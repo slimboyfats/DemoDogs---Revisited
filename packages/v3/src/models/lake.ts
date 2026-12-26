@@ -488,7 +488,7 @@ export function iceGoal(): Volume {
 export const FIRS = 4;
 
 /** A fir in winter: snow lies on every skirt of boughs and hangs down over it in tongues, and under
- * that it is as green as ever. */
+ * that it is green, and a light green: a wood of dark ones was black and white all round the lake. */
 export function fir(i: number): Volume {
   const size = 0.84 + (i % 4) * 0.12;
   const [r, high] = [Math.round(10 * size), Math.round(50 * size)];
@@ -505,7 +505,7 @@ export function fir(i: number): Volume {
     const down = 0.3 + 0.24 * dice(tongue, k, i + 3);
     if (up > down) return up < down + 0.12 ? M.snowShade : M.snow;
     if (up < 0.12 && far > most - 1.1 && dice(x, y, k + i) > 0.6) return 0;
-    return up < 0.15 ? M.pineDark : dice(x, y + i, z) < 0.75 ? M.pine : M.pineLight;
+    return up < 0.15 ? M.pine : dice(x, y + i, z) < 0.75 ? M.pineLight : M.leafLight;
   });
 }
 

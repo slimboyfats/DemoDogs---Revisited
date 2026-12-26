@@ -203,10 +203,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   model of its own (`fan`), from afar all of one stand are one mesh beside the stand's (`joined`, engine/joined.ts; the
   thing's `Model.crowd`), dogs of a few boxes made for that, simpler the further off (`DOES`). In such a mesh the fourth
   number of a rectangle says whose it is, so each still hops by itself: `Cheers` (engine/cheers.ts) here and `CROWD` in
-  the shaders are one and the same sum, the wave that goes round an arena included. What they wear and hold is the colour
-  of the home at their end of the arena (`Place.home`; from afar the material `jersey`, `SHIRTS`), so one sees from anywhere
-  which way is home; so are the flags, and the cloths the stadium's fans hold over their heads (models/tifo.ts: calm, bold and
-  cheap, as whoever is under one is not drawn: `Spot.bare`). Other small things best seen from afar are made that way too:
+  the shaders are one and the same sum, the wave that goes round an arena included. Behind a home they and their seats are of its
+  colour, but so pale that a vehicle of that side stands off them (`Place.home`, `ENDS`, `HOLDS`; from afar the material `jersey`),
+  and along the sides light and of nobody's colour (`SHIRTS`): one sees which way is home, and they never pull at the eye. So are the
+  cloths the stadium's fans hold over their heads (models/tifo.ts: calm, bold and cheap, as whoever is under one is not drawn: `Spot.bare`). Other small things best seen from afar are made that way too:
   anew out of a few flat colours, light over dark (the firs of the lake), not cut out of the big ones.
 - **A V3 shader says how finely it reads each texture.** One that says nothing is told no more than eleven bits of a number
   by many phones (not by Joel's): roads lay across the lawn there, and trees were black. `HEAD` (engine/shaders.ts) has
@@ -306,7 +306,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   knocked (`View.knock`). It is looks only: a tree that leans is hit where it stands. What one sees of the blast is
   `Effects.blast`: a white star for a few pictures (`star`), a fat ball of fire, burning bits that leave a trail
   (`Loose.trail`), black smoke that comes a moment later (`Loose.wait`) and is gone within a second or so, a ring of pressed
-  air (`Pools.wave`, `r.bend`); where a lot goes up at once each has its ball and less of the rest (`calms`). Fire and smoke
+  air (`Pools.wave`, `r.bend`); where a lot goes up at once each has its ball and less of the rest (`calms`). In an arena it is
+  another one (fx/bright.ts): white and gold, hardly any smoke and that pale, and gone in half a second. Fire and smoke
   are puffs (`Loose.puff`, engine/puffs.ts): one thing to the page, a heap of up to 18 big solid cubes the chip makes of it,
   square with the world, lit as one heap and light on top, that comes apart as it goes. Wheels throw up single cubes.
   Nothing of it is see-through, so nothing has to be sorted. What burns cools from its middle outwards (`cools`: white, gold,
@@ -329,7 +330,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   screen (`fx.seen`) but `about`, nor where a part of a vehicle is without `settle` first, and a place of the ground
   is the same whichever piece of country it was worked out with (`Course.over`).
   `onTheRoad` and `blankGame` (game/testing.ts) run it all without a picture.
-- **A V3 weapon out of a crate** is an `Arm` (models/pickups.ts `ARMS`; game/arms.ts): black and gold crates hold one,
+- **A V3 weapon out of a crate** is an `Arm` (models/pickups.ts `ARMS`; game/arms.ts): black and violet crates hold one,
   it is bolted over the nose for all to see (`Spec.nose`), and the button for rockets works it until it is spent
   (`HOLDS`). Each is a file of its own: `fires.ts` (what grows or is of wood catches and burns on), `blades.ts` (fly
   flat over the ground at whoever is ahead, cut trees off, glance off stone), `raids.ts` (a plane that drops nine bombs up the road).
@@ -534,11 +535,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   edge of the picture says when it comes at one. Half a minute later a tower is pushed up out of the ground again. For
   whom nobody drives a tower is a rock like any other unless they mean it (`means`): first they brought down twenty-five
   rows a round by running into them; now a side goes for one of those that hit a planet or somebody, and then rests
-  (`RESTS`). The rock is in layers, orange with bands of red, cream and violet between, on the ground as on the tables far
-  off; what is to be seen is of none of those: gold and gems in the hearts of the towers (`ORES`), a lake of white salt about
-  each dome (`SALT`), the colours of the town. A steam train goes round it all. Judge a change
-  (`RESTS`). All is one red there, so what is to be seen is not: gold and gems in the hearts of the towers (`ORES`), a
-  lake of white salt about each dome (`SALT`), the colours of the town. A steam train goes round it all, and the gold
+  (`RESTS`). What stands there and lies far off is red rock in layers; the ground is not: cream, with a broad pale band of rose or
+  lilac here and there (`STRATA`), as whoever drives was lost on red, orange and violet. Gold and gems are in the hearts of the
+  towers (`ORES`), a lake of white salt lies about each dome (`SALT`). A steam train goes round it all, and the gold
   trains cross it on two lines (`GOLD`) no tower stands on. Judge a change
   by whole rounds: about 22 rows in one, half of them by whoever drives, 120 towers down, two vehicles squashed, two or
   three rows that hit a planet.
@@ -561,8 +560,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   (`SLICK` in world/scene.ts, `ICE` in game/vehicle.ts): it turns as anywhere, goes on the old way for a while, and a
   slide fills the tank; a thumb has to be answered sooner there (`BEHIND.round` in input/hands.ts), or one swings to and
   fro past what one points at. The world's `ice` has the renderer draw all that stands on it once more upside down, near
-  the eye, before the ground (`Still.ice`, `MIRROR`), and the ground lets through what is blue in it (`ICE` in
-  shaders.ts); what is drawn as `sunk` (`Renderer.sunk`) is under it. Under the ice there is water (`Under` in
+  the eye, before the ground (`Still.ice`, `MIRROR`), and the ground lets through what is green as mint in it (`ICE` in
+  shaders.ts; blue is a side's); what is drawn as `sunk` (`Renderer.sunk`) is under it. Under the ice there is water (`Under` in
   world/water.ts), so a hole fills up; a dig there is `cold` (white cracks and no soot: `CRACKS` in world/ground.ts), and
   a world that `freezes` has its holes shut again after so many seconds (game/freezes.ts, `Land.swap`), never over
   somebody. What things are worth is by how big they are, so what is big and of nothing much says how much less
@@ -790,6 +789,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   never run is slow, so while one picks a vehicle a `Rehearsal` fights a round nobody sees, on a mute chip (`?cold`: none). A picture leaves
   no lists behind and tells the chip nothing twice (`shows` in engine/gl.ts). Whoever comes back is a new `Vehicle`: ask `game.vehicles`.
   Judge by `n6/cpu.mjs`, `n7/glcalls.mjs`, and `n7/ten` in the tools, whole rounds on five kinds of phone, one with Safari's engine.
+- **In a V3 arena its colour says what a thing is to whoever drives**: blue and orange are the sides', gold is worth a lot, black and violet
+  is a weapon, white and gold a blast, and what lies free to be had wears colours its ground has none of (`SWEETS`, fx/loot.ts; loot.test.ts).
+  All else is pale and calm (ground, stands, what lies beyond), and what is there for show alone is small, soon gone, and the less the less it
+  matters there (`matters`): throw it by `fx.air` and `fx.bit` (`LESS`, `CRUMBS` in fx/effects.ts). `?clear=none`: none of what is decided as it
+  is drawn. Judge a change by where the eye goes in whole rounds, busy moments above all, and by how loud a bare floor is: a tenth of it as in
+  the stadium, never over a seventh (`see.mjs`, `pull.py`, `floors.mjs` in `tools/w/six/picture` of the shared folder).
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

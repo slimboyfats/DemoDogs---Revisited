@@ -197,8 +197,8 @@ function floors(x: number, y: number, roll: number): number {
   const off = Math.abs(x - GOLD.x);
   if (off < GOLD.bed) {
     if (Math.abs(off - GOLD.gauge) < 2) return of(M.steel, 0.55 + roll * 0.3);
-    if (Math.abs(off - GOLD.gauge) < 3.4) return of(M.rustDark, 0.1 + roll * 0.2);
-    if (((y % 18) + 18) % 18 < 8 && off < 31) return of(M.woodDark, 0.3 + roll * 0.4);
+    if (Math.abs(off - GOLD.gauge) < 3.4) return of(M.plankDark, 0.2 + roll * 0.2);
+    if (((y % 18) + 18) % 18 < 8 && off < 31) return of(M.plank, 0.2 + roll * 0.4);
     const edge = GOLD.bed - 5 + dice(x >> 2, y >> 2, 33) * 6;
     if (off < edge) return of(M.stone, 0.12 + dice(x >> 1, y >> 1, 8) * 0.6);
   }
@@ -219,7 +219,7 @@ function floors(x: number, y: number, roll: number): number {
   [u, v] = turned(x - MINE.x, y - MINE.y, MINE.a);
   if (u > 0 && u < MINE.first + MINE.carts * MINE.gap && Math.abs(v) < 20) {
     if (Math.abs(Math.abs(v) - 10.5) < 1.6) return of(M.steel, 0.4 + roll * 0.3);
-    if (((u % 12) + 12) % 12 < 5 && Math.abs(v) < 17) return of(M.woodDark, 0.3 + roll * 0.4);
+    if (((u % 12) + 12) % 12 < 5 && Math.abs(v) < 17) return of(M.plank, 0.2 + roll * 0.4);
     return of(M.stone, 0.2 + dice(x >> 1, y >> 1, 8) * 0.6);
   }
   // where there is a fire among the wagons: burnt ground
@@ -261,7 +261,7 @@ const SUN = new Leans(GULCH_DAY);
 const layered = (of: readonly number[], pale: number, deep: number) => ({
   ...{ pale, deep, top: toned(of, 2), low: toned(of, 1) },
 });
-const CREAM = layered([M.desertLight, M.chalk, M.chalkLight], 0.8, 0.68);
+const CREAM = layered([M.chalkDark, M.chalk, M.chalkLight], 0.8, 0.72);
 const ROSE = layered([M.claretDark, M.claret, M.claretLight], 0.56, 0.42);
 const LILAC = layered([M.mauveDark, M.mauve, M.mauveLight], 0.62, 0.5);
 const STRATA = [CREAM, ROSE, CREAM, CREAM, CREAM, LILAC, CREAM, ROSE, CREAM] as const;
@@ -269,8 +269,8 @@ const STRATA = [CREAM, ROSE, CREAM, CREAM, CREAM, LILAC, CREAM, ROSE, CREAM] as 
  * fro, and where in each the pale one ends that is on top; how broad and how steep the step is from
  * one down to the next. */
 const LAYERS = {
-  ...{ x: 0.0016, y: 0.0052, far: 340, wide: 5.4, nx: 120, ny: 90, less: 0.7 },
-  ...{ pale: 0.42, step: 5.5, steep: 0.6 },
+  ...{ x: 0.0012, y: 0.0038, far: 380, wide: 4, nx: 120, ny: 90, less: 0.5 },
+  ...{ pale: 0.42, step: 5.5, steep: 0.42 },
 } as const;
 
 /** Layer upon layer of red sandstone, worn down by water and wind: each ends in a step, with the sun
@@ -303,7 +303,7 @@ function sandy(x: number, y: number, roll: number, edge: number): number {
   if (band > pale) {
     const bends = waves(x / 60, y / 60, 27) * 4 + waves(x / 19, y / 19, 28) * 0.5;
     const some = Math.min(1, (band - pale) * 5) * Math.min(1, (1 - band) * 9);
-    up += SUN.waves(x / 60 + y / 12.5 + bends, 0.2, 0.98) * 0.08 * some;
+    up += SUN.waves(x / 60 + y / 12.5 + bends, 0.2, 0.98) * 0.055 * some;
   }
   // wheels went round here, time and again
   const rut = Math.abs(Math.abs(edge + TRAIL.off) - 27);

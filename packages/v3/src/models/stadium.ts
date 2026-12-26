@@ -211,8 +211,9 @@ const PAINTS = {
   board1: [M.white, M.bench, 'WOOF WOOF'],
   board2: [M.white, M.bench, 'FETCH IT'],
   board3: [M.white, M.bench, 'GOOD BOY'],
-  'board-blue': [M.blue, M.white, 'TOP DOG'],
-  'board-orange': [M.orange, M.white, 'BIG DOG'],
+  // (as pale as the seats behind them: whoever drives by there is of the full colour)
+  'board-blue': [M.benchBlue, M.white, 'TOP DOG'],
+  'board-orange': [M.benchOrange, M.white, 'BIG DOG'],
 } as const;
 export type Board = keyof typeof PAINTS;
 /** How many of them there are for where nobody is at home. */

@@ -230,7 +230,7 @@ const HIGHS = toned([M.moonDeep, M.moonDark, M.moonSea, M.moon, M.moonLight, M.m
 const SEAS = toned([M.mareDeep, M.mareDark, M.mare, M.mareLight, M.moonPale]);
 /** How broad the seas are, about, how much of it all they take up, and how much light either throws
  * back. */
-const LANDS = { broad: 830, seas: 0.5, high: 0.52, low: 0.235 } as const;
+const LANDS = { broad: 830, seas: 0.5, high: 0.52, low: 0.29 } as const;
 const SUN = new Leans(MOON_DAY);
 
 /** Where the dogs went to and fro with their rovers: two ruts, from one thing to the next. */
@@ -361,7 +361,7 @@ const lies = { up: 0, steep: 0, dark: 0, pale: 0, streak: 0 };
 
 /** What flew out of a crater that is new lies in streaks, each as long and as broad as it likes, and
  * narrower the further out it is. How much of one there is `far` from its rim that way. */
-const STREAKS = { n: 34, broad: 17 } as const;
+const STREAKS = { n: 20, broad: 22 } as const;
 function streaked(c: Crater, u: number, v: number, far: number, rough: number): number {
   const { n, broad } = STREAKS;
   const at = (Math.atan2(v, u) / (Math.PI * 2) + 0.5) * n;
@@ -430,7 +430,7 @@ function dust(x: number, y: number, roll: number, edge: number): number {
   const { each, least, more } = TINY;
   const [i, j] = [Math.floor(x / each), Math.floor(y / each)];
   const own = dice(i, j, 41);
-  if (own < 0.62) {
+  if (own < 0.45) {
     const r = least + own * own * own * 4 * more;
     const [cx, cy] = [
       i * each + r * 1.3 + dice(i, j, 42) * (each - r * 2.6),
@@ -455,7 +455,7 @@ function dust(x: number, y: number, roll: number, edge: number): number {
   const shore = Math.max(0, 1 - Math.abs(deep) / 0.011);
   let back = (sea ? low + Math.max(0, 0.05 - deep) * 0.5 : high) + shore * (sea ? 0.02 : 0.1);
   back += lies.pale * (sea ? 0.6 : 1) + (roll - 0.5) * 0.03;
-  back += lies.streak * (0.74 - back);
+  back += lies.streak * (sea ? 0.7 : 1) * (0.74 - back);
   if (x < 0 ? ruts.on(-x, -y) : ruts.on(x, y)) {
     const off = Math.abs(Math.abs(ruts.off) - 10);
     if (off < 4) lies.up += Math.floor(ruts.along / 5) & 1 ? 0.3 : -0.34;
