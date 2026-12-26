@@ -36,8 +36,9 @@ function goes(
   }
 }
 
-/** One lies there on the open lawn, and the driver stands beside it, or somewhere else. */
-function lies(at = { x: 0, y: 700 }, x = -300, y = 700): void {
+/** One lies there on the open lawn, and the driver stands beside it (out of reach of the cans that hang at
+ * the end of the row there), or somewhere else. */
+function lies(at = { x: 0, y: 700 }, x = -300, y = 800): void {
   stage.again('bruiser');
   const { me, game } = stage;
   const b = bone();

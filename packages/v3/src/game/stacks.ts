@@ -25,12 +25,14 @@ const ROOM = { one: 44, each: 42.5, between: 24, wide: 8, deep: 13 } as const;
  * out, and on a phone held upright between that and the buttons. `foot` is where the ground is that
  * they stand on; the highest is never higher than `most`, or there would be too many cubes. */
 const FILLS = {
-  wide: { left: 0.012, right: 0.632, top: 0.035, foot: 0.765 },
-  upright: { left: 0.02, right: 0.98, top: 0.235, foot: 0.645 },
+  wide: { left: 0.012, right: 0.632, top: 0.06, foot: 0.765 },
+  upright: { left: 0.02, right: 0.98, top: 0.29, foot: 0.645 },
   most: 200,
 } as const;
-/** How it is looked at: how far down, and how much of it all, in radians. The eye stands still. */
-const LOOKS = { tilt: 0.13, lens: 0.66 } as const;
+/** How it is looked at: how far down, and how much of it all, in radians. The eye stands still. It does so
+ * from further off where whoever has won is so tall, with a dog and a hat, that there would be no more than
+ * so much of a stack under them. */
+const LOOKS = { tilt: 0.13, lens: 0.66, least: 48 } as const;
 /** How a cube comes to its place: for so many seconds, out of the ground so far off, in a bow so high,
  * the slower the further off it still is; and how much sooner than others some of its row do. */
 const COMES = { takes: 0.44, near: 26, far: 150, bow: 46, under: 8, lag: 0.1 } as const;
@@ -47,8 +49,8 @@ const BEHIND = 280;
  * its cubes flying so fast; and how much of it stays there in heaps. */
 const BANG = { after: 0.3, r: 34, fast: 150, up: 190, rows: 2, stays: 0.55 } as const;
 /** Whoever stood on that is thrown up, comes down before it and hops so many times as fast again; how
- * many it had been stays to be read so high over the ground. */
-const FALLS = { up: 105, ahead: 26, aside: 7, hops: 0.42, leans: 0.42, reads: 74 } as const;
+ * many it had been stays to be read over the tallest of them, and is so high itself. */
+const FALLS = { up: 105, ahead: 26, aside: 7, hops: 0.42, leans: 0.42, reads: 30 } as const;
 /** Whoever has won jumps for joy: how high, and for how many seconds each time. */
 const JOY = { high: 15, takes: 0.52, every: 0.86 } as const;
 /** Fireworks and confetti for them: seconds between two, how many, and how far off to either side. */
@@ -142,6 +144,10 @@ export class Stacks {
   /** For which shape of the screen that is, and how high the highest is there. */
   private shape = 0;
   private tall = 0;
+  /** So high the picture has to be over the ground at the least; and how high over that one reads what those
+   * had who have lost. */
+  private readonly needs: number;
+  private readonly reads: number;
   private drums = 0;
   private shells = 0;
   private salvos = 0;
@@ -167,6 +173,12 @@ export class Stacks {
     const [sx, sy] = worldOf(world.name).day.from;
     const sun = Math.cos(this.at.a) * sx + Math.sin(this.at.a) * sy;
     this.lit = SHADE.most * Math.max(0, Math.min(1, 1 - sun / SHADE.sun));
+    const { all, won } = this.rises;
+    const heads = all.map(({ who }, k) =>
+      Math.max(...who.map((i) => this.head(this.cast[i]!, k === won))),
+    );
+    this.needs = Math.max(...all.map(({ high }, k) => heads[k]! + high * LOOKS.least));
+    this.reads = (teams ? heads[1 - Math.max(0, won)]! : 0) + FALLS.reads;
     this.at.clears(half + 20, this.look(game.view.shape).away, BEHIND);
     // nothing of what is on the screen turns with the driver any more
     game.view.near = true;
@@ -216,10 +228,12 @@ export class Stacks {
 
   // ---- what stands there
 
-  /** How high one of them gets up there at the most, `glad` or not. */
+  /** How high one of them gets up there at the most, `glad` or not: with its dog, and what that has on. */
   private head(v: Vehicle, glad: boolean): number {
-    if (v.spec.kind === 'mech') return v.high - sits(SITS.knees - (glad ? SITS.ups : 0));
-    return v.high + (glad ? JOY.high : 0);
+    const { finery, pups } = this.game;
+    const high = Math.max(v.high, finery.hats.tall(v, finery.head(v), pups.tall(v)));
+    if (v.spec.kind === 'mech') return high - sits(SITS.knees - (glad ? SITS.ups : 0));
+    return high + (glad ? JOY.high : 0);
   }
 
   /** What of it one has: those that were truly there, in the colour of whoever has them; and if they are
@@ -556,8 +570,8 @@ export class Stacks {
 
   /** How many blocks the picture is high where they stand, and how far off that is. */
   private look(shape: number): { readonly high: number; readonly away: number } {
-    const { left, right } = shape < 1 ? FILLS.upright : FILLS.wide;
-    const high = this.width / ((right - left) * shape);
+    const { left, right, top, foot } = shape < 1 ? FILLS.upright : FILLS.wide;
+    const high = Math.max(this.width / ((right - left) * shape), this.needs / (foot - top));
     return { high, away: high / (2 * Math.tan(LOOKS.lens / 2)) };
   }
 
@@ -599,8 +613,8 @@ export class Stacks {
     const up = rises.all[k]!.up(t) * this.tall || 0;
     const on = t - rises.told - BANG.after;
     if (!game.bout!.teams || rises.won < 0 || k === rises.won || on < 0) return [x, y, this.z + up];
-    const from = Math.max(0, up - FALLS.reads);
-    return [x, y, this.z + FALLS.reads + falls(from, FALLS.up * 0.7, game.world.air.fall, on)];
+    const from = Math.max(0, up - this.reads);
+    return [x, y, this.z + this.reads + falls(from, FALLS.up * 0.7, game.world.air.fall, on)];
   }
 
   /** Whether one of them has gone to pieces by now. */

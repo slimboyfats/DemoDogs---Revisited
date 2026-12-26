@@ -49,9 +49,11 @@ describe('what the shaders ask of a chip', () => {
 
   it('has a colour worked out in as many bits as it needs, and no more', () => {
     // (a phone takes twice as long over the others, and nothing here ever shows that)
-    const all = [S.blockFS(), polishFS(), S.thingFS(), S.FAR_FS, S.paneFS(), S.CUBE_FS, S.HALO_FS];
+    const all = [S.blockFS(), polishFS(), S.thingFS(), S.paneFS(), S.CUBE_FS, S.HALO_FS];
     for (const fs of [
       ...all,
+      S.FAR_FS,
+      S.PRINT_FS,
       groundFS(),
       groundFS(true),
       PUFF_FS,
@@ -85,6 +87,7 @@ describe('what the shaders ask of a chip', () => {
       fine: [S.blockVS(), polishFS()],
       thing: [S.thingVS(true), S.thingFS(true)],
       far: [S.FAR_VS, S.FAR_FS],
+      print: [S.PRINT_VS, S.PRINT_FS],
       pane: [S.blockVS(true), S.paneFS(true)],
       ground: [groundVS(), groundFS()],
       lawn: [groundVS(true), groundFS(true)],
@@ -112,6 +115,7 @@ describe('what the shaders ask of a chip', () => {
       ground: groundVS(),
       lawn: groundVS(true),
       far: S.FAR_VS,
+      print: S.PRINT_VS,
       water: WATER_VS,
       coat: coatVS(8),
     };

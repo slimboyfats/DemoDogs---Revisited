@@ -56,6 +56,9 @@ export interface Arena {
   /** Where one's own vehicle stands while it is picked, those who play together beside it, and from
    * how far round its nose it is looked at: with the best there is to see behind it. */
   readonly poses: Stand & { readonly round: number };
+  /** How far round the first of the places lies from which everyone for themselves sets out, where
+   * that is another one than elsewhere (`around`). */
+  readonly first?: number;
   /** How far a place lies inside of what shuts it in, less than nothing for one that is outside. */
   readonly inside: (x: number, y: number) => number;
   /** The land round it. */
@@ -145,10 +148,13 @@ export const HOME = { x: 2130, r: 176 } as const;
 export const HOMES: readonly Home[] = [-1, 1].map((k) => ({ x: k * HOME.x, y: 0, r: HOME.r }));
 
 /** Where they set out who are all for themselves: about the middle, so far off it, looking there. There
- * are so many places, each with something before it to begin with. */
-const AROUND = { x: 2300, y: 1750, places: 8 } as const;
-export function around(k: number): { x: number; y: number; a: number } {
-  const a = k * Math.PI * 2 + 0.3;
+ * are so many places, each with something before it to begin with, and so far round lies the first. */
+const AROUND = { x: 2300, y: 1750, places: 8, first: 0.3 } as const;
+export function around(
+  k: number,
+  first: number = AROUND.first,
+): { x: number; y: number; a: number } {
+  const a = k * Math.PI * 2 + first;
   const [x, y] = [Math.cos(a) * AROUND.x, Math.sin(a) * AROUND.y];
   return { x, y, a: Math.atan2(-y, -x) };
 }
@@ -437,11 +443,12 @@ export class Pitch extends Yard {
   }
 
   /** The crates before those who set out, or what there is instead of them, and what bursts among
-   * them. */
+   * them; `from` is the arena's own `first`. */
   protected first(
     rules: Rules,
     small: readonly string[] = ['crate'],
     bursts = 'barrel-green',
+    from?: number,
   ): void {
     const { teams, solo, apart, behind } = FIRST;
     const turned = (i: number, k: number): number => (dice(i, k, 6) - 0.5) * 0.5;
@@ -455,7 +462,7 @@ export class Pitch extends Yard {
       return;
     }
     for (let k = 0; k < AROUND.places; k++) {
-      const { x, y, a } = around(k / AROUND.places);
+      const { x, y, a } = around(k / AROUND.places, from);
       const [c, s] = [Math.cos(a), Math.sin(a)];
       // the same before those who begin face to face
       for (const i of [-1, 0, 1])

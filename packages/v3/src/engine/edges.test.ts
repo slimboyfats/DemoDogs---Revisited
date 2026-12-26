@@ -52,14 +52,15 @@ describe('what a point tells of its edges', () => {
     const all = {
       block: S.blockFS(false),
       far: S.FAR_FS,
+      print: S.PRINT_FS,
       cube: S.CUBE_FS,
       puff: PUFF_FS,
       motes: MOTES_FS,
     };
     for (const [name, fs] of Object.entries(all)) {
-      const said = [...fs.matchAll(/o_color = vec4\([^;]*;/g)].at(-1)![0];
+      const said = [...fs.matchAll(/(?:o_color =|return) vec4\([^;]*;/g)].at(-1)![0];
       expect(said, name).toMatch(/(says\([^;]*gl_FragCoord\.xy|ends\([^;]*)\)\);$/);
-      expect(fs, name).toContain('edged(');
+      expect(fs, name).toContain(name === 'print' ? 'rimmed(' : 'edged(');
     }
   });
 });

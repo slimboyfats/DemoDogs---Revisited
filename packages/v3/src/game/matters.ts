@@ -26,3 +26,13 @@ export function matters(
   const off = (Math.hypot(x - me.x, y - me.y) - MATTERS.near) / (MATTERS.far - MATTERS.near);
   return 1 - (1 - least) * Math.max(0, Math.min(1, off));
 }
+
+/** How loud a mate is about what it does all the while, its steps and each new boost: it is at one's side
+ * for most of a round (wings.ts), where one sees that. With a rival's it is how one hears who comes. */
+const MATES = 0.35;
+
+/** How loud somebody is heard by whoever plays here as they drive along, 0 to 1. */
+export function drones(game: Game, v: Vehicle): number {
+  const { me } = game;
+  return game.bout && game.calms && v !== me && !game.foes(v, me) ? MATES : 1;
+}

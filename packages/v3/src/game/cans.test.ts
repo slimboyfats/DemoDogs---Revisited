@@ -5,6 +5,7 @@ import type { Renderer } from '../engine/renderer';
 import type { Row } from '../world/rows';
 import type { ArenaName } from '../world/worlds';
 import { LOOMS } from './cans';
+import { MAKES } from './garage';
 import { alone, foeOf, phones, type Stage } from './testing';
 import type { Controls, Vehicle } from './vehicle';
 
@@ -96,6 +97,25 @@ describe('the cans in a row', () => {
     expect(left()).toBeGreaterThan(5);
     stage.goes(5, () => ({}));
     expect(left()).toBe(0);
+  });
+
+  it('are there for every make, however tall: on the ground, and up where a road goes', () => {
+    for (const make of MAKES) {
+      stage.again(make);
+      const { me, game } = stage;
+      const { cans } = game.bout!;
+      for (const high of [false, true]) {
+        const row = cans.rows.find((r) => r.high === high)!;
+        const { x, y, up } = row.cans[4]!;
+        // its wheels are on the road there (game/roads.ts), and that goes by right under them
+        stage.put(me, x, y, 0);
+        me.up = high ? up - 12 : 0;
+        cans.meets(me, game.vehicles.indexOf(me));
+        expect(row.back[4], `${make} ${high ? 'up there' : 'on the ground'}`).toBeGreaterThan(
+          game.time,
+        );
+      }
+    }
   });
 
   it('are left to others by one that nobody drives, unless it runs dry', () => {

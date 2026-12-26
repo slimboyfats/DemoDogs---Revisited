@@ -1,9 +1,11 @@
-import { BENCHES, ENDS, HOLDS, HOPS, LOOSE, OLA, SHIRTS } from './cheers';
+import { BENCHES, ENDS, HOLDS, HOPS, LOOSE, OLA } from './cheers';
 import { EXACTLY, ROUGHLY } from './digits';
-import { EDGED, EVEN, GIVES } from './edges';
+import { EDGED, EVEN, GIVES, RIMMED } from './edges';
 import { linear, M, materialOf } from './materials';
 import { KNOWN } from './facts';
 import { FINER, LEVEL_WITH } from './mesher';
+import { HOMES, PRINT, SHADED } from './prints';
+import { PAGE, ROW } from './store';
 
 /**
  * The engine's shaders. Everything solid goes through one pair: the vertex shader reads a
@@ -273,16 +275,16 @@ bool taken(out uvec4 Q, out ivec2 at${sited ? ', out float many' : ''}) {
 `;
 export const TAKEN = taken(false);
 
-/** Where a rectangle's corner is in the world. */
-const placed = (sited: boolean): string => `
+/** Where a rectangle's corner is in the world. `printed`: its faces are (engine/prints.ts), four to a block or one. */
+const placed = (sited: boolean, printed = false): string => `
 ${taken(sited)}
 ${HAIR}
 const vec3 N[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1));
 const vec3 U[6] = vec3[6](vec3(0,1,0), vec3(0,0,1), vec3(0,0,1), vec3(1,0,0), vec3(1,0,0), vec3(0,1,0));
 const vec3 V[6] = vec3[6](vec3(0,0,1), vec3(0,1,0), vec3(1,0,0), vec3(0,0,1), vec3(0,1,0), vec3(1,0,0));
-// still: how far it is from its place because it leans over; own: where the table says more of it; who:
-// whose it is in a mesh of many (engine/joined.ts), 1 to 255
-struct Corner { vec3 p; vec3 n; vec3 u; vec3 v; vec2 uv; uvec2 face; float big; vec2 still; ivec2 own; uint who; };
+// still: how far it is from its place because it leans over; own: where the table says more of it; more:
+// what its fourth number says (PRINT in engine/prints.ts)
+struct Corner { vec3 p; vec3 n; vec3 u; vec3 v; vec2 uv; uvec2 face; float big; vec2 still; ivec2 own; uint more; };
 bool corner(out Corner o) {
   uvec4 Q;
   ivec2 at;
@@ -297,7 +299,7 @@ bool corner(out Corner o) {
   o.v = V[dir];
   o.uv = size * k;
   o.face = uvec2(Q.z, Q.y & 0xfffffu);
-  o.who = Q.w;
+  o.more = Q.w;
   vec3 l = vec3(Q.x & 1023u, (Q.x >> 10) & 1023u, Q.x >> 20);${
     sited
       ? ''
@@ -334,7 +336,7 @@ bool corner(out Corner o) {
   o.p += o.u * hair.x + o.v * hair.y;
   o.uv += hair / o.big;
   ${
-    sited
+    printed
       ? `// four faces to a block, as fine as the next smaller ones (engine/mesher.ts, FINER)
   if ((Q.y & ${FINER}u) != 0u) {
     o.uv *= 2.0;
@@ -800,36 +802,52 @@ void main() {
   o_color = vec4(c * under(v_cloud, stays), says(shines, u_tells ? edged(K.b >> 8, f, dx, dy) : 0.0, gl_FragCoord.xy));
 }`;
 
-/** What the shirts and the coats of a crowd come to on each side, as roots of light. */
-const MANY = [M.teal, ...HOLDS]
-  .map((shirt) => {
-    const [a, b, c] = [shirt, M.fur, M.furLight].map((m) => linear(materialOf(m).color));
-    const root = a!.map((v, i) => Math.sqrt(v * 0.3 + b![i]! * 0.2 + c![i]! * 0.5));
-    return `vec3(${root.map((v) => v.toFixed(3)).join()})`;
-  })
-  .join();
+/** What the shirts and the coats of a crowd come to on each side, as roots of light, and what they sit on. */
+const roots = (l: readonly number[]): string =>
+  l
+    .map((m) => {
+      const [a, b, c] = [m, M.fur, M.furLight].map((k) => linear(materialOf(k).color));
+      const root = a!.map((v, i) => Math.sqrt(v * 0.3 + b![i]! * 0.2 + c![i]! * 0.5));
+      return `vec3(${root.map((v) => v.toFixed(3)).join()})`;
+    })
+    .join();
+const seats = BENCHES.map((m) => {
+  const root = linear(materialOf(m).color).map((v) => Math.sqrt(v).toFixed(3));
+  return `vec3(${root.join()})`;
+}).join();
 
 /**
  * What is so far off that nothing is kept about it: the sun on each side of it and the sky, its own
- * blocks and how much of the sky each of them sees, and the air there is between it and the eye.
+ * blocks and how much of the sky each of them sees, and the air there is between it and the eye. What is only
+ * ever seen from there is `printed` (engine/prints.ts), and some of that is a crowd.
  */
-export const FAR_VS = `${HEAD}
+const farVS = (printed: boolean): string => `${HEAD}
 ${LIGHTS}
-${placed(true)}
-${CROWD}
+${placed(true, printed)}
+${printed ? CROWD : ''}
 ${CLOUDED}
 ${UNDER}
 uniform mediump sampler2D u_plain;
 ${HAZE}
 ${THROWN}
-flat out uvec2 v_face;
 flat out mediump vec3 v_lit;   // the sun on it, and the light of the sky and the ground
 flat out mediump vec3 v_fill;
 out vec2 v_uv;
 out mediump float v_haze;
-flat out mediump float v_calm; // how much of a colour is lost among all the others
-flat out uvec2 v_wears;        // what somebody wears who holds with a home, and what they sit on (engine/cheers.ts)
-flat out mediump vec3 v_many;  // what all of them there come to
+${
+  printed
+    ? `flat out vec4 v_print;         // its first face, how far one row of them is from the next, both in rows of the page, and how many go each way
+flat out float v_glows;        // so many rows further on they are there again, as nothing but their glow; 0: none of them has any
+out vec4 v_off;                // how far it is to where each way begins and to where it ends, or far more where it does not
+// how much of a colour is lost among all the others of a crowd, and what is there instead: so much, and so much more by the light that
+// gets to it, as less of it gets to what they sit on, and that keeps its colour
+flat out mediump float v_calm;
+flat out mediump vec3 v_most;
+flat out mediump vec3 v_more;
+const mediump vec3 MANY[3] = vec3[3](${roots([M.teal, ...HOLDS])});
+const mediump vec3 SEATS[3] = vec3[3](${seats});`
+    : 'flat out uvec2 v_face;'
+}
 // how wide a side of a thing looks from so far off, in points of the picture. \`way\` is towards the eye: off that side, and
 // along its own two ways
 float wide(Corner c, vec3 way, float far) {
@@ -837,25 +855,29 @@ float wide(Corner c, vec3 way, float far) {
   vec2 looks = size * sqrt(max(1.0 - way.yz * way.yz, 0.0));
   return size.x * size.y * abs(way.x) / (max(looks.x, looks.y) * far * u_broad + 1e-4);
 }
-const mediump vec3 MANY[3] = vec3[3](${MANY});
-const uint SEATS[3] = uint[3](${BENCHES.map((m) => `${m}u`).join()});
-const uint SHIRTS[${SHIRTS.length}] = uint[${SHIRTS.length}](${SHIRTS.map((m) => `${m}u`).join()});
 void main() {
   Corner c;
   if (!corner(c)) { gl_Position = NOWHERE; return; }
-  int side = !u_sides || abs(c.p.x) < ${ENDS.toFixed(1)} ? 0 : c.p.x < 0.0 ? 1 : 2;
-  v_wears.x = side == 0 ? SHIRTS[(max(c.who, 1u) - 1u) % ${SHIRTS.length}u] : side == 1 ? ${HOLDS[0]}u : ${HOLDS[1]}u;
-  v_wears.y = SEATS[side];
-  v_many = MANY[side];
+  float sunny = 1.0;
+  ${
+    printed
+      ? `int side = !u_sides || abs(c.p.x) < ${ENDS.toFixed(1)} ? 0 : c.p.x < 0.0 ? 1 : 2;
+  vec2 size = vec2(c.face.y & 1023u, (c.face.y >> 10) & 1023u);
+  float row = float((c.more >> ${PRINT.row}) & 1023u), which = 0.0;
+  if ((c.more & ${PRINT.worn}u) != 0u) which = side == 0 ? float((c.more >> ${PRINT.wears}) & 7u) : float(${HOMES - 1} + side);
+  v_print = vec4(vec2(float(c.face.x) + which * size.y * row, row) * ${(1 / ROW).toFixed(11)}, size);
+  v_glows = (c.more & ${PRINT.glows}u) != 0u ? size.y : 0.0;
+  v_off = vec4(c.uv, size - c.uv) + 999.0 * vec4(uvec4(c.more) >> uvec4(${[0, 1, 2, 3].map((k) => `${PRINT.on + k}u`).join()}) & 1u);
   // who sits high up sits under a roof; and whoever stands up in the wave stands in the sun: that is
   // how one sees it from the other end
-  float sunny = 1.0;
-  if (c.who > 0u) {
-    vec2 up = hops(c.who, c.p.xy);
+  uint who = c.more & ${PRINT.whose}u;
+  if (who > 0u) {
+    vec2 up = hops(who, c.p.xy);
     sunny = mix(1.0, 0.62, smoothstep(95.0, 125.0, c.p.z)) + up.y * 0.9;
     c.p.z += up.x;
+  }`
+      : 'v_face = c.face;'
   }
-  v_face = c.face;
   v_uv = c.uv;
   // a side narrower than a point (the tread of a step, the edge of a seat) is there in one picture and not in the next. So it is
   // lit as all is on the whole that one sees there, by how much of each of the three sides one sees, and nobody sees it go
@@ -881,30 +903,51 @@ void main() {
   v_lit *= cloud;
   v_fill *= cloud;
   v_haze = haze(far);
-  // of a crowd at the other end one sees that it is one more than each shirt in it
-  v_calm = c.who > 0u ? 0.35 * smoothstep(400.0, 1500.0, far) : 0.0;
+  ${
+    printed
+      ? `// of a crowd at the other end one sees that it is one more than each shirt in it
+  v_calm = who > 0u ? 0.35 * smoothstep(400.0, 1500.0, far) : 0.0;
+  v_more = (MANY[side] - SEATS[side]) * v_calm * ${(1 / (1 - SHADED)).toFixed(4)};
+  v_most = MANY[side] * v_calm - v_more;`
+      : ''
+  }
   gl_Position = u_vp * vec4(c.p, 1.0);
 }`;
+export const FAR_VS = farVS(false);
+export const PRINT_VS = farVS(true);
+
+/** What a point of something far off shows, for one who knows the `root` of its colour, how much light gets to it (`sky`),
+ * how much it glows, and its edge. */
+const FAROFF = `
+${ROUGHLY}
+vec4 faroff(vec3 root, float sky, float glow, float edge) {
+  vec3 color = root * root;
+  vec3 c = (color + 0.022) * v_lit * (0.55 + 0.45 * sky) + (color + 0.035) * v_fill * filled(sky) + color * glow * 4.4;
+  return vec4(aired(shown(c), v_haze), says(glow * 0.9 * (1.0 - v_haze), edge, gl_FragCoord.xy));
+}
+${EXACTLY}
+`;
+const FAR_IN = `
+flat in mediump vec3 v_lit;
+flat in mediump vec3 v_fill;
+in mediump float v_haze;
+out vec4 o_color;
+`;
+
 export const FAR_FS = `${HEAD}
 ${SHOWN}
 ${FACE}
 ${HAZE}
 ${EDGED}
-flat in mediump vec3 v_lit;
-flat in mediump vec3 v_fill;
-in mediump float v_haze;
-flat in mediump float v_calm;
-flat in uvec2 v_wears;
-out vec4 o_color;
-flat in mediump vec3 v_many;
+${FAR_IN}
+${FAROFF}
 ${ROUGHLY}
 void main() {
   // a point has as much of each block in it as that takes up of the point, or all that is chequered, and all that is written
   // somewhere, would flicker with every step
   ivec2 size = many();
-  // (of a crowd it takes in a little more than its own: that costs hardly any of the dogs, and a tenth of the flicker)
   highp vec2 dx = dFdx(v_uv), dy = dFdy(v_uv);
-  highp vec2 reach = clamp((abs(dx) + abs(dy)) * (0.5 + v_calm * 0.7), 1e-3, 2.0);
+  highp vec2 reach = clamp((abs(dx) + abs(dy)) * 0.5, 1e-3, 2.0);
   highp vec2 at = clamp(v_uv, vec2(0.0), vec2(size)), from = max(at - reach, vec2(0.0)), to = min(at + reach, vec2(size));
   ivec2 a = ivec2(from), b = min(ivec2(to), size - 1);
   // (roots mix as what the screen shows does, near enough, and so all that light does to them is worked out only once)
@@ -914,27 +957,64 @@ void main() {
     highp vec2 cell = vec2(x, y), takes = min(to, cell + 1.0) - max(from, cell);
     float much = takes.x * takes.y;
     mediump uvec4 F = faceAt(ivec2(x, y));
-    uint m = F.r == ${M.jersey}u ? v_wears.x : F.r == ${M.bench}u ? v_wears.y : F.r;
-    vec4 paint = texelFetch(u_mats, ivec2(m, 3u + (F.b & 15u)), 0);
+    vec4 paint = texelFetch(u_mats, ivec2(F.r, 3u + (F.b & 15u)), 0);
     // what stands close about a block, all four of its corners at once
     mediump uvec4 k = uvec4(F.g, F.g >> 2, F.g >> 4, F.g >> 6) & 3u;
-    float dark = float(k.x + k.y + k.z + k.w) / 12.0;
-    // (what is in between a crowd is in their shade, and keeps its colour)
-    root += mix(paint.rgb, v_many, v_calm * max(1.0 - 3.0 * dark, 0.0)) * much;
-    sky += float(F.b >> 4) / 15.0 * (1.0 - 0.55 * dark) * much;
+    root += paint.rgb * much;
+    sky += float(F.b >> 4) / 15.0 * (1.0 - 0.55 * float(k.x + k.y + k.z + k.w) / 12.0) * much;
     if (paint.a > 0.5) glow += texelFetch(u_mats, ivec2(F.r, 0), 0).a * much;
   }
   vec3 all = vec3(1.0, sky, glow) / ((to.x - from.x) * (to.y - from.y));
-  root *= all.x;
-  vec3 color = root * root;
-  vec3 c = (color + 0.022) * v_lit * (0.55 + 0.45 * all.y) + (color + 0.035) * v_fill * filled(all.y) + color * all.z * 4.4;
   float edge = 0.0;
   if (u_tells) {
     ivec2 cell;
     uint ends = face(cell).a;
     edge = edged(ends, clamp(v_uv - vec2(cell), 0.0, 1.0), dx, dy);
   }
-  o_color = vec4(aired(shown(c), v_haze), says(all.z * 0.9 * (1.0 - v_haze), edge, gl_FragCoord.xy));
+  o_color = faroff(root * all.x, all.y, all.z, edge);
+}`;
+
+/** The same for what is printed, which is nearly all there is: a point has as much of each block in it here too, but
+ * it takes two of them that lie side by side with one look. */
+export const PRINT_FS = `${HEAD}
+${SHOWN}
+${HAZE}
+${RIMMED}
+${FAR_IN}
+${FAROFF}
+uniform mediump sampler2D u_faces;
+in vec2 v_uv;
+flat in vec4 v_print;
+flat in float v_glows;
+in vec4 v_off;
+flat in mediump float v_calm;
+flat in mediump vec3 v_most;
+flat in mediump vec3 v_more;
+// a place in the row of faces that begins there, in rows of the page
+highp vec2 on(highp float row, highp float x) {
+  return vec2(fract(row) + x * ${(1 / ROW).toFixed(11)}, (floor(row) + 0.5) * ${(1 / PAGE.far).toFixed(11)});
+}
+${ROUGHLY}
+void main() {
+  highp vec2 size = v_print.zw, dx = dFdx(v_uv), dy = dFdy(v_uv);
+  // (of a crowd it takes in a little more than its own: that costs hardly any of the dogs, and a tenth of the flicker)
+  highp vec2 reach = clamp((abs(dx) + abs(dy)) * (0.5 + v_calm * 0.7), 1e-3, 2.0);
+  highp vec2 at = clamp(v_uv, vec2(0.0), size), from = max(at - reach, vec2(0.0)), to = min(at + reach, size);
+  // (roots mix as what the screen shows does, near enough, and so all that light does to them is worked out only once)
+  mediump vec4 all = vec4(0.0);
+  mediump float glow = 0.0;
+  for (highp float y = floor(from.y); y < to.y; y += 1.0) {
+    highp float row = v_print.x + y * v_print.y, high = min(to.y, y + 1.0) - max(from.y, y);
+    for (highp float x = floor(from.x); x < to.x; x += 2.0) {
+      highp float wide = min(to.x, x + 2.0) - max(from.x, x), middle = x + 0.5 + clamp(to.x - x - 1.0, 0.0, 1.0) / wide;
+      mediump float much = wide * high;
+      all += textureLod(u_faces, on(row, middle), 0.0) * much;
+      if (v_glows > 0.0) glow += textureLod(u_faces, on(row + v_glows * v_print.y, middle), 0.0).a * much;
+    }
+  }
+  mediump float whole = 1.0 / ((to.x - from.x) * (to.y - from.y));
+  all *= whole;
+  o_color = faroff(all.rgb * (1.0 - v_calm) + v_most + v_more * all.a, all.a, glow * whole, u_tells ? rimmed(v_off, dx, dy) : 0.0);
 }`;
 
 /** What one sees through: a tint, the sky in it, and light in two strokes across each pane. */

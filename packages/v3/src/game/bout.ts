@@ -443,7 +443,7 @@ export class Bout {
         a: on > 0 ? 0 : Math.PI,
       };
     }
-    return around(seat(i, all));
+    return around(seat(i, all), this.arena.first);
   }
 
   /** Where whoever drives stands while a vehicle is picked: the one here (0) before the others. */
@@ -778,31 +778,30 @@ export class Bout {
     // what is still out there has to come back first
     if (load.out) return;
     this.jobs.keeps(who);
-    // a tune for one who drives here, and the more of it the more that is
-    if (v === game.me && !this.hauls[who]) game.noise('home', v.x, v.y, 1, load.n * this.times);
     const rate = UNLOADS.rate + UNLOADS.part * load.n;
     const n = Math.min(load.n, Math.max(1, Math.round(rate * dt * (0.5 + game.roll()))));
     this.stores(v, who, n, load.n);
   }
 
-  /** So many of what one has are home, the last of them first, out of so many at one go. */
-  stores(v: Vehicle, who: number, n: number, of: number): void {
+  /** So many of what one has are home, the last of them first, out of so many at one go: from where they
+   * are, and as fast along as whoever had them, unless they came by themselves. */
+  stores(v: Vehicle, who: number, n: number, of: number, vx = v.vx, vy = v.vy): void {
     const { game } = this;
     const load = v.load!;
+    // a tune for one who drives here, and the more of it the more that is: nothing else is heard of it
+    if (v === game.me && !this.hauls[who]) game.noise('home', v.x, v.y, 1, of * this.times);
     this.stakes.brings(who, of);
     const planet = this.planets[v.team]!;
     for (let k = 0; k < n; k++) {
       const at = load.place(v, load.n - 1);
       const { m, own } = load.loses(load.n - 1);
-      planet.takes(...at, m, own);
+      planet.takes(...at, m, own, vx, vy);
     }
     this.flared[v.team] = game.time;
     const counts = n * this.times;
     this.brings[who]! += counts;
     this.hauls[who]! += counts;
-    if (v !== game.me) return;
-    this.sums.add('home', counts);
-    game.noise('stack', v.x, v.y, 0.4, 0.01);
+    if (v === game.me) this.sums.add('home', counts);
   }
 
   /** All that one had is home: the more that was, the more of a feast it is there. */

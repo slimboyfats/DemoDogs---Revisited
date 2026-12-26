@@ -571,6 +571,8 @@ async function play(open: Site): Promise<void> {
   // and with `?throws=none` a flip is only a flip, however much one carries
   game.flings = query.get('throws') !== 'none';
   game.leash = query.get('leash') !== 'none';
+  // `?burst=none`: what is smashed goes to crumbs, as it did before, and nothing falls open
+  game.bursts.on = game.splits.on = query.get('burst') !== 'none';
   game.jobs = query.get('jobs') !== 'none';
   // `?drive=none`: nobody has a road of their own blocks, and a slide, a can and a dodge bring none
   game.roads = query.get('drive') !== 'none';

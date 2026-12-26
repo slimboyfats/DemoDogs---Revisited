@@ -78,7 +78,8 @@ describe('how a round came out', () => {
     const stage = over(make, world, most);
     const { game } = stage;
     steps(stage, 0.4 + CUTS + 3.5);
-    const { cast, foot }: Stacks = game.stacks!;
+    const { cast, foot, rises }: Stacks = game.stacks!;
+    const { finery, pups, bout, vehicles } = game;
     // for a while: they hop
     for (let i = 0; i < 40; i++) {
       steps(stage, 0.05);
@@ -89,7 +90,11 @@ describe('how a round came out', () => {
         expect(u).toBeGreaterThan(0);
         expect(u).toBeLessThan(shape < 1 ? 1 : 0.65);
         expect(down).toBeLessThan(0.8);
-        const high = v.spec.kind === 'mech' ? 50 : v.high;
+        // with its dog, and what that has on its head; a mech is on its heels
+        const glad = rises.won === (bout!.teams ? vehicles[k]!.team : k);
+        const sunk = v.spec.kind === 'mech' ? (glad ? 16 : 37) : 0;
+        const high = Math.max(v.high, finery.hats.tall(v, finery.head(v), pups.tall(v))) - sunk;
+        expect(high, v.name).toBeGreaterThan(v.high - sunk);
         expect(game.view.spot(v.x, v.y, v.z + high)[1], v.name).toBeGreaterThan(0);
         expect(foot.call(game.stacks, k)[2]).toBeLessThanOrEqual(v.z + 0.01);
       }

@@ -60,6 +60,8 @@ const PASS = { step: 0.07 } as const;
 /** Nobody who drives has two of those thrown at them by those nobody drives within so many seconds; each for
  * themselves all the others would. Fewer: one is thrown about for more of a round. */
 const SPARES = { teams: 6, alone: 9 } as const;
+/** Its blocks go on so fast at the most towards what hangs in the dome once it is in there. */
+const HOMES = 240;
 /** Told of as one that came from afar, from so many on. */
 const LONG = 100;
 
@@ -358,7 +360,8 @@ export class Throws {
     const { by, n } = t;
     if (!bout.domed(by, t.x, t.y, t.r + 20)) return false;
     bout.crossed(by.team, t.x, t.y, t.z);
-    bout.stores(by, game.who(by), n, n);
+    const goes = Math.min(t.fast, HOMES);
+    bout.stores(by, game.who(by), n, n, Math.cos(t.a) * goes, Math.sin(t.a) * goes);
     bout.bone?.thrown(t);
     if (game.fx.seen(t.x, t.y)) bang(game.fx, t.x, t.y, t.z, 1);
     if (by === game.me && n >= LONG)

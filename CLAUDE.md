@@ -211,11 +211,11 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   model of its own (`fan`), from afar all of one stand are one mesh beside the stand's (`joined`, engine/joined.ts; the
   thing's `Model.crowd`), dogs of a few boxes made for that, and further off one painted rectangle each (`DOES`, `picture`).
   On that the seats beside a dog are painted too, up to the next dog: inside a rectangle a point has as much of each block in
-  it as it takes in (`FAR_FS` in shaders.ts, up to four each way), while at the edge of a box it is one or the other, and a
+  it as it takes in (`PRINT_FS` in shaders.ts, up to four each way), while at the edge of a box it is one or the other, and a
   whole stand of those flickers. In such a mesh the fourth number of a rectangle says whose it is, so each still hops by
   itself: `Cheers` (engine/cheers.ts) here and `CROWD` in the shaders are one and the same sum, the wave that goes round an
   arena included. Behind a home they are of its colour, on seats and walls darker than a vehicle of that side (`Place.home`,
-  `ENDS`, `HOLDS`, `BENCHES`; from afar the materials `jersey` and `bench`: seats of another colour need theirs there too),
+  `ENDS`, `HOLDS`, `BENCHES`; from afar the materials `jersey` and `bench`, printed once for each side: `WEARS` in engine/prints.ts),
   and along the sides teal, mint and white, nobody's colour (`SHIRTS`): one sees which way is home, and they never pull at the eye. So are the
   cloths the stadium's fans hold over their heads (models/tifo.ts: calm, bold and cheap, as whoever is under one is not drawn: `Spot.bare`). Other small things best seen from afar are made that way too:
   anew out of a few flat colours, light over dark (the firs of the lake), not cut out of the big ones.
@@ -262,7 +262,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   one goes over into the other. A thing far off is drawn with bigger blocks (`Distant`, `Renderer.size`), but on each of
   their faces is what the four of its own small ones there have (`meshFiner`), and glass is glass there too: without that
   signs and windows were smears until one was close, and a greenhouse a blue box ("things dont look good unless im close").
-  So a new thing is looked at from the start line as well, and just before and after it comes near. Beyond the
+  So a new thing is looked at from the start line as well, and just before and after it comes near.
+  What is only ever seen from afar is printed by whoever builds it (engine/prints.ts): each face is a point of a picture, in its own
+  colour and with the light that gets to it, and a chip has two of them at one look. So whatever changes what such a face looks like
+  goes in there, once, and never into its shader: a point takes in four blocks of a stand and ten of a crowd, and looking each of them
+  up by itself was the dearest thing in a picture. Such a mesh lies on a page of its own (`Page.far`), and what of the near ones is
+  far off just now (a tree, a vehicle) is drawn by `FAR_FS` as before: both have to look the same. Beyond the
   world lies land in blocks (engine/afar.ts: none that no eye gets to see, `seenFrom`; mountains are world/ranges.ts) under
   a sky with clouds of blocks (engine/skies.ts), and all of it fades into the haze. Far
   things are lit as near ones are (`thrown` in shaders.ts: what the ground throws back at them), or all changes colour
@@ -908,7 +913,7 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   washed all out and had the haze begin twice as near, and Joel said "things dont look good unless im close to it". So whoever changes a
   floor, a stand or a `haze` holds it against the game that is on the web, at his phone's size, in all five arenas, far things first
   (`moods.mjs` there, and `afar.py` in `tools/w/far` for how much colour and contrast is left of them).
-  What is there for show alone is small, soon gone, and the less the less it
+  What is there for show alone is few, soon gone, and the less the less it
   matters there (`matters`): throw it by `fx.air` and `fx.bit` (`LESS`, `CRUMBS` in fx/effects.ts). `?clear=none`: none of what is decided as it
   is drawn. Judge a change by where the eye goes in whole rounds, busy moments above all, and by how loud a bare floor is: a tenth of it as in
   the stadium, never over a seventh (`see.mjs`, `pull.py`, `floors.mjs` in `tools/w/six/picture` of the shared folder).
@@ -965,8 +970,9 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   for what the picture does not show. Up on a road of one's own there is no bark and no sliding back: only what goes up after one gets there, and no jump gets one away from that (24 of 30 strike, 26 without).
   What is meant for people is let go only by whom their picture shows, which comes round after the nose (`ROUND`, `EYES.close` in stage.ts). A warning goes by `calls` in sound.ts, past all else, and the
   `rest` dips (`DIPS`): nothing is made louder. The tune at home (sound/home.ts) is as long as what one brings is much, and all else makes room for it, the more the longer it is (13 dB at most): that is
-  the best moment of a round. It is silent as soon as something comes, and the alarm for one's planet is never over it (once in 12 s, never at home). Judge by `tools/w/senses` in the shared folder: struck by what was not in the picture
-  .10 a minute in teams and .16 alone (.36 and .30 before), upright too; how far a warning stands over the rest (`stands.py`); a jump on the bark gets one over it (`jumps.py`).
+  the best moment of a round. It is silent as soon as something comes, and the alarm for one's planet is never over it (once in 12 s, never at home). What gets home, driven or thrown, is told by the tune alone (`Bout.stores`), never by a click
+  a block, and a mate, who is at one's side all round long, is hardly heard as it drives along (`drones` in matters.ts); a rival's steps and boosts are as loud as ever, as they tell who comes. Judge by `tools/w/senses` in the shared folder: struck by what was
+  not in the picture .10 a minute in teams and .16 alone (.36 and .30 before), upright too; how far a warning stands over the rest (`stands.py`); a jump on the bark gets one over it (`jumps.py`); how much there is to hear, and who makes it (`kinds.py`: 7.2 noises a second, 9.2 with mates and clicks).
 - **In a V3 arena JUMP, then BOOST held, is a road out of one's own blocks** (game/roads.ts, its numbers at the top; fx/roads.ts; `?drive=none`: never).
   It takes 30 of them and goes up to 100 over the ground (moon: 150), over all that is in the way, wherever one steers, level and calm (Joel gets car
   sick); let go of BOOST and it leads softly down, before one's own dome by itself. To the rules it is a plane right under the wheels (`Vehicle.road`);
@@ -982,7 +988,8 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
 - **On the way between a dome and the middle of a V3 arena there is always something to do by oneself that pays** (`?drive=none`: nothing of it). A slide that is held tears
   blocks out of the ground (game/tears.ts; its furrow is a mark of its own, `MARK.torn`) and strikes gold after three quarters of a second and with each one more (a hand holds its thumb to the side for one second for that, in any make, laden or not). Cans for the tank hang
   in rows, one after another worth more blocks (game/cans.ts, world/rows.ts): in each half of every arena a `bend` out along the ground and an `arch` home through the air, just as high as
-  a road there is (`RISES`: measure rides again after a change to `ROADS`). Whoever jumps over what was let go at them (`Arms.comes`: a new weapon needs nothing for it) or over somebody who
+  a road there is (`RISES`: measure rides again after a change to `ROADS`). A `bend` begins straight before the door, right behind what stands there to be smashed, and bows no tighter than a circle of 1,000 blocks:
+  beside that nine of ten drove past it, and on tighter ones a car on a boost has a third of the cans (`leaves.ts` in `tools/w/drive` of the shared folder has all ten makes drive out along it with a late thumb: 90 of 100 or more, STOMPER too). Whoever jumps over what was let go at them (`Arms.comes`: a new weapon needs nothing for it) or over somebody who
   drives right at them (game/rams.ts: the dog barks by the same rule) has a ring of golden blocks and a third of a tank (game/dodges.ts), also if BOOST is down as they jump, so that they are on a road at once. A can right before the eye is drawn small (`LOOMS`), or it hides the car. It is told by the count beside the car and by one bell that goes higher, never by words, and it is for people only, so there is no more to
   follow. Judge a change by whole rounds: the longest one sees nothing (4.3 s, 6.4 before) and gets nothing (5.1, 6.5), blocks a minute (as many as before) and what there is to watch.
 - **Light bends over a V3 vehicle, and from right before it its blocks are half as big** (game/fines.ts; `?fine=none`: neither). In a round
@@ -994,6 +1001,18 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   moment hands its `Look` to `Fines.stands` (`Swaps.looks`). Nobody sees one turn into the other, so ask in time (`readies`, `soon`, `may`,
   `sits`); one builder makes it all (`sculptor` in work/pool.ts), but for what somebody waits for with nothing else to look at
   (`AT_ONCE`): with that left to the one, the car on the first screen was coarse on a slow phone. A guess about a block by some of its cells saves nothing: each is asked about.
+  `sits`); one builder makes it all (`sculptor` in work/pool.ts).
+- **Whoever is home in a V3 arena sees their own car there, and what they brought** (game/planet.ts, its numbers at the top). A planet is whole and never thinned to dots: it
+  opens where it stands between the eye and one's own vehicle (`OPENS`, `GATE`), and is whole again a moment later. Of a load no more than 70 blocks go round it at a time (`COMES.most`), all others
+  go up in one stream that drives along with whoever brings them (`RISES`): all of it going round was a cloud that hid car and planet for up to three seconds, eight to ten times a round. Only the
+  golden bone winds round it whole, in gold, and has the planet golden for four seconds (`GILDS`): it is the greatest thing one does in a round, and one saw next to nothing of it. Looks alone: which block
+  is where is as it was. Judge a change by `homes.mjs`, `bonehome.mjs`, `throwhome.mjs` and `raidfilm.mjs` (`tools/w/far` of the shared folder), with the car before, under and behind its planet.
+- **What one smashes in a V3 arena goes to big blocks of itself, and what one drives through falls open** (`?burst=none`: neither). Small things go to 4 to 12
+  blocks that tumble on with whoever hit them (game/bursts.ts; the builders cut up one of each kind as a round begins, so a new thing needs nothing for it). A house
+  splits in two along the way one goes in, as a log does under an axe, and both halves fall out to the sides with their rooms in them (game/splits.ts, engine/cleave.ts), if
+  that hole is enough to bring it down: the rules let it stand for .4 s yet, and by then one is long past. It is looks alone (`chance`, never `roll`): what there is to get, and
+  when, goes by the rules, and a round is the same with and without. Crumbs, panes and ice are few and big (`CRUMBS`, `PANES`): small ones are grit. Judge it by films from
+  where one sits, each .05 s: one's own vehicle in sight all the way, nothing big before the eye, and all of it gone within two seconds.
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

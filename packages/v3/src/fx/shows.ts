@@ -23,9 +23,16 @@ const STAR = { n: 58, out: 215 } as const;
 /** How many are up there at once at the most. */
 const MOST = 34;
 const COLOURS = [M.kerbRed, M.yellow, M.sky, M.lime, M.pink, M.white, M.orange, M.purple] as const;
+/** How far and how much each lights up all about it as it bursts, and for how long: by day a bigger light than
+ * that has a third of the sky white behind whoever has won. */
+const LIGHTS = { size: 84, much: 0.45, life: 0.24 } as const;
 /** In the middle of a round fewer go up, of fewer sparks, and white and gold: blocks one can have are of all
- * the other colours. */
-const BRIEF = { n: 4, sparks: 26, colours: [M.white, M.fireGold] } as const;
+ * the other colours. And they are only sparks: with all that light each of them, one after another, had a third
+ * of the picture white, and whoever drives in it. */
+const BRIEF = {
+  ...{ n: 4, sparks: 26, colours: [M.fireGold, M.fireGold, M.white] },
+  light: { size: 66, much: 0.4, life: 0.16 },
+} as const;
 
 /**
  * Fireworks: a box that was full of them is gone, and now they go up out of it, one after another,
@@ -106,8 +113,8 @@ export class Shows {
   private opens({ x, y, z, m }: Shell): void {
     const { fx } = this;
     this.bursts(x, y);
-    fx.glow(x, y, z, 190, 0.8, 0.35, m);
-    const n = fx.brief(x, y) ? BRIEF.sparks : STAR.n;
+    const [n, light] = fx.brief(x, y) ? [BRIEF.sparks, BRIEF.light] : [STAR.n, LIGHTS];
+    fx.glow(x, y, z, light.size, light.much, light.life, m);
     for (let i = 0; i < n; i++) {
       // evenly over a ball
       const up = 1 - (2 * i + 1) / n;
