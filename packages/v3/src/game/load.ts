@@ -87,7 +87,8 @@ export class Load {
 
   /** How many are on it now. */
   get on(): number {
-    return this.n - (this.out?.n ?? 0);
+    const { out } = this;
+    return out ? this.n - out.n : this.n;
   }
 
   /** What part of them a blow can still have. */
