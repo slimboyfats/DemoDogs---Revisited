@@ -2990,6 +2990,7 @@ export class Game {
       }
       rig.draw(r, v.running);
       r.flash(0);
+      if (v === me) this.ears.wears(is);
       if (v.alive) load?.draw(r, is, this.sides.of(v));
       this.finery.draw(v, is);
       if (load) is.unsettle();

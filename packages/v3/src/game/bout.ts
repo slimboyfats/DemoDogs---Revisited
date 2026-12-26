@@ -258,6 +258,8 @@ export class Bout {
   private readonly struck = new WeakMap<Vehicle, { part: number; last: number; ends: number }>();
   /** What each has had just now out of what the others have brought home, and when it last did. */
   private readonly loots: ({ readonly n: number; readonly at: number } | undefined)[] = [];
+  /** When whoever plays here was last told, by the alarm, that somebody is in their planet. */
+  private wailed = -Infinity;
   private hunted: { readonly v: Vehicle; readonly till: number } | null = null;
   /** How much each of the others has had out of the planet at home since that was last told, and when
    * it was. */
@@ -833,7 +835,10 @@ export class Bout {
     game.fx.jolt(x, y, Math.min(7, 1 + n * 0.04));
     if (game.fx.seen(x, y)) bang(game.fx, x, y, z + 34, 0.8);
     if (v === me) game.felt = 1;
-    if (loot || v.team === me.team) return;
+    // once in a while is enough to be told, and whoever is at home sees it
+    if (loot || v.team === me.team || time < this.wailed + RAIDS.told) return;
+    if (this.housed(me, me.x, me.y)) return;
+    this.wailed = time;
     game.noise('alarm', me.x, me.y, 0.7);
   }
 

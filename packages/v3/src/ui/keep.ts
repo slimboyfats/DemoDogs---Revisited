@@ -38,7 +38,7 @@ export interface Kept {
   /** How many races were begun, and how many rounds in an arena. */
   raced: number;
   rounds: number;
-  /** How often they were told in words to jump over what comes (`Ears.words`). */
+  /** How often they were told in words to jump over what comes (`Ears.warned`). */
   warned: number;
   /** What they know of how a round works (`Coach`), by its ids. */
   knows: string[];
