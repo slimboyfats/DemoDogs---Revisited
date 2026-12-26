@@ -3,6 +3,7 @@ import { Renderer } from './engine/renderer';
 import { Game } from './game/game';
 import { MAKES, type Make } from './game/garage';
 import { Stocks } from './game/stocks';
+import { varies } from './game/varies';
 import { idle, type Controls } from './game/vehicle';
 import { ARENA_ARMS } from './models/pickups';
 import type { Done, Job } from './work/jobs';
@@ -137,11 +138,12 @@ export class Rehearsal {
     }
     const stocks = new Stocks(r);
     for (const m of MAKES) {
-      stocks.of(m);
+      stocks.readies(m);
       yield 'step';
     }
     const game = (this.game = new Game(r, pool, make, undefined, scene, stocks));
     yield 'step';
+    varies(game);
     game.begin(1);
     // nobody waits for the lights
     game.race.clock = -0.01;

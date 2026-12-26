@@ -1,4 +1,5 @@
 import { sq } from './exact';
+import { corners, type Program } from './gl';
 
 /** What it is that lies on the ground: rubber off a tyre, the tread of a track, bare earth; and with
  * `grass` added to it, grass that was pressed down by that, or with `ice` ice that it scratched. */
@@ -133,7 +134,7 @@ export class Marks {
   private put(gl: WebGL2RenderingContext): { vao: WebGLVertexArrayObject; buffer: WebGLBuffer } {
     const vao = gl.createVertexArray();
     const buffer = gl.createBuffer();
-    gl.bindVertexArray(vao);
+    corners(gl, vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, this.most * SIZE, gl.DYNAMIC_DRAW);
     for (let k = 0; k < 2; k++) {
@@ -142,34 +143,37 @@ export class Marks {
     }
     gl.vertexAttribPointer(0, 4, gl.SHORT, false, SIZE, 0);
     gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, false, SIZE, 8);
-    gl.bindVertexArray(null);
     return { vao, buffer };
   }
 
-  /** Lay them over what has been drawn, with their own program at work, that is told at `ice` which of
-   * them are meant. */
-  draw(gl: WebGL2RenderingContext, ice: WebGLUniformLocation | null): void {
+  /** Hand those that changed to the chip. */
+  send(gl: WebGL2RenderingContext): void {
     if (!this.n) return;
-    const { vao, buffer } = (this.on ??= this.put(gl));
-    if (this.to >= 0) {
-      const at = this.from * SIZE;
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.bufferSubData(gl.ARRAY_BUFFER, at, this.looks, at, (this.to + 1) * SIZE - at);
-      this.from = Infinity;
-      this.to = -1;
-    }
+    const { buffer } = (this.on ??= this.put(gl));
+    if (this.to < 0) return;
+    const at = this.from * SIZE;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, at, this.looks, at, (this.to + 1) * SIZE - at);
+    this.from = Infinity;
+    this.to = -1;
+  }
+
+  /** Lay them over what has been drawn, with their own program at work, that is told which of them are
+   * meant. */
+  draw(gl: WebGL2RenderingContext, p: Program): void {
+    const { on } = this;
+    if (!this.n || !on) return;
     gl.enable(gl.BLEND);
     gl.depthMask(false);
     gl.colorMask(true, true, true, false);
-    gl.bindVertexArray(vao);
+    corners(gl, on.vao);
     for (const icy of [false, true]) {
       if (!(icy ? this.icy : this.plain)) continue;
       // the darker of what lies there and what is laid over it, or on ice the lighter
       gl.blendEquation(icy ? gl.MAX : gl.MIN);
-      gl.uniform1f(ice, Number(icy));
+      p.one('u_icy', Number(icy));
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.n);
     }
-    gl.bindVertexArray(null);
     gl.colorMask(true, true, true, true);
     gl.depthMask(true);
     gl.blendEquation(gl.FUNC_ADD);

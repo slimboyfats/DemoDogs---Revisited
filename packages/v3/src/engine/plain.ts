@@ -1,5 +1,6 @@
 import type { Area } from './area';
-import { bind, Program, texture } from './gl';
+import { ROUGHLY } from './digits';
+import { bind, corners, Program, texture } from './gl';
 import { M, materialTable } from './materials';
 import type { Mat4 } from './math';
 import { SQUARE } from './painter';
@@ -83,7 +84,6 @@ const VS = `${HEAD}
 // a run of squares: its first, how many there are; or, with none across or up, the side of some,
 // where the ground next to them may lie lower
 layout(location=0) in vec4 a_run;
-uniform mat4 u_vp;
 out highp vec2 v_at;
 void main() {
   int k = int[6](0, 1, 2, 0, 2, 3)[gl_VertexID];
@@ -96,8 +96,6 @@ void main() {
 const FS = `${HEAD}
 ${LIGHTS}
 ${SHOWN}
-uniform vec3 u_sun;
-uniform vec3 u_eye;
 ${HAZE}
 ${PLAINLY}
 ${LIVING}
@@ -105,9 +103,10 @@ ${CLOUDED}
 ${ICE}
 in highp vec2 v_at;
 out vec4 o_color;
+${ROUGHLY}
 void main() {
   vec3 c = living(plainly(v_at), v_at, vec3(v_at, 0.0) - u_eye, 9.0);
-  float far = distance(vec3(v_at, 0.0), u_eye);
+  highp float far = distance(vec3(v_at, 0.0), u_eye);
   float a = u_ice.y > 0.0 ? clear(c, u_eye.z / far) * (1.0 - haze(far)) : 0.0;
   c *= clouded(v_at);
   o_color = vec4(hazed(c, far) * (1.0 - a), a);
@@ -214,6 +213,7 @@ export class Plain {
   private readonly runs: WebGLBuffer;
   private readonly slant: EXT_texture_filter_anisotropic | null;
   private list = new Int16Array(4 * 256);
+  private n = 0;
   tex: WebGLTexture | null = null;
   /** The corner of the world, and one over its size, as the shaders are told. */
   readonly at = new Float32Array(4);
@@ -239,12 +239,11 @@ export class Plain {
     this.p = new Program(gl, 'plain', VS, FS, units);
     this.vao = gl.createVertexArray();
     this.runs = gl.createBuffer();
-    gl.bindVertexArray(this.vao);
+    corners(gl, this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.runs);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 4, gl.SHORT, false, 0, 0);
     gl.vertexAttribDivisor(0, 1);
-    gl.bindVertexArray(null);
     this.slant = gl.getExtension('EXT_texture_filter_anisotropic');
   }
 
@@ -284,30 +283,38 @@ export class Plain {
 
   /** The same world once more, and nothing ever burnt on it. */
   anew(): void {
-    const { wide, high, points } = this;
-    this.bits(0, 0, wide, high, (was, k, o) => {
-      dye(points, k, was, o);
-    });
+    const { wide, high } = this;
+    this.back(0, 0, wide, high);
     this.before.clear();
     this.late.length = this.finer.length = 0;
     this.changed(0, 0, wide, high);
   }
 
-  /** Every point of a stretch that lies in a bit of which it is known how it was before something
+  /** The points of a stretch have the colours again that they had before something burnt there. */
+  private back(x0: number, y0: number, x1: number, y1: number): void {
+    const { wide, before, points } = this;
+    const cols = Math.ceil(wide / TILE);
+    for (let v = Math.floor(y0 / TILE) * TILE; v < y1; v += TILE)
+      for (let u = Math.floor(x0 / TILE) * TILE; u < x1; u += TILE) {
+        const was = before.get(u / TILE + (v / TILE) * cols);
+        if (!was) continue;
+        const i = Math.max(u, x0);
+        const many = Math.min(u + TILE, x1) - i;
+        for (let j = Math.max(v, y0); j < Math.min(v + TILE, y1); j++)
+          recolour(points, (i + j * wide) * 4, was, (i - u + (j - v) * TILE) * 4, many);
+      }
+  }
+
+  /** Every point of some rows that lies in a bit of which it is known how it was before something
    * burnt there: where that is told, and which point of all, both in bytes. */
-  private bits(
-    x0: number,
-    y0: number,
-    x1: number,
-    y1: number,
-    f: (was: Uint8Array, k: number, o: number) => void,
-  ): void {
+  private bits(y0: number, y1: number, f: (was: Uint8Array, k: number, o: number) => void): void {
     const { wide, before } = this;
     const cols = Math.ceil(wide / TILE);
     for (const [n, was] of before) {
-      const [u, v] = [(n % cols) * TILE, Math.floor(n / cols) * TILE];
+      const u = (n % cols) * TILE;
+      const v = Math.floor(n / cols) * TILE;
       for (let j = Math.max(v, y0); j < Math.min(v + TILE, y1); j++)
-        for (let i = Math.max(u, x0); i < Math.min(u + TILE, x1); i++)
+        for (let i = u; i < Math.min(u + TILE, wide); i++)
           f(was, (i + j * wide) * 4, (i - u + (j - v) * TILE) * 4);
     }
   }
@@ -344,7 +351,7 @@ export class Plain {
     const first = from * wide * 4;
     const rows = colours.length / 4 / wide;
     const burnt: (readonly [k: number, r: number, g: number, b: number])[] = [];
-    this.bits(0, from, wide, from + rows, (was, k, o) => {
+    this.bits(from, from + rows, (was, k, o) => {
       const [r, g, b] = [points[k]!, points[k + 1]!, points[k + 2]!];
       if (r !== was[o] || g !== was[o + 1] || b !== was[o + 2]) burnt.push([k, r, g, b]);
       dye(was, o, colours, k - first);
@@ -413,15 +420,13 @@ export class Plain {
 
   /** It is as it was before that. */
   mend(x: number, y: number, r: number): void {
-    const { whole, wide, high, points } = this;
+    const { whole, wide, high } = this;
     if (!whole) return;
     const [u, v, n] = [(x - whole.x0) / POINT, (y - whole.y0) / POINT, r / POINT + 1];
     const [x0, y0] = [Math.max(0, Math.floor(u - n)), Math.max(0, Math.floor(v - n))];
     const [x1, y1] = [Math.min(wide, Math.ceil(u + n)), Math.min(high, Math.ceil(v + n))];
     if (x0 >= x1 || y0 >= y1) return;
-    this.bits(x0, y0, x1, y1, (was, k, o) => {
-      dye(points, k, was, o);
-    });
+    this.back(x0, y0, x1, y1);
     this.changed(x0, y0, x1, y1);
   }
 
@@ -469,9 +474,10 @@ export class Plain {
     if (i >= 0 && i < cols) own[i + (b - whole.y0 / SQUARE) * cols] = 1;
   }
 
-  /** Draw it wherever that is not so; `lit` tells the program of the light and the eye. */
-  draw(lit: (p: Program) => void): void {
+  /** It is to be drawn wherever that is not so: tell the chip where. */
+  tells(): void {
     const { gl, whole, cols, own } = this;
+    this.n = 0;
     if (!whole) return;
     const a0 = whole.x0 / SQUARE;
     const b0 = whole.y0 / SQUARE;
@@ -507,12 +513,18 @@ export class Plain {
       k += long;
     }
     own.fill(0);
+    this.n = n;
+    if (!n) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.runs);
+    gl.bufferData(gl.ARRAY_BUFFER, this.list, gl.STREAM_DRAW, 0, n * 4);
+  }
+
+  /** Draw it there; `lit` tells the program of the light and the eye. */
+  draw(lit: (p: Program) => void): void {
+    const { gl, n } = this;
     if (!n) return;
     lit(this.p.use());
-    gl.bindVertexArray(this.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.runs);
-    gl.bufferData(gl.ARRAY_BUFFER, this.list.subarray(0, n * 4), gl.STREAM_DRAW);
+    corners(gl, this.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
-    gl.bindVertexArray(null);
   }
 }

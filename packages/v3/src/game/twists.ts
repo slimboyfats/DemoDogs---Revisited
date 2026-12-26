@@ -18,8 +18,16 @@ export type Twist = (typeof TWISTS)[number];
 /** When the two of a round are told, in seconds left of one that is as long as they are, each up to
  * `EARLY` seconds sooner. Both keep clear of the golden bone (drops.ts), that comes between them, and
  * of the last 36 seconds, which are about something else. */
-const AT: Readonly<Record<Rules, readonly number[]>> = { teams: [93, 55], solo: [82, 54.5] };
+export const AT: Readonly<Record<Rules, readonly number[]>> = {
+  teams: [93, 55],
+  solo: [82, 54.5],
+};
 const EARLY = 3;
+/** Where rounds are easy to follow (`Game.calms`) there is one, in the middle; it waits until nothing else
+ * great is on (stage.ts), and is let be if there are no more than so many seconds left by then: in teams
+ * it is to be over before all counts double. */
+export const ONCE: Readonly<Record<Rules, readonly number[]>> = { teams: [66], solo: [58] };
+const TOO_LATE: Readonly<Record<Rules, number>> = { teams: 42, solo: 33 };
 /** For how many seconds one is told before it begins, and goes on then; in a short round it is over
  * sooner, but never so much sooner than that. */
 const TELLS = 2.4;
@@ -38,6 +46,7 @@ const WORDS: Readonly<Record<Exclude<Twist, 'arms'>, readonly [name: string, doe
 /** What all have over and over, one of these: not the missiles they have anyway, nor planes, that would
  * hide all there is behind them. */
 const ARMED: readonly Arm[] = ['salvo', 'ball', 'wave', 'laser'];
+const CALM: readonly Arm[] = ['ball', 'wave', 'laser'];
 /** Seconds until one has the next of them. */
 const AGAIN = 1.1;
 
@@ -69,6 +78,8 @@ export class Twists {
   private since = 0;
   /** Those of this round, dealt as it begins, and when they come. */
   private dealt: { readonly is: Twist; readonly at: number }[] | null = null;
+  /** One whose time has come, and that waits until nothing else great is on. */
+  waits: Twist | null = null;
   private place = { x: 0, y: 0 };
   private due = 0;
   private readonly target: Handle;
@@ -87,6 +98,19 @@ export class Twists {
   /** Seconds since it began: less than none while it is only told. */
   private get goes(): number {
     return this.game.time - this.since - TELLS;
+  }
+
+  /** Whether there is one yet to come in this round. */
+  get later(): boolean {
+    return this.near(Infinity);
+  }
+
+  /** Whether one is to come in so many seconds, or as soon as there is room for it. */
+  near(secs: number): boolean {
+    const { dealt, waits, bout } = this;
+    return (
+      waits !== null || (dealt?.some(({ at }) => bout.left > at && bout.left < at + secs) ?? false)
+    );
   }
 
   /** Whether that is what goes on now. */
@@ -140,16 +164,18 @@ export class Twists {
     );
     // what came up last time goes in again only if there is not enough else
     const old = party ? [] : deck.filter((t) => twisted.includes(t));
-    for (const t of old) if (deck.length > AT[bout.rules].length) deck.splice(deck.indexOf(t), 1);
-    const all = AT[bout.rules].map((at, k) => {
+    const times = (game.calms ? ONCE : AT)[bout.rules];
+    for (const t of old) if (deck.length > times.length) deck.splice(deck.indexOf(t), 1);
+    const all = times.map((at, k) => {
       const [is] = deck.splice(Math.min(deck.length - 1, Math.floor(roll() * deck.length)), 1);
       return {
         is: asked[k % (asked.length || 1)] ?? is!,
         at: (at + game.roll() * EARLY) * bout.brief,
       };
     });
-    const nth = Math.min(ARMED.length - 1, Math.floor(roll() * ARMED.length));
-    this.arm = ARMED.find((a) => game.twist.includes(a)) ?? ARMED[nth]!;
+    const arms = game.calms ? CALM : ARMED;
+    const nth = Math.min(arms.length - 1, Math.floor(roll() * arms.length));
+    this.arm = ARMED.find((a) => game.twist.includes(a)) ?? arms[nth]!;
     game.twisted = party ? [] : all.map(({ is }) => is);
     return all;
   }
@@ -158,7 +184,9 @@ export class Twists {
   step(dt: number, was: number): void {
     const { bout } = this;
     this.dealt ??= this.deals();
-    for (const { is, at } of this.dealt) if (was > at && bout.left <= at) this.tells(is);
+    for (const { is, at } of this.dealt) if (was > at && bout.left <= at) this.waits = is;
+    if (this.waits && bout.stage.free) this.tells(this.waits);
+    else if (bout.left < TOO_LATE[bout.rules] * bout.brief) this.waits = null;
     const { on, goes } = this;
     if (!on || goes < 0) return;
     if (goes >= this.lasts) {
@@ -173,6 +201,7 @@ export class Twists {
   private tells(is: Twist): void {
     const { game } = this;
     this.ends();
+    this.waits = null;
     this.on = is;
     this.since = game.time;
     this.due = 0;

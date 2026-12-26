@@ -5,7 +5,7 @@ import { M } from '../engine/materials';
 import type { Camera, Renderer } from '../engine/renderer';
 import { bang, feast, touches } from '../fx/arena';
 import { Showing } from '../fx/screens';
-import { around, type Arena, type Home, type Rules } from '../world/pitch';
+import { around, seat, type Arena, type Home, type Rules } from '../world/pitch';
 import type { Air } from '../world/air';
 import { turn, type Stand } from '../world/course';
 import { airOf } from '../world/worlds';
@@ -17,6 +17,7 @@ import { Finish } from './finish';
 import type { Game } from './game';
 import { FULL, Load } from './load';
 import type { Mind } from './minds';
+import { Bone } from './bone';
 import { Pads } from './pads';
 import { finds } from './arms';
 import { LIGHTS, type Planet } from './planet';
@@ -24,8 +25,9 @@ import { EDGE, PLANETS, Scrap } from './scrap';
 import { Drops } from './drops';
 import { Below } from './below';
 import { Chains } from './chains';
-import { Debts } from './debts';
+import { Debts, DEBTS } from './debts';
 import { Smash } from './smash';
+import { Stage } from './stage';
 import { Stakes } from './stakes';
 import { Sums } from './sums';
 import { Thieves } from './thieves';
@@ -45,8 +47,6 @@ const FINALE = { left: 20, times: 2 } as const;
 const LATE = 30;
 /** So many brought home at one go are a feast there, and how many it takes for the greatest. */
 const FEAST = { least: 120, most: 1100 } as const;
-/** How many are on each side. */
-const SIDE = 4;
 /** Where each of a side stands in its dome before it begins, whoever drives first: in a wedge, that
  * one at its point, and how far apart and behind one another. */
 const SEATS = [0, -1, 1, 2] as const;
@@ -64,8 +64,8 @@ export const BESIDE = [
   [-20, 180],
 ] as const;
 export const TEAMS = [
-  { name: 'BLUE', color: '#2f7df0', dome: [0.16, 0.5, 1] },
-  { name: 'ORANGE', color: '#ff8a1c', dome: [1, 0.5, 0.08] },
+  { name: 'BLUE', color: '#2f7df0', dome: [0.06, 0.34, 0.95], trim: [1, 1, 1] },
+  { name: 'ORANGE', color: '#ff8a1c', dome: [1, 0.42, 0], trim: [0.07, 0.05, 0.05] },
 ] as const;
 /** How much of a dome is left where it stands before one's own vehicle, and within how many blocks of
  * its wall that begins; how long it flares up when something is brought home. */
@@ -85,8 +85,18 @@ const MENDS = 3.5;
 const UNLOADS = { rate: 260, part: 0.9 } as const;
 /** Seconds between two bites one has out of what the others have brought home, and what part of its
  * speed one keeps at the least; after how many without another one it is over, and from how many cubes
- * on it is told; and for how long whoever did it is pointed out to those it was done to. */
-const RAIDS = { every: 0.09, keeps: 0.82, over: 0.7, least: 60, hunted: 12, told: 12 } as const;
+ * on it is told; and for how long whoever did it is pointed out to those it was done to. Where rounds are
+ * easy to follow (`Game.calms`) neither is: that one is far off as a rule, and the count at the top says
+ * how much is gone (ui/score.ts). */
+const RAIDS = {
+  ...{ every: 0.09, keeps: 0.82, over: 0.7, least: 60 },
+  ...{ hunted: 12, told: 12 },
+} as const;
+/** Where rounds are easy to follow, whoever got away with cubes is pointed out only if it was so many, and
+ * only as long as they are no further off than this. Before that there was an arrow over somebody who had
+ * robbed one for more than half of a round, most of them for less than a tree has or from the other end of
+ * the pitch, and nobody ever had any of it back. */
+const CHASES = { least: 120, far: 900 } as const;
 /** How much more of a planet one has at one go while there is no dome about it. */
 const BARE = 1.6;
 /** What a blast right beside it does to a pile (a part of it, and so many more), and how far that
@@ -180,11 +190,11 @@ export interface Hit {
 /** Which of two sides the one is on that has this place in a list of so many, the last of whom people
  * drive. */
 export function sideOf(i: number, all: number, people: number): number {
-  const first = all - people;
+  const [first, each] = [all - people, all / 2];
   // those who play together are on one side, or on both if they are too many
-  if (i >= first) return Math.floor((i - first) / SIDE) % 2;
+  if (i >= first) return Math.floor((i - first) / each) % 2;
   // the others stand in the list by how heavy they are: some of each go to both
-  const mates = Math.max(0, SIDE - people);
+  const mates = Math.max(0, each - people);
   const by = (k: number): number => Math.floor((k * mates) / first + 0.5);
   return by(i + 1) > by(i) ? 0 : 1;
 }
@@ -224,8 +234,12 @@ export class Bout {
   readonly chains: Chains;
   readonly debts: Debts;
   readonly evens: Evens;
+  /** What may begin before the eyes of whoever drives. */
+  readonly stage: Stage;
   /** What there is to be won and lost all the while. */
   readonly stakes: Stakes;
+  /** The one thing everybody is after, unless it is left out (`?bone=none`). */
+  readonly bone: Bone | null;
   /** How it comes to its end. */
   readonly finish: Finish;
   /** What happens in this round and did not in the last one. */
@@ -278,6 +292,7 @@ export class Bout {
     this.chains = new Chains(game, this);
     this.debts = new Debts(game);
     this.evens = new Evens(game, this);
+    this.stage = new Stage(game, this);
     this.stakes = new Stakes(game, this, all);
     this.finish = new Finish(game, this);
     this.wonder = wonderIn(game, this);
@@ -288,6 +303,7 @@ export class Bout {
     this.sums = new Sums(game);
     this.left = lasts;
     this.brief = lasts / LASTS[rules];
+    this.bone = game.boned ? new Bone(game, this) : null;
     this.knocks = arena.homes.map(() => []);
     this.flared = arena.homes.map(() => -9);
     [this.brings, this.gets, this.steals, this.hauls] = [0, 1, 2, 3].map(() =>
@@ -318,7 +334,7 @@ export class Bout {
   // ---- who is there
 
   /** Which side the one is on that has this place in the list. */
-  private side(i: number): number {
+  side(i: number): number {
     return this.teams ? sideOf(i, this.all, this.people) : i;
   }
 
@@ -391,7 +407,7 @@ export class Bout {
         a: on > 0 ? 0 : Math.PI,
       };
     }
-    return around(i / all);
+    return around(seat(i, all));
   }
 
   /** Where whoever drives stands while a vehicle is picked: the one here (0) before the others. */
@@ -486,11 +502,22 @@ export class Bout {
     return best;
   }
 
-  /** The one thing everybody is to see and go for, how high up it reaches: the golden bone, or where
-   * all that great thing in the middle was made of comes down. */
-  get gold(): { readonly x: number; readonly y: number; readonly top: number } | null {
-    const rain = this.great?.rain ?? this.twists.rain;
-    return this.drops.prize ?? (rain ? { ...rain, top: 40 } : null);
+  /** The one thing everybody is to see and go for, how high up it reaches: the golden bone, where all
+   * that great thing in the middle was made of comes down, or what somebody makes off with; `told`:
+   * one sees that in the picture as it is, so an arrow is only there while it is out of it. */
+  get gold(): {
+    readonly x: number;
+    readonly y: number;
+    readonly top: number;
+    readonly told?: boolean;
+  } | null {
+    const { hoard, rain = null } = this.great ?? {};
+    const falls = rain ?? this.twists.rain;
+    const { bone } = this;
+    if (bone?.calls) return { x: bone.x, y: bone.y, top: bone.top, told: Boolean(bone.holder) };
+    if (this.drops.prize) return this.drops.prize;
+    if (falls) return { ...falls, top: 40 };
+    return hoard ? { x: hoard.x, y: hoard.y, top: hoard.z, told: true } : null;
   }
 
   /** One more cube is on a vehicle, that somebody lost, or nobody (-1), or that was in a planet: a
@@ -532,7 +559,7 @@ export class Bout {
       this.smash.keeps(v, dt);
       if (game.waiting || !game.race.running || this.over) continue;
       const heavy = 1 - (1 - HEAVY) * Math.min(1, load.on / FULL);
-      v.help = heavy * this.evens.pace(v) * this.tricks.pace(v);
+      v.help = heavy * this.evens.pace(v) * this.tricks.pace(v) * (this.bone?.pace(v) ?? 1);
       if (!this.teams) load.sets(dt);
       if (v.leapt) this.leaps(v);
       if (v.lands) this.lands(v);
@@ -554,6 +581,7 @@ export class Bout {
     this.tricks.step(dt);
     this.great?.step(dt);
     if (tick % 2) this.throws.step(dt * 2);
+    if (tick % 2) this.bone?.step(dt * 2);
     if (this.over) {
       this.after += dt;
       return;
@@ -562,6 +590,7 @@ export class Bout {
     this.left = Math.max(0, was - dt);
     for (const p of this.planets) p.times = this.times;
     this.evens.step();
+    this.stage.step();
     this.stakes.step(dt);
     this.finish.step(dt);
     this.tuned.fills = TUNED.fills * this.finish.tank;
@@ -575,7 +604,7 @@ export class Bout {
   private tells(was: number): void {
     const { game, left } = this;
     const at = (t: number): boolean => was > t && left <= t;
-    if (at(60)) game.news.push({ text: 'ONE MINUTE', big: true });
+    if (at(60)) game.news.push({ text: 'ONE MINUTE', big: true, extra: true });
     if (this.teams && at(FINALE.left)) {
       game.news.push({ text: 'HOME COUNTS DOUBLE!', big: true, tone: 'good' });
       game.noise('prize', game.me.x, game.me.y);
@@ -755,6 +784,11 @@ export class Bout {
     game.news.push({ text: `BIG HAUL! +${n}`, big: true, tone: 'good' });
   }
 
+  /** What all that one has on would count for if it were home now. */
+  carries(v: Vehicle): number {
+    return (v.load?.n ?? 0) * this.times + (this.bone?.worth(v) ?? 0);
+  }
+
   /** One had something great roll home, so many cubes of it. */
   rolled(who: number, n: number): void {
     const { game } = this;
@@ -763,6 +797,16 @@ export class Bout {
     this.brings[who]! += n;
     this.flared[v.team] = game.time;
     if (v === game.me) this.sums.add('home', n);
+  }
+
+  /** One has brought home what everybody is after, and that is worth so many: nobody has a greater feast. */
+  crowns(v: Vehicle, n: number): void {
+    const { game } = this;
+    this.rolled(game.who(v), n);
+    const { k, x, y, high, r } = this.planets[v.team]!;
+    feast(game.fx, x, y, high, r, LIGHTS[k]!, 1);
+    game.noise('jackpot', x, y);
+    if (v === game.me) game.fx.jolt(v.x, v.y, 4);
   }
 
   /** One goes for what the others have brought home: it costs some speed, and is felt. */
@@ -802,21 +846,30 @@ export class Bout {
       const told = (this.told[who] ??= { n: 0, at: -RAIDS.told });
       told.n += n;
       if (game.time < told.at + RAIDS.told) return;
-      game.news.push({ text: `${game.called(v)} TOOK ${told.n} FROM YOUR PLANET`, tone: 'bad' });
+      game.news.push({
+        text: `${game.called(v)} TOOK ${told.n} FROM YOUR PLANET`,
+        tone: 'bad',
+        who: v,
+        extra: true,
+      });
       this.told[who] = { n: 0, at: game.time };
     }
   }
 
   /** Whoever has what the one here had until just now, for as long as it can best be had back. */
   get robber(): Vehicle | null {
-    const by = this.debts.robber(this.game.me);
-    return by && !this.housed(by, by.x, by.y) ? by : null;
+    const { debts } = this;
+    const { me, calms } = this.game;
+    const by = debts.robber(me, calms ? CHASES.least : DEBTS.least);
+    if (!by || this.housed(by, by.x, by.y)) return null;
+    return calms && Math.hypot(by.x - me.x, by.y - me.y) > CHASES.far ? null : by;
   }
 
   /** Whoever has just had a piece of the planet at home, for as long as it can still be had back. */
   get thief(): Vehicle | null {
     const { v, till } = this.hunted ?? {};
-    if (!v?.alive || this.game.time > till! || v.load!.n < RAIDS.least) return null;
+    const { calms, time } = this.game;
+    if (calms || !v?.alive || time > till! || v.load!.n < RAIDS.least) return null;
     return this.housed(v, v.x, v.y) ? null : v;
   }
 
@@ -863,32 +916,28 @@ export class Bout {
     const from = load.out ?? v;
     let theirs = 0;
     if (by && v.alive) {
-      this.strikes(v, n / Math.max(load.n, MERCY.room));
+      // (one who is robbed less for being behind has had as much of it as anybody)
+      this.strikes(v, n / Math.max(load.n, MERCY.room) / Math.min(1, this.evens.robs(v, by)));
       this.stakes.struck(v, by, n, load.n);
+      this.bone?.struck(v, by, n / Math.max(load.n, MERCY.room), part >= 1);
     }
     if (v === game.me && !safe) this.sums.add('lost', Math.min(n, load.n));
+    const { tall } = game.world.air;
+    // (there may be a thousand of them: nothing is made here for each)
     for (let k = Math.min(n, load.n); k > 0; k--) {
       const i = load.loosest(v, x, y, z, roll);
       const at = load.place(v, i);
       const { m, own } = load.loses(i);
       const [dx, dy] = [at[0] - from.x, at[1] - from.y];
       const l = Math.hypot(dx, dy) || 1;
-      const out = hard * (0.4 + game.roll() * 0.8);
-      const mine = to >= 0 && game.roll() < part;
+      const out = hard * (0.4 + roll() * 0.8);
+      const mine = to >= 0 && roll() < part;
       if (mine) theirs++;
-      scrap.throws(
-        at,
-        [
-          v.vx * 0.55 + (dx / l) * out + (game.roll() - 0.5) * 60,
-          v.vy * 0.55 + (dy / l) * out + (game.roll() - 0.5) * 60,
-          70 + game.roll() * (60 + hard * 0.6),
-        ],
-        m,
-        own,
-        mine ? scrap.shies() : safe ? 0.15 : 0.5,
-        who,
-        mine ? to : -1,
-      );
+      const vx = v.vx * 0.55 + (dx / l) * out + (roll() - 0.5) * 60;
+      const vy = v.vy * 0.55 + (dy / l) * out + (roll() - 0.5) * 60;
+      const vz = (70 + roll() * (60 + hard * 0.6)) * tall;
+      const shy = mine ? scrap.shies() : safe ? 0.15 : 0.5;
+      scrap.add(at[0], at[1], at[2], vx, vy, vz, m, own, shy, who, mine ? to : -1);
     }
     if (by && !safe) this.debts.owes(v, by, theirs);
     if (by) this.stakes.robs(v, by, theirs);
@@ -989,6 +1038,8 @@ export class Bout {
       const { n: had } = v.load!;
       const part = Math.min(RAMS.most, hard * k * this.debts.settles(by, v));
       const n = Math.min(Math.ceil(had * RAMS.most), Math.floor(had * part + 10 * k));
+      // (whoever has nothing else on them has that to lose)
+      this.bone?.struck(v, by, 1, true);
       this.sheds(v, n, x, y, z, 130 + speed * 0.5, by, SPOILS.ram);
       this.pays(by, v, n);
       if (!both) this.sends(v, by, own);
@@ -1066,6 +1117,7 @@ export class Bout {
     const foe = by && this.foes(v, by) ? by : null;
     for (const s of v.rig.parts) s.by = game.who(foe);
     if (foe) this.stakes.struck(v, foe, 0, 0, true);
+    this.bone?.off(v, foe);
     if (!load?.n) return;
     const n = v.driven && !this.teams ? Math.ceil(load.n * load.loose) : load.n;
     if (this.housed(v, v.x, v.y)) {
@@ -1206,6 +1258,7 @@ export class Bout {
       this.drops.draw(r);
       this.twists.draw(r);
       this.throws.draw(r);
+      this.bone?.draw(r);
       this.great?.draw(r);
       if (!game.waiting) this.below.draw(r);
     }
@@ -1224,6 +1277,7 @@ export class Bout {
         ...h,
         z: 0,
         color: TEAMS[k]!.dome,
+        trim: TEAMS[k]!.trim,
         flares: Math.max(0, 1 - (time - this.flared[k]!) / FLARES),
         thin: THIN.least + (1 - THIN.least) * thin,
         knocks: this.knocks[k]!.filter((n) => time - n.at < RINGS).map(
@@ -1240,12 +1294,14 @@ export class Bout {
     yield* this.scrap.print();
     yield* this.drops.print();
     yield* this.stakes.print();
+    yield* this.stage.print();
     yield* this.twists.print();
     yield* this.tricks.print();
     if (this.great) yield* this.great.print();
     yield* this.chains.print();
     yield* this.debts.print();
     yield* this.throws.print();
+    if (this.bone) yield* this.bone.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;
   }
 }

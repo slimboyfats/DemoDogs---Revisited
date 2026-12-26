@@ -86,10 +86,21 @@ export class Rocket implements Wonder {
     return false;
   }
 
+  readonly deed = 'liftoff';
   readonly tips = ['Ram the rocket: blocks rain where you push it'] as const;
 
   get ready(): boolean {
     return this.does === 'stands';
+  }
+
+  /** On its way it is what all are after. */
+  get going(): boolean {
+    return this.does === 'burns' || this.does === 'flies';
+  }
+
+  /** And then all that comes down. */
+  get calls(): boolean {
+    return this.rain !== null;
   }
 
   still(): boolean {
@@ -158,7 +169,7 @@ export class Rocket implements Wonder {
     game.noise('liftoff', x, y);
     game.noise('punch', x, y);
     game.fx.jolt(x, y, 6);
-    game.news.push({ text: 'LIFT OFF!', big: true, tone: 'good' });
+    game.news.push({ text: 'LIFT OFF!', big: true, tone: 'good', extra: true });
   }
 
   /** How far it may go that way: not out of the arena, and into nobody's dome. */

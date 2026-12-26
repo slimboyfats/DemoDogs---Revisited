@@ -1,11 +1,12 @@
 import { Afar, type Beyond, type Hills, type Hour } from './afar';
 import { about, clip, type Area } from './area';
-import { Batch, CUT, PLAIN, ROAMS, SIDES, SITS, SUNK, type Many, type Run } from './batch';
+import { Batch, CUT, PLAIN, SIDES, SUNK, type Call } from './batch';
 import { Blades } from './blades';
 import { Domes } from './domes';
 import { pow, sq } from './exact';
+import { Facts, Tints, Told } from './facts';
 import { Floating } from './motes';
-import { bind, depthTarget, drop, Program, texture, type Target } from './gl';
+import { depthTarget, drop, Program, shows, texture, type Target } from './gl';
 import { HALF_FS, ROW_FS, tryFS } from './halves';
 import { Kept, SWELL, UNIT, type Still } from './kept';
 import { BENDS, Lens } from './lens';
@@ -21,6 +22,7 @@ import {
   COAT_FS,
   coatVS,
   EVEN_FS,
+  FLOOR_FS,
   groundFS,
   groundVS,
   LIGHT_FS,
@@ -32,17 +34,18 @@ import { Cheers } from './cheers';
 import { POOL_FS, POOL_VS, Pools } from './pools';
 import { Flights, FLOWN_SUN_VS, FLOWN_VS } from './flights';
 import { PUFF_FS, PUFF_SUN_VS, PUFF_VS, Puffs } from './puffs';
+import { Sites } from './sites';
 import { Screens } from './screens';
 import * as S from './shaders';
 import { Signs } from './signs';
 import { PASS, Store, type Handle } from './store';
 import { Swarm } from './swarm';
-import { Rings, WATER_FS, waterVS } from './water';
-import { aside, Weave } from './weave';
+import { Rings, WATER_FS, WATER_VS } from './water';
 
 export type { Area } from './area';
 export type { Still } from './kept';
 export { PASS, type Handle } from './store';
+export type { Site } from './sites';
 
 /**
  * Draws the world of blocks. What stays as it is from one frame to the next is kept (kept.ts): the
@@ -68,11 +71,7 @@ export interface Camera {
 }
 
 /** What more is wanted of a chip than all of them can do. */
-const ASKED = [
-  'WEBGL_multi_draw',
-  'KHR_parallel_shader_compile',
-  'EXT_texture_filter_anisotropic',
-] as const;
+const ASKED = ['KHR_parallel_shader_compile', 'EXT_texture_filter_anisotropic'] as const;
 
 export interface Options {
   /** The map of the shadows of what moves: as many points as a square of this side has. */
@@ -104,9 +103,9 @@ const LEAST = 1.7;
 /** How high up the middle of a thing is, more or less; and what is right beside the eye counts as this
  * part of how far off it is, as nobody sees it there. */
 const MIDDLING = 40;
-/** Where the ground is where there is none to be seen. */
-const NO_GROUND = new Float32Array(4);
 const SIDEWAYS = 0.4;
+/** How much shows through ice where there is none. */
+const NO_ICE = [0, 0] as const;
 
 /** What draws things of blocks: lit there and then, or painted before. */
 type Blocks = 'block' | 'thing' | 'sun' | 'pane';
@@ -134,7 +133,7 @@ const under = (vp: Mat4, [x, y, z]: Vec3): { vp: Mat4; eye: Vec3 } => ({
 });
 
 /** What one pass takes in: what is whole, and what has a hole in it. */
-type Picked = readonly [readonly Run[], readonly Run[]];
+type Picked = readonly [readonly Call[], readonly Call[]];
 
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
@@ -144,9 +143,8 @@ export class Renderer {
   private sun: Vec3 = NOON.from;
   private day = lights(NOON);
   private living: readonly [number, number] = [0, 0];
-  /** What colour shade is beside the light it is taken out of. */
-  private dusk: Vec3 = [1, 1, 1];
-  private readonly earth = new Float32Array(24);
+  /** What wheels leave on the ground, and what that is like without it. */
+  private readonly earth = new Told('u_ground', 24, 3);
   /** What the last frame came to, over all its passes. */
   drawn = { rectangles: 0, calls: 0, sun: 0, above: 0 };
   /** How solid cubes, smoke and glow are handed over. */
@@ -182,12 +180,9 @@ export class Renderer {
   private readonly presses: number[] = [];
   private readonly pressed = new Float32Array(BENDS * 4);
   readonly lens: Lens;
-  readonly weave: Weave;
-  /** How many of the points are drawn of what stands, a side, and the rest is put together out of the
-   * last few pictures (weave.ts); 0: all of them are drawn each time. */
-  weaves = 0;
-  /** How much finer the screen is than what is drawn into now, as `HEAD` in shaders.ts has it. */
-  private finer: Vec3 = [0, 0, 0];
+  /** Whether each point is drawn several times over, for the edges in it, and does not tell of them
+   * (edges.ts): dearer by far, and there to be held against the other. */
+  many = false;
   /** What lies all round, for whatever shines. */
   readonly mirror: Mirror;
   /** The planes that shut in the picture there is to be. */
@@ -197,6 +192,8 @@ export class Renderer {
   private readonly store: Store;
   /** Everything that is drawn this frame. */
   private readonly all: Batch;
+  /** What stands far off: that is told of once. */
+  readonly sites: Sites;
   /** Whether any of it has a hole in it. */
   private cuts = false;
   /** Whether all of it is to have one, as this picture is there to try everything out. */
@@ -257,12 +254,15 @@ export class Renderer {
   private readonly shadowSize: number;
   private readonly thorough: boolean;
   private readonly matrix = new Float32Array(16);
+  private readonly dusky = new Dusky();
+  /** What the programs are told: of the picture, of the one there is of it in ice, and of the map of what
+   * moves; and by what light all that is. */
+  private readonly facts = { seen: new Facts(), ice: new Facts(), sun: new Facts() } as const;
+  private readonly tints = new Tints();
   /** The corner of the map of what moves, and one over its size. */
   private readonly shadowAt = new Float32Array(4);
-  private readonly dusky = new Dusky();
-  /** All that hardly ever changes of what the programs are told, and how often it has. */
-  private readonly known = new Float32Array(64).fill(NaN);
-  private told = 0;
+  /** To the right, up and ahead, as far as the edges of the picture are. */
+  private readonly aims = new Float32Array(9);
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -279,25 +279,24 @@ export class Renderer {
     this.gl = gl;
     // whoever asks for something more of the chip has to wait until it is done with all it was told
     // before: so all of that is asked for at once
-    const [takes] = ASKED.map((name) => gl.getExtension(name) as unknown) as [Many | null];
+    for (const name of ASKED) gl.getExtension(name);
     this.shadowSize = options.shadow ?? 1536;
     this.thorough = options.thorough ?? false;
-    const many = takes !== null;
     // all of them set to work at once: most phones build them side by side
     const make = (name: string, vs: string, fs: string): Program =>
       new Program(gl, name, vs, fs, UNIT);
     const blocks = (cut: boolean): Record<Blocks, Program> => ({
-      block: make('block', S.blockVS(many, cut), S.blockFS(cut)),
-      thing: make('thing', S.thingVS(many, cut), S.thingFS(cut)),
-      sun: make('sun', S.sunVS(many, cut), S.depthFS(cut)),
-      pane: make('pane', S.blockVS(many, cut), S.paneFS(cut)),
+      block: make('block', S.blockVS(cut), S.blockFS(cut)),
+      thing: make('thing', S.thingVS(cut), S.thingFS(cut)),
+      sun: make('sun', S.sunVS(cut), S.depthFS(cut)),
+      pane: make('pane', S.blockVS(cut), S.paneFS(cut)),
     });
     this.programs = {
       ...blocks(false),
-      ground: make('ground', groundVS(many), groundFS()),
-      lawn: make('lawn', groundVS(many, true), groundFS(true)),
-      far: make('far', S.farVS(many), S.FAR_FS),
-      water: make('water', waterVS(many), WATER_FS),
+      ground: make('ground', groundVS(), groundFS()),
+      lawn: make('lawn', groundVS(true), groundFS(true)),
+      far: make('far', S.FAR_VS, S.FAR_FS),
+      water: make('water', WATER_VS, WATER_FS),
       mark: make('mark', S.MARK_VS, S.MARK_FS),
       pool: make('pool', POOL_VS, POOL_FS),
       cube: make('cube', S.CUBE_VS, S.CUBE_FS),
@@ -307,13 +306,13 @@ export class Renderer {
       puff: make('puff', PUFF_VS, PUFF_FS),
       puffSun: make('puffSun', PUFF_SUN_VS, S.depthFS()),
       halo: make('halo', S.HALO_VS, S.HALO_FS),
-      above: make('above', S.aboveVS(many), S.ABOVE_FS),
-      floor: make('floor', S.SHEET_VS, S.FLOOR_FS),
+      above: make('above', S.ABOVE_VS, S.ABOVE_FS),
+      floor: make('floor', S.SHEET_VS, FLOOR_FS),
       round: make('round', S.SHEET_VS, S.ROUND_FS),
       light: make('light', S.SHEET_VS, LIGHT_FS),
       even: make('even', S.SHEET_VS, EVEN_FS),
       paint: make('paint', S.SHEET_VS, PAINT_FS),
-      coat: make('coat', coatVS(many, COAT_ROWS), COAT_FS),
+      coat: make('coat', coatVS(COAT_ROWS), COAT_FS),
       half: make('half', S.SHEET_VS, HALF_FS),
       row: make('row', S.SHEET_VS, ROW_FS),
       tryFlat: make('try', S.SHEET_VS, tryFS(false)),
@@ -321,7 +320,6 @@ export class Renderer {
     };
     this.holed = blocks(true);
     this.lens = new Lens(gl, UNIT, options.smooth ?? true);
-    this.weave = new Weave(gl, UNIT);
     this.mirror = new Mirror(gl, UNIT);
     this.afar = new Afar(gl, UNIT);
     this.domes = new Domes(gl, UNIT);
@@ -331,8 +329,9 @@ export class Renderer {
     this.plain = new Plain(gl, UNIT);
     this.signs = new Signs(gl, UNIT);
     this.store = new Store(gl);
-    this.all = new Batch(gl, this.store, takes, 0);
-    this.kept = new Kept(gl, this.store, takes, this.programs);
+    this.all = new Batch(gl, this.store, 0);
+    this.sites = new Sites(gl, UNIT.u_sites);
+    this.kept = new Kept(gl, this.store, this.programs, this.tints);
     this.cubes = new Swarm(gl);
     this.puffs = new Puffs(gl);
     this.flights = new Flights(gl);
@@ -365,7 +364,9 @@ export class Renderer {
     const all = [road, worn, earth, trodden, M.grassLight, M.grassDark, M.ice, M.iceWhite];
     all.forEach((m, i) => {
       const much = TREADS[i]!;
-      linear(materialOf(m).color).forEach((c, k) => (this.earth[i * 3 + k] = c * much));
+      linear(materialOf(m).color).forEach((c, k) => {
+        this.earth.set(i * 3 + k, c * much);
+      });
     });
     // the sky alone beside sky and sun, on a level place: how much of each colour is left there
     const left = [0, 1, 2].map((c) => {
@@ -373,9 +374,12 @@ export class Renderer {
       return Math.sqrt(sky / (sky + this.day[c]! * day.from[2]));
     });
     const mean = left[0]! * 0.3 + left[1]! * 0.55 + left[2]! * 0.15;
-    this.dusk = left.map((l) => l / mean) as unknown as Vec3;
+    this.tints.lay('u_light', this.day);
+    this.tints.lay(
+      'u_dusk',
+      left.map((l) => l / mean),
+    );
     this.kept.clear(this.sun);
-    this.weave.forget();
   }
 
   /** What hour it is out there, that of a clear day if nothing is said. */
@@ -400,7 +404,11 @@ export class Renderer {
   release(h: Handle): void {
     this.store.release(h);
     // what was drawn of it in this frame is not
-    for (const p of [h, h.glass]) if (p) this.all.forget(p);
+    for (const p of [h, h.glass]) {
+      if (!p) continue;
+      this.all.forget(p);
+      this.sites.forget(p);
+    }
   }
 
   /** How many rectangles there is room for, and how many of those places are taken. */
@@ -413,7 +421,6 @@ export class Renderer {
     return (
       this.afar.done &&
       this.lens.done &&
-      this.weave.done &&
       this.mirror.done &&
       this.domes.done &&
       this.blades.done &&
@@ -428,7 +435,6 @@ export class Renderer {
   /** Find out what this chip can do, before the first picture has to wait for that. */
   asks(): void {
     this.kept.tries();
-    if (this.weaves) this.weave.fits(this.lens.samples);
   }
 
   /** The name of the chip that draws, as far as the browser tells it. */
@@ -499,7 +505,7 @@ export class Renderer {
     const dx = x - from[0];
     const dy = y - from[1];
     const deep = dx * ahead[0] + dy * ahead[1] + (MIDDLING - from[2]) * ahead[2];
-    return (LEAST * Math.max(deep, Math.hypot(dx, dy) * SIDEWAYS)) / (this.broad * 1000);
+    return (LEAST * Math.max(deep, Math.sqrt(dx * dx + dy * dy) * SIDEWAYS)) / (this.broad * 1000);
   }
 
   /** What moves is so much lighter from here on, all of it: 0 is as it is, 1 nothing but white. */
@@ -524,17 +530,11 @@ export class Renderer {
     return kept.sure(x - r, y - r, x + r, y + r, Math.max(m[14]!, 0) + 32);
   }
 
-  /** The same where one knows that all is known about the place. `shades`: it throws a shadow; `sits`:
-   * it holds still just now, and is drawn along with all that stands. */
-  put(h: Handle, m: Mat4, lx = 0, ly = 0, shades = true, sits = false): void {
+  /** The same where one knows that all is known about the place. `shades`: it throws a shadow. */
+  put(h: Handle, m: Mat4, lx = 0, ly = 0, shades = true): void {
     const { all } = this;
     all.may =
-      PASS.picture |
-      PASS.glass |
-      (shades ? PASS.sun : 0) |
-      (this.sunk ? SUNK : 0) |
-      (sits ? SITS : 0) |
-      this.holes();
+      PASS.picture | PASS.glass | (shades ? PASS.sun : 0) | (this.sunk ? SUNK : 0) | this.holes();
     all.own[3] = this.sunned ? 1 : 0;
     all.draw(h, m, lx, ly);
   }
@@ -552,9 +552,9 @@ export class Renderer {
   }
 
   /** The same for what is so far off that nothing is kept about it: lit by the sun and the sky, in
-   * no shade at all, and with the air there is in between. `still`: it stands where it is. */
-  far(h: Handle, m: Mat4, lx = 0, ly = 0, still = false): void {
-    this.all.may = still ? PASS.far : PASS.far | ROAMS;
+   * no shade at all, and with the air there is in between. */
+  far(h: Handle, m: Mat4, lx = 0, ly = 0): void {
+    this.all.may = PASS.far;
     this.all.draw(h, m, lx, ly);
   }
 
@@ -664,6 +664,30 @@ export class Renderer {
     return true;
   }
 
+  /**
+   * Which of `n` places have anything in the picture, or may have within `room` of that: three numbers to
+   * each, where on level ground it is and how far all that is there reaches. `about`: only those near
+   * which something is kept, or no more than so much further off. Their numbers go into `out`; how many.
+   */
+  among(at: Float64Array, n: number, room: number, out: Int32Array, about = Infinity): number {
+    const { planes: p } = this;
+    const [a, b, d, e, f, h] = [p[0]!, p[1]!, p[3]!, p[4]!, p[5]!, p[7]!];
+    const [i, j, l, m, o, q] = [p[8]!, p[9]!, p[11]!, p[12]!, p[13]!, p[15]!];
+    const [s, t, u] = [p[16]!, p[17]!, p[19]!];
+    let many = 0;
+    for (let k = 0, w = 0; k < n; k++, w += 3) {
+      const x = at[w]!;
+      const y = at[w + 1]!;
+      const far = at[w + 2]!;
+      const off = -far - room;
+      if (a * x + b * y + d < off || e * x + f * y + h < off) continue;
+      if (i * x + j * y + l < off || m * x + o * y + q < off || s * x + t * y + u < off) continue;
+      if (about < Infinity && !this.close(x, y, far + about)) continue;
+      out[many++] = k;
+    }
+    return many;
+  }
+
   /** The stretch of level ground the shadows of all a camera shows fall on, that and whatever
    * stands there. */
   private cast(cam: Camera): Area {
@@ -707,7 +731,7 @@ export class Renderer {
     const fine =
       this.canvas.height /
       (2 * Math.tan(cam.lens / 2) * Math.hypot(...eye.map((v, i) => v - cam.at[i]!)));
-    bind(this.gl, UNIT.u_mats, this.matTex);
+    shows(this.gl, UNIT.u_mats, this.matTex);
     this.from = eye;
     this.at = cam.at;
     this.blades.begin(cam.away, this.still.tufts !== undefined);
@@ -717,7 +741,6 @@ export class Renderer {
     this.kept.step(
       this.still,
       { view: this.shows(cam), within, cast: this.cast(cam), fine, eye, at: cam.at },
-      this.day,
       this.sun,
       this.thorough,
     );
@@ -733,7 +756,10 @@ export class Renderer {
     if (this.still.whole) {
       this.store.readies();
       // a bubble is one, and where there are no homes nobody has seen any yet
-      this.domes.add({ x: 0, y: 0, z: 0, r: 0, color: [0, 0, 0], flares: 0, thin: 0, knocks: [] });
+      this.domes.add({
+        ...{ x: 0, y: 0, z: 0, r: 0, color: [0, 0, 0], trim: [0, 0, 0] },
+        ...{ flares: 0, thin: 0, knocks: [] },
+      });
     }
     this.tries = this.flights.tries = true;
     for (const l of [this.cubes, this.halos]) l.add(0, 0, 0, 0, 0, 0, M.ash, 0);
@@ -755,8 +781,7 @@ export class Renderer {
     const whole = this.still.whole !== undefined;
     this.fit(whole ? 1 : aspect);
     const shadow = this.shadow!;
-    const { eye, vp: straight } = this.view(cam, aspect);
-    let vp = straight;
+    const { eye, vp } = this.view(cam, aspect);
 
     // the map of what moves takes in all the picture shows and moves by whole points, its points of
     // a size out of a list: or shadows would crawl
@@ -789,9 +814,9 @@ export class Renderer {
       this.dusky.flecks(flown);
     }
     all.shaded(PASS.sun, PASS.coat | PASS.back, this.dusky);
-    const pick = (pass: number, from = -Infinity, to = Infinity, but = 0): Picked => [
-      all.pick(pass, { at: eye }, { but, from, to }),
-      this.cuts ? all.pick(pass, { at: eye }, { cut: CUT, but, from, to }) : [],
+    const pick = (pass: number, from = -Infinity, to = Infinity): Picked => [
+      all.pick(pass, { at: eye }, { from, to }),
+      this.cuts ? all.pick(pass, { at: eye }, { cut: CUT, from, to }) : [],
     ];
     const low: Picked = [
       all.pick(PASS.sun, { at: this.sun, far: true }),
@@ -800,16 +825,7 @@ export class Renderer {
     const casts = all.tally.rectangles;
     // as deep as the picture is from its lower edge to its upper one
     const { ice } = this.still;
-    const woven = this.weaves > 0 && this.weave.fits(this.lens.samples);
-    const movers = pick(PASS.picture, -Infinity, Infinity, woven ? SITS : 0);
-    const sitting: Picked = [
-      woven ? all.pick(PASS.picture, { at: eye }, { cut: SITS, but: SITS }) : [],
-      [],
-    ];
-    // what is under the ice is seen through it, so it has to be there before that is
-    const sunk = [SUNK, SUNK | CUT].map((cut) =>
-      woven && ice ? all.pick(PASS.picture, { at: eye }, { cut, but: SUNK }) : [],
-    ) as [Run[], Run[]];
+    const movers = pick(PASS.picture);
     const slices = Array.from({ length: SLICES }, (_, i) => {
       const at = (k: number): number =>
         whole ? FROM[k - 1]! : cam.away * (0.72 + (0.5 * k) / SLICES);
@@ -819,15 +835,8 @@ export class Renderer {
     const steps = all.pick(PASS.back, { at: eye }, { plain: true, sides: SIDES.rest });
     const tops = all.pick(PASS.back, { at: eye }, { sides: SIDES.top });
     all.levels(tops);
-    const but = woven ? ROAMS : 0;
-    const afar = [0, 1500, 3000].map((from, i, l) =>
-      all.pick(
-        PASS.far,
-        { at: eye },
-        { but, from: i ? from : -Infinity, to: l[i + 1] ?? Infinity },
-      ),
-    );
-    const roaming = woven ? all.pick(PASS.far, { at: eye }, { cut: ROAMS, but: ROAMS }) : [];
+    const sited = this.sites.calls(all);
+    const afar = all.pick(PASS.far, { at: eye });
     const below: Vec3 = [eye[0], eye[1], -eye[2]];
     const turned = [PASS.picture, PASS.coat].map((pass) =>
       ice
@@ -838,18 +847,29 @@ export class Renderer {
     );
     const glass = pick(PASS.glass);
     const water = all.pick(PASS.water, { at: eye });
+    // all that is new goes to the chip before any of the picture is drawn: a phone draws that a tile at a
+    // time, all that goes into it over and over, and has to stop for what comes in the middle
     all.send(UNIT.u_things);
+    shows(gl, UNIT.u_sites, this.sites.send());
+    const some = kept.reach < Infinity;
     this.cubes.send();
-    const some = this.kept.reach < Infinity;
     this.puffs.send(eye);
     this.flights.send();
     this.halos.send();
+    this.marks.send(gl);
+    this.pools.send(gl);
+    this.plain.send(UNIT.u_plain);
+    if (some) {
+      this.plain.tells();
+      this.screens.send((x, y, z, r) => this.tries || this.sees(x, y, z, r));
+      this.blades.send(h, this.time, this.thorough, this.still.tufts);
+    }
 
-    bind(gl, UNIT.u_mats, this.matTex);
+    shows(gl, UNIT.u_mats, this.matTex);
     gl.disable(gl.BLEND);
     this.mirror.offer();
-    kept.dress(this.day, this.sun, this.mirror.walls, this.thorough);
-    bind(gl, UNIT.u_things, all.tex);
+    kept.dress(this.still, this.sun, this.mirror.walls, this.thorough);
+    shows(gl, UNIT.u_things, all.tex);
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
     gl.depthMask(true);
@@ -860,19 +880,17 @@ export class Renderer {
         if (!l.some((p) => p[k].length)) continue;
         const p = [programs, this.holed][k]![name].use();
         set(p);
-        const { hole } = this;
-        if (k) gl.uniform4f(p.u('u_hole'), hole.x, hole.y, hole.z, hole.r);
-        for (const runs of l) all.run(p, runs[k], UNIT.u_quads, UNIT.u_faces);
+        for (const calls of l) all.show(p, calls[k], UNIT.u_quads, UNIT.u_faces);
       }
     };
 
-    /** Loose cubes do not hide that place. */
-    const leaves = (p: Program): void => {
-      const { hole } = this;
-      gl.uniform4f(p.u('u_own'), hole.x, hole.y, hole.z, hole.clear);
-    };
-
     // ---- the shadows of what moves
+    const { seen, ice: turnedOver, sun: thrown } = this.facts;
+    const { sun, hole, tints } = this;
+    thrown.lay('u_vp', sunVP);
+    thrown.lay('u_sun', sun);
+    thrown.put('u_eye', sun[0] * 1e6, sun[1] * 1e6, sun[2] * 1e6);
+    thrown.put('u_hole', hole.x, hole.y, hole.z, hole.r);
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fbo);
     gl.viewport(0, 0, shadow.w, shadow.h);
     gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -884,8 +902,7 @@ export class Renderer {
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1.5, 2);
     blocks('sun', [low], (p) => {
-      gl.uniformMatrix4fv(p.u('u_vp'), false, sunVP);
-      gl.uniform3fv(p.u('u_sun'), this.sun);
+      thrown.tell(gl, p);
     });
     let p: Program;
     for (const [l, name] of [
@@ -896,10 +913,8 @@ export class Renderer {
       if (!l.n) continue;
       gl.disable(gl.CULL_FACE);
       p = programs[name].use();
-      gl.uniformMatrix4fv(p.u('u_vp'), false, sunVP);
-      const [x, y, z] = this.sun;
-      gl.uniform3f(p.u('u_eye'), x * 1e6, y * 1e6, z * 1e6);
-      if (l instanceof Flights) l.draw(p.u('u_now'));
+      thrown.tell(gl, p);
+      if (l instanceof Flights) l.draw(p);
       else l.draw(true);
       gl.enable(gl.CULL_FACE);
     }
@@ -907,54 +922,52 @@ export class Renderer {
     gl.disable(gl.SCISSOR_TEST);
 
     // ---- the picture
-    const { lens, weave } = this;
     const { width, height } = this.canvas;
-    // what stands goes into a smaller one first, looked at through another part of its points each time
-    let shift: readonly [number, number] = [0, 0];
-    if (woven) {
-      const k = this.finely(this.weaves);
-      const [sw, sh] = [Math.round(w * k), Math.round(h * k)];
-      weave.open(Math.ceil(width * k), Math.ceil(height * k), sw, sh);
-      shift = [(2 * weave.shift[0]) / sw, (2 * weave.shift[1]) / sh];
-      vp = aside(vp, ...shift);
-    } else lens.open(width, height, w, h);
+    const tells = !this.many;
+    this.lens.open(width, height, w, h, tells);
     const mirror = ice && under(vp, eye);
     gl.enable(gl.DEPTH_TEST);
     gl.clearColor(0.62, 0.78, 0.95, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     kept.offer();
-    this.plain.send(UNIT.u_plain);
-    bind(gl, UNIT.u_shadow, shadow.tex);
+    shows(gl, UNIT.u_shadow, shadow.tex);
     const { afar: beyond, plain } = this;
-    beyond.drifts(this.sun, this.time);
-    bind(gl, UNIT.u_clouds, beyond.clouds);
-    this.facts();
-    const lit = (p: Program): void => this.tells(p, vp, eye);
+    beyond.drifts(sun, this.time);
+    shows(gl, UNIT.u_clouds, beyond.clouds);
+    this.writes(seen, vp, eye, tells, hole.clear);
+    const lit = (p: Program): void => {
+      seen.tell(gl, p);
+      tints.tell(gl, p);
+    };
     const up = Math.tan(cam.lens / 2);
     const flat = Math.hypot(way[0], way[1]) || 1;
     const right: Vec3 = [way[1] / flat, -way[0] / flat, 0];
     const over: Vec3 = [-right[1] * -way[2], right[0] * -way[2], flat];
     /** The sky, wherever nothing is yet. */
-    const heaven = (): void => this.heaven(eye, { way, over, right }, up * aspect, up, shift);
-    blocks('block', woven ? [sunk, sitting] : [movers], lit);
+    const heaven = (): void => this.heaven(seen, { way, over, right }, up * aspect, up);
+    blocks('block', [movers], lit);
     blocks('thing', slices, lit);
     blocks('block', [[[...bare, ...steps], []]], lit);
-    const beyonds = (l: readonly Run[][]): void => {
-      if (!l.some((runs) => runs.length)) return;
+    // (before the ground: that lies under them, and is not worked out where they hide it)
+    if (sited.length + afar.length) {
       p = programs.far.use();
       lit(p);
-      gl.uniform4fv(p.u('u_crowd'), this.cheers.told);
-      gl.uniform1i(p.u('u_sides'), this.still.sides ? 1 : 0);
-      for (const runs of l) all.run(p, runs, UNIT.u_quads, UNIT.u_faces);
-    };
-    // (before the ground: that lies under them, and is not worked out where they hide it)
-    beyonds(afar);
+      for (const calls of [sited, afar]) {
+        if (!calls.length) continue;
+        p.many('u_sited', calls === sited ? 1 : 0);
+        all.show(p, calls, UNIT.u_quads, UNIT.u_faces);
+      }
+    }
     if (mirror) {
       // what one sees in the ice, and the sky behind that: the ice is laid over it
-      const below = (p: Program): void => this.tells(p, mirror.vp, mirror.eye);
+      this.writes(turnedOver, mirror.vp, mirror.eye, tells);
+      const turns = (p: Program): void => {
+        turnedOver.tell(gl, p);
+        tints.tell(gl, p);
+      };
       gl.frontFace(gl.CW);
-      blocks('block', [[turned[0]!, []]], below);
-      blocks('thing', [[turned[1]!, []]], below);
+      blocks('block', [[turned[0]!, []]], turns);
+      blocks('thing', [[turned[1]!, []]], turns);
       gl.disable(gl.CULL_FACE);
       for (const [l, name] of [
         [this.cubes, 'cube'],
@@ -963,110 +976,88 @@ export class Renderer {
       ] as const) {
         if (!l.n) continue;
         p = programs[name].use();
-        below(p);
-        gl.uniform4f(p.u('u_own'), 0, 0, 0, 0);
-        if (l instanceof Flights) l.draw(p.u('u_now'));
+        turns(p);
+        if (l instanceof Flights) l.draw(p);
         else l.draw();
       }
       gl.frontFace(gl.CCW);
       heaven();
       gl.enable(gl.CULL_FACE);
       gl.enable(gl.BLEND);
-      gl.blendFuncSeparate(gl.ONE, gl.SRC_ALPHA, gl.ZERO, gl.SRC_ALPHA);
+      gl.blendFuncSeparate(gl.ONE, gl.SRC_ALPHA, gl.ZERO, tells ? gl.ZERO : gl.SRC_ALPHA);
     }
     if (tops.length) {
       p = (some ? programs.lawn : programs.ground).use();
       lit(p);
-      gl.uniform1f(p.u('u_level'), this.still.level);
-      all.run(p, tops, UNIT.u_quads, UNIT.u_faces);
+      all.show(p, tops, UNIT.u_quads, UNIT.u_faces);
     }
     if (some) plain.draw(lit);
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
     if (some) {
-      this.screens.draw(lit, (x, y, z, r) => this.tries || this.sees(x, y, z, r));
-      const point = 1 / (this.broad * 1000);
-      this.blades.draw(lit, way, point, h, this.time, this.thorough, this.still.tufts);
+      this.screens.draw(lit);
+      this.blades.draw(lit, way, 1 / (this.broad * 1000), this.still.tufts);
     }
     if (this.marks.n) {
       p = programs.mark.use();
       lit(p);
-      gl.uniform3fv(p.u('u_ground'), this.earth);
-      gl.uniform2f(p.u('u_age'), ...this.marks.age);
-      this.marks.draw(gl, p.u('u_icy'));
+      this.earth.tell(gl, p);
+      this.marks.draw(gl, p);
     }
     if (this.pools.n) {
-      gl.uniformMatrix4fv(programs.pool.use().u('u_vp'), false, vp);
+      lit(programs.pool.use());
       this.pools.draw(gl);
     }
-    const flies = (): void => {
-      if (this.cubes.n) {
-        p = programs.cube.use();
-        lit(p);
-        leaves(p);
-        this.cubes.draw();
-      }
-      if (this.flights.n) {
-        p = programs.flown.use();
-        lit(p);
-        leaves(p);
-        this.flights.draw(p.u('u_now'));
-      }
-      if (this.puffs.n) {
-        p = programs.puff.use();
-        lit(p);
-        leaves(p);
-        this.puffs.draw();
-      }
-      if (!whole) return;
-      const point = 1 / (this.broad * 1000);
-      this.floating.draw((to) => (lit(to), leaves(to)), way, point, this.time);
-    };
-    if (!woven) flies();
+    if (this.cubes.n) {
+      lit(programs.cube.use());
+      this.cubes.draw();
+    }
+    if (this.flights.n) {
+      p = programs.flown.use();
+      lit(p);
+      this.flights.draw(p);
+    }
+    if (this.puffs.n) {
+      lit(programs.puff.use());
+      this.puffs.draw();
+    }
     if (whole) {
-      beyond.draw(vp, eye, this.day, this.sun);
+      const point = 1 / (this.broad * 1000);
+      this.floating.draw(lit, way, point);
+      beyond.draw(seen, tints, vp);
       gl.disable(gl.CULL_FACE);
       if (!mirror) heaven();
     }
-    if (woven) {
-      // all that stands is there: that goes where one sees it, and what moves over it
-      this.finely(0);
-      vp = straight;
-      lens.open(width, height, w, h);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      weave.lay(vp, ice ? Infinity : eye[2], w, h);
-      gl.enable(gl.CULL_FACE);
-      blocks('block', [movers], lit);
-      beyonds([roaming]);
-      gl.disable(gl.CULL_FACE);
-      flies();
-    }
     gl.enable(gl.BLEND);
     gl.depthMask(false);
-    // what is seen through something shines through it as well
-    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+    // what is seen through something shines through it as well, and has the edges it had
+    gl.blendFuncSeparate(
+      ...([gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO] as const),
+      tells ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA,
+    );
     gl.enable(gl.CULL_FACE);
     if (water.length) {
       p = programs.water.use();
       lit(p);
-      gl.uniform1f(p.u('u_time'), this.time);
-      gl.uniform1i(p.u('u_ringed'), this.rings.n);
+      p.many('u_ringed', this.rings.n);
       if (this.rings.n) gl.uniform4fv(p.u('u_rings'), this.rings.all);
-      all.run(p, water, UNIT.u_quads, UNIT.u_faces);
+      all.show(p, water, UNIT.u_quads, UNIT.u_faces);
     }
     blocks('pane', [glass], lit);
-    this.domes.draw(vp, eye, this.time);
+    this.domes.draw(lit, eye);
     gl.disable(gl.CULL_FACE);
     if (this.halos.n) {
       // light laid over light: it fills up what is missing to white, and never goes past it
       // (from behind, what it is about may be hidden, and it with that)
       if (!whole) gl.disable(gl.DEPTH_TEST);
-      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.blendFuncSeparate(
+        ...([gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ONE] as const),
+        tells ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA,
+      );
       p = programs.halo.use();
-      gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
-      gl.uniform3f(p.u('u_eye'), eye[0], eye[1], eye[2]);
+      lit(p);
       const f = 1 / Math.tan(cam.lens / 2);
-      gl.uniform2f(p.u('u_wide'), f / aspect, f);
+      p.two('u_wide', f / aspect, f);
       this.halos.draw();
     }
     gl.depthMask(true);
@@ -1090,94 +1081,68 @@ export class Renderer {
     this.flights.of = null;
     this.rings.n = 0;
     this.blades.end();
+    this.sites.clear();
     all.clear();
     this.cuts = false;
   }
 
-  /** See whether any of what hardly ever changes is not as it was: then every program is told. */
-  private facts(): void {
-    const { known, kept, afar, mirror } = this;
-    const { from, over, air } = afar.haze;
-    let i = 0;
-    let same = true;
-    for (const l of [this.day, this.sun, kept.slope, kept.stillAt, this.dusk, air, mirror.walls])
-      for (let k = 0; k < l.length; k++, i++) {
-        const v = Math.fround(l[k]!);
-        if (known[i] === v) continue;
-        known[i] = v;
-        same = false;
-      }
-    for (const v of [from, over]) {
-      if (known[i] !== Math.fround(v)) same = false;
-      known[i++] = v;
-    }
-    if (!same) this.told++;
-  }
-
-  /** What a program has to know of where all this is, by what light, and who looks at it. */
-  private tells(p: Program, vp: Mat4, eye: Vec3): void {
-    const { gl, kept, afar, plain, still, at } = this;
+  /** What there is to know of a picture (engine/facts.ts): from where all this is seen, and by what way it
+   * gets there. `tells`: its points tell of their edges; `clear`: how wide a way loose cubes leave free. */
+  private writes(to: Facts, vp: Mat4, eye: Vec3, tells: boolean, clear = 0): void {
+    const { kept, afar, plain, still, at, hole, living, marks } = this;
     const { reach } = kept;
+    const { from, over, air } = afar.haze;
+    // whether it is a big world, of which something is kept only about that place
     const some = reach < Infinity;
-    if (p.told !== this.told) {
-      p.told = this.told;
-      gl.uniform3fv(p.u('u_light'), this.day);
-      gl.uniform3fv(p.u('u_sun'), this.sun);
-      gl.uniform2fv(p.u('u_slope'), kept.slope);
-      gl.uniform2fv(p.u('u_stillAt'), kept.stillAt);
-      gl.uniform2fv(p.u('u_overAt'), kept.stillAt);
-      gl.uniform3fv(p.u('u_dusk'), this.dusk);
-      afar.airs(p);
-      gl.uniform3fv(p.u('u_walls'), this.mirror.walls);
-    }
-    gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
-    gl.uniform3f(p.u('u_eye'), eye[0], eye[1], eye[2]);
-    gl.uniform4fv(p.u('u_shadowAt'), this.shadowAt);
-    gl.uniform3f(p.u('u_finer'), ...this.finer);
-    gl.uniform3f(p.u('u_known'), at[0], at[1], some ? reach - SQUARE * 1.5 : 1e9);
-    gl.uniform4fv(p.u('u_drift'), afar.drift);
-    if (!some) return;
-    gl.uniform4f(p.u('u_fade'), at[0], at[1], reach * OVER.from, reach * OVER.to);
-    gl.uniform4fv(p.u('u_whole'), plain.at);
-    gl.uniform3f(p.u('u_living'), this.time % 3600, ...this.living);
-    if (still.ice) gl.uniform2f(p.u('u_ice'), ...still.ice);
-  }
-
-  /** What is drawn from now on has so many points a side to one of the screen's, or, 0, is it. */
-  private finely(k: number): number {
-    this.finer = this.afar.finer = k ? [1 - k, Math.log(k) / Math.LN2, 1] : [0, 0, 0];
-    return k;
-  }
-
-  /** The sky, wherever nothing is yet, for whoever looks that way and so far to the side and up, but
-   * for a `shift` of that. */
-  private heaven(
-    eye: Vec3,
-    { way, over, right }: Side,
-    across: number,
-    up: number,
-    [x, y]: readonly [number, number] = [0, 0],
-  ): void {
-    const ways = Float32Array.of(
-      ...right.map((v) => v * across),
-      ...over.map((v) => v * up),
-      ...way.map((v, i) => v - right[i]! * across * x - over[i]! * up * y),
-    );
+    const { ice = NO_ICE } = still;
+    to.lay('u_vp', vp);
+    to.lay('u_eye', eye);
+    to.put('u_tells', tells ? 1 : 0);
+    to.lay('u_shadowAt', this.shadowAt);
+    to.put('u_known', at[0], at[1], some ? reach - SQUARE * 1.5 : 1e9);
+    to.put('u_time', this.time);
+    to.lay('u_drift', afar.drift);
+    to.put('u_fade', at[0], at[1], some ? reach * OVER.from : 0, some ? reach * OVER.to : 0);
+    to.lay('u_whole', plain.at);
+    to.put('u_living', this.time % 3600, living[0], living[1]);
+    to.put('u_level', still.level);
+    to.lay('u_sun', this.sun);
     // (over ice nothing is under one's feet but what the ice has in it)
-    const whole = this.still.ice || this.kept.reach === Infinity ? NO_GROUND : this.plain.at;
-    const { day, sun } = this;
-    this.afar.heaven(eye, ways, { day, sun, whole }, this.time, UNIT.u_things);
-    bind(this.gl, UNIT.u_things, this.all.tex);
+    to.put('u_footed', some && !still.ice ? 1 : 0);
+    to.lay('u_slope', kept.slope);
+    to.lay('u_stillAt', kept.stillAt);
+    to.put('u_haze', from, 1 / over, 1 / Math.max(...air));
+    to.put('u_sides', still.sides ? 1 : 0);
+    to.lay('u_walls', this.mirror.walls);
+    to.put('u_clear', clear);
+    to.put('u_hole', hole.x, hole.y, hole.z, hole.r);
+    to.lay('u_crowd', this.cheers.told);
+    to.put('u_ice', ice[0], ice[1]);
+    to.put('u_age', marks.age[0], marks.age[1]);
+    this.tints.lay('u_air', air);
+  }
+
+  /** The sky, wherever nothing is yet, for whoever looks that way and so far to the side and up. */
+  private heaven(of: Facts, { way, over, right }: Side, across: number, up: number): void {
+    const { aims } = this;
+    for (let i = 0; i < 3; i++) {
+      aims[i] = right[i]! * across;
+      aims[i + 3] = over[i]! * up;
+      aims[i + 6] = way[i]!;
+    }
+    this.afar.heaven(of, this.tints, aims, UNIT.u_things);
+    shows(this.gl, UNIT.u_things, this.all.tex);
   }
 
   /** Have what lies all round a place in whatever shines from now on: `draws` hands it over as it is
    * from afar, each time for another way to look. Before `prepare`. */
   mirrors(eye: Vec3, draws: () => void): void {
-    const { gl, all, afar, programs } = this;
-    bind(gl, UNIT.u_mats, this.matTex);
+    const { gl, all, afar, programs, tints } = this;
+    const { seen } = this.facts;
+    shows(gl, UNIT.u_mats, this.matTex);
     afar.drifts(this.sun, this.time);
     this.mirror.make(eye, (vp, side, points) => {
-      this.facts();
+      this.writes(seen, vp, eye, false);
       this.planes = sides(vp);
       this.from = eye;
       this.ahead = side.way;
@@ -1185,18 +1150,18 @@ export class Renderer {
       draws();
       all.look(this.planes, this.sun, BELOW);
       all.sort(eye, side.way);
-      const runs = all.pick(PASS.far, { at: eye });
+      const calls = all.pick(PASS.far, { at: eye });
       all.send(UNIT.u_things);
       this.plain.send(UNIT.u_plain);
-      bind(gl, UNIT.u_clouds, afar.clouds);
+      shows(gl, UNIT.u_clouds, afar.clouds);
       gl.enable(gl.CULL_FACE);
       const p = programs.far.use();
-      this.tells(p, vp, eye);
-      gl.uniform4fv(p.u('u_crowd'), this.cheers.told);
-      gl.uniform1i(p.u('u_sides'), this.still.sides ? 1 : 0);
-      all.run(p, runs, UNIT.u_quads, UNIT.u_faces);
-      afar.draw(vp, eye, this.day, this.sun);
-      this.heaven(eye, side, 1, 1);
+      seen.tell(gl, p);
+      tints.tell(gl, p);
+      p.many('u_sited', 0);
+      all.show(p, calls, UNIT.u_quads, UNIT.u_faces);
+      afar.draw(seen, tints, vp);
+      this.heaven(seen, side, 1, 1);
       all.clear();
     });
   }

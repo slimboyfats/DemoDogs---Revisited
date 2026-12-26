@@ -2,6 +2,15 @@ import { spent } from '../engine/spent';
 import { given, work, type Done, type Job } from './jobs';
 import type { Pool } from './pool';
 
+/** A thing of so many cells, a grandstand, takes a builder longer than all else there is: what becomes
+ * of one counts so much later for every so many, or the page would have to do it itself. */
+const BIG = 500_000;
+
+/** They go before all else that builders do: somebody looks at what is to come of a blow. */
+const FIRST = (): number => -Infinity;
+
+const cellsOf = (job: Job): number => ('size' in job ? job.size[0] * job.size[1] * job.size[2] : 0);
+
 interface Errand {
   /** The step it counts at. */
   readonly due: number;
@@ -32,24 +41,28 @@ export class Errands {
     soon?: (done: Done[J['kind']]) => void,
   ): void {
     if (!this.after) {
-      this.pool.do(job, (done) => {
+      const both = (done: Done[J['kind']]): void => {
         soon?.(done);
         then(done);
-      });
+      };
+      this.pool.do(job, both, FIRST);
       return;
     }
     const e: Errand = {
-      due: this.now + this.after,
+      due: this.now + this.after * (1 + Math.floor(cellsOf(job) / BIG)),
       job,
       done: null,
       then: then as (done: never) => void,
     };
-    this.all.push(e);
+    // (they are in the order they count in)
+    let at = this.all.length;
+    while (at && this.all[at - 1]!.due > e.due) at--;
+    this.all.splice(at, 0, e);
     const came = (d: Done[J['kind']]): void => {
       e.done = d;
       soon?.(d);
     };
-    this.pool.do(job, came, undefined, undefined, true);
+    this.pool.do(job, came, FIRST, undefined, true);
   }
 
   /** Whether everything is done that counts at the next step. */

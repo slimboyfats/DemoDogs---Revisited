@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { FLOWN } from '../engine/flights';
 import { M } from '../engine/materials';
 import type { Renderer } from '../engine/renderer';
+import { Swarm } from '../engine/swarm';
 import { Cubes } from './cubes';
 
 /** A renderer that only takes down what it is handed; `sees`: what of it is in its picture. */
@@ -143,6 +144,37 @@ test('a puff that burns cools down, is soot when it was told to be, and then tur
   expect(heat[3]).toBeLessThan(1);
   expect(heat[5]).toBeGreaterThan(1);
   expect(heat.at(-1)).toBe(2);
+});
+
+test('what burns in an arena is white and gold until it is gone: no orange, no red and no soot', () => {
+  const { r, puffs } = counter();
+  const cubes = new Cubes();
+  cubes.gilt = true;
+  for (const burnt of [0, 0.2, 0.4]) {
+    cubes.add({ ...bit, life: 0.5, puff: 1, burnt, cools: 0.3 });
+    cubes.add({ ...bit, m: M.fire, burnt });
+  }
+  for (const m of [M.flame, M.ember]) cubes.add({ ...bit, m });
+  // what would be soot in no time is smoke at once
+  cubes.add({ ...bit, life: 0.5, puff: 1, burnt: 0.5, cools: 0.1 });
+  for (let i = 0; i < 4; i++) {
+    cubes.step(0.1);
+    cubes.draw(r);
+  }
+  const heat = puffs.map((p) => p[6]!);
+  // red is half of the way
+  expect(Math.max(...heat)).toBeLessThan(0.42);
+  expect(heat.filter((h) => h < 0)).toHaveLength(4);
+  const { bits } = cubes;
+  const paint = new Uint32Array(bits.floats.buffer);
+  const gold = [M.fireHot, M.fireGold].flatMap((m) =>
+    [0, 1, 2, 3].map((t) => Swarm.paint(m, t) & 0xffffff),
+  );
+  expect(bits.n).toBe(5);
+  for (let o = 0; o < bits.n * FLOWN.SIZE; o += FLOWN.SIZE) {
+    expect(bits.floats[o + FLOWN.BURNT]).toBeLessThan(0);
+    expect(gold).toContain(paint[o + FLOWN.PAINT]! & 0xffffff);
+  }
 });
 
 test('what is not in the picture is not handed over, but what may throw a shadow into it', () => {

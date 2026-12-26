@@ -1,4 +1,5 @@
 import type { Cup } from '../game/cup';
+import { against } from '../game/field';
 import type { Rules } from '../world/pitch';
 import { whereOf, type Where } from '../game/prizes';
 import { PLACES, RULES, worldOf, type ArenaName, type WorldName } from '../world/worlds';
@@ -24,8 +25,9 @@ export interface Cups {
 
 const WAYS = ['teams', 'solo'] as const;
 
-/** Something to tap, and the card it is on. */
+/** Something to tap, which way to play it is for, and the card it is on. */
 interface Slab {
+  readonly by: Rules;
   readonly slab: HTMLElement;
   readonly says: HTMLElement;
   readonly card: HTMLElement;
@@ -65,15 +67,17 @@ export class Sheet {
     });
   }
 
-  /** Where one is now is the one that is picked: `playing` the cup there, if one is on. */
-  open(now: WorldName, playing: Rules | null, cups: Cups): void {
+  /** Where one is now is the one that is picked: `playing` the cup there, if one is on. `people`: how
+   * many play together, as it goes by that how many there are. */
+  open(now: WorldName, playing: Rules | null, cups: Cups, people = 1): void {
     if (this.busy) return;
     this.box.hidden = false;
+    for (const { by, says } of this.slabs.values()) says.textContent = against(by, people);
     for (const by of WAYS) {
       const { slab, says } = this.slabs.get(`cup ${by}`)!;
       const on = cups.on[by];
       const best = cups.best[by];
-      says.textContent = on?.done.length ? roundOf(on) : RULES[by].says;
+      if (on?.done.length) says.textContent = roundOf(on);
       slab.querySelector('.sign')?.remove();
       if (!best) continue;
       const won = sign(CUP);
@@ -138,11 +142,11 @@ export class Sheet {
     does: (told: Told) => Promise<void>,
   ): void {
     const slab = el('button', '', 'slab');
-    const says = el('small', RULES[by].says);
+    const says = el('small', against(by));
     slab.append(el('b', RULES[by].title), says);
     slab.addEventListener('click', () => void this.pick(key, does));
     ways.append(slab);
-    this.slabs.set(key, { slab, says, card });
+    this.slabs.set(key, { by, slab, says, card });
   }
 
   private async pick(key: string, does: (told: Told) => Promise<void>): Promise<void> {

@@ -77,6 +77,9 @@ export interface Round {
   /** How many blocks one of them had in the end, and how many it had off the one here. */
   readonly had: (m: Make) => number;
   readonly robbed: (m: Make) => number;
+  /** In teams it goes by who won: how many more their side has than the other. Null: each for themselves,
+   * and by who of the two has more. */
+  readonly sides: number | null;
 }
 
 /** What that came to between them. */
@@ -100,9 +103,11 @@ export interface Turn {
 
 /**
  * One of the dogs has it in for whoever plays here alone. It is in every round they are in, wherever
- * that is, against them, and goes for them rather than for others. Whoever of the two has more blocks
- * in the end has a point, and whoever has three points first has won; the next is whoever had the
- * most off them. What is kept of it is only told and shown, but for who that is and how hard.
+ * that is, against them, and goes for them rather than for others. Whoever's side has won has a point,
+ * each for themselves whoever of the two has more blocks in the end, and whoever has three points first
+ * has won; the next is whoever had the most off them. (In teams it went by the two of them as well: a
+ * board that said YOU WIN! and 0 : 1 under it.) What is kept of it is only told and shown, but for who
+ * that is and how hard.
  */
 export class Grudges {
   constructor(private readonly s: Feuds) {}
@@ -168,11 +173,11 @@ export class Grudges {
   /** A round is over: a point for one of them. */
   ends(round: Round): Turn | null {
     const { s } = this;
-    const { own, had } = round;
+    const { own, had, sides } = round;
     const rival = round.rival ?? this.picks(round);
     if (!rival) return null;
     const was = this.stands(rival);
-    const by = Math.sign(had(own) - had(rival));
+    const by = Math.sign(sides ?? had(own) - had(rival));
     const now: Points = [was[0] + Number(by > 0), was[1] + Number(by < 0)];
     const over = now[0] >= POINTS ? 1 : now[1] >= POINTS ? -1 : 0;
     if (over < 0) s.wears = 'cone';
@@ -205,18 +210,6 @@ export class Grudges {
       wears: s.wears,
     };
   }
-}
-
-/** Those who stand in a list so that one of them is not on the side of whoever drives, who comes after
- * them: if it would be, it changes places with whoever stands next to it. `side`: on which side one is
- * by their place in the list. */
-export function opposed(others: readonly Make[], rival: Make, side: (i: number) => number): Make[] {
-  const all = [...others];
-  const i = all.indexOf(rival);
-  if (i < 0 || side(i) !== side(all.length)) return all;
-  const k = [i + 1, i - 1].find((n) => all[n] && side(n) !== side(i));
-  if (k !== undefined) [all[i], all[k]] = [all[k]!, all[i]!];
-  return all;
 }
 
 /** In a round: who has it in for whoever drives. */
@@ -266,6 +259,7 @@ export class Feud {
 
   /** How that round came out for them. */
   static round({ bout, vehicles, mark, me, feud, heat }: Game): Round {
+    const { teams } = bout!;
     const at = (m: Make): number => vehicles.findIndex((v) => v.name === m);
     const own = vehicles.indexOf(me);
     return {
@@ -275,6 +269,7 @@ export class Feud {
       same: heat !== null,
       had: (m) => bout!.share(at(m)),
       robbed: (m) => bout!.stakes.tales[at(m)]!.from[own]!,
+      sides: teams ? bout!.score(me.team) - bout!.score(1 - me.team) : null,
     };
   }
 }

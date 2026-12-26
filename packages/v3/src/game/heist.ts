@@ -79,6 +79,7 @@ interface Touch {
  * comes out.
  */
 export class Heist implements Wonder {
+  readonly deed = 'rob';
   readonly tips = TIPS;
   readonly all: readonly Train[];
   private readonly look: Look;
@@ -134,6 +135,10 @@ export class Heist implements Wonder {
     return this.bound !== null;
   }
 
+  get calls(): boolean {
+    return this.going || this.rain !== null;
+  }
+
   *marks(): Generator<Mark> {
     for (const { does, cars, whose, long } of this.all) {
       if (does === 'away' || does === 'comes') continue;
@@ -161,7 +166,8 @@ export class Heist implements Wonder {
     after[who] = null;
     if (this.clock < (this.sated[who] ?? 0)) return null;
     // there is enough going on
-    const quiet = this.clock > this.calm && !bout.twists.on && !bout.drops.prize;
+    const quiet =
+      this.clock > this.calm && !bout.twists.on && !bout.drops.prize && bout.stage.opens;
     let best: { readonly t: Train; readonly x: number; readonly y: number } | null = null;
     let least = Infinity;
     for (const t of this.all) {
@@ -282,7 +288,7 @@ export class Heist implements Wonder {
   /** There was a blast: what of them is near enough to it goes up with it. */
   blown(x: number, y: number, z: number, r: number, by: Vehicle | null): void {
     for (const t of this.all) {
-      if (t.does !== 'waits' && t.does !== 'runs') continue;
+      if (t.does !== 'runs' && !(t.does === 'waits' && this.bout.stage.yields(by))) continue;
       for (const c of [...t.cars]) {
         const [on, off] = c.sees(x, y);
         const far = Math.hypot(
@@ -310,7 +316,7 @@ export class Heist implements Wonder {
     const { x, y } = t.cars[0]!;
     game.noise('toot', x, y);
     game.fx.jolt(x, y, 3);
-    if (by === me) news.push({ text: 'ROB THE TRAIN!', big: true, tone: 'good' });
+    if (by === me) news.push({ text: 'ROB THE TRAIN!', big: true, tone: 'good', extra: true });
   }
 
   // ---- so many seconds on
@@ -483,7 +489,9 @@ export class Heist implements Wonder {
     // how fast it comes at it by itself, and how fast they come at each other
     const own = -(v.vx * k.nx + v.vy * k.ny);
     const into = own + c.vx * k.nx + c.vy * k.ny;
-    const rams = (own > ROBS.from && into > ROBS.over) || v.slams || (v.vz < -90 && v.up > 20);
+    const rams =
+      ((own > ROBS.from && into > ROBS.over) || v.slams || (v.vz < -90 && v.up > 20)) &&
+      (t.does !== 'waits' || bout.stage.yields(v));
     const before = k.nx * t.dx + k.ny * t.dy > 0.6;
     if (rams && c.kind === 'wagon' && t.does !== 'leaps' && !(before && t.v > own)) {
       if (t.does === 'waits') this.starts(t, v);
@@ -573,7 +581,8 @@ export class Heist implements Wonder {
     this.spilt = { x: t.at(t.off)[0], y: t.at(t.off)[1], till: game.time + LIES };
     if (!by) return;
     const ours = !this.bout.foes(by, game.me);
-    game.news.push({ text: 'DERAILED!', big: true, tone: ours ? 'good' : 'bad' });
+    const tone = ours ? 'good' : 'bad';
+    game.news.push({ text: 'DERAILED!', big: true, tone, extra: true });
     if (by !== game.me) return;
     game.felt = 1;
     game.behold(0.6);

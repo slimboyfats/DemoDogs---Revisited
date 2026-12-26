@@ -1,5 +1,5 @@
 import { sq } from '../engine/exact';
-import { MATERIALS, materialOf } from '../engine/materials';
+import { M, MATERIALS, materialOf } from '../engine/materials';
 import { identity, type Mat4, type Vec3 } from '../engine/math';
 import type { Camera, Renderer } from '../engine/renderer';
 import { dice } from '../models/kit';
@@ -11,6 +11,7 @@ import { GARAGE, type Make } from './garage';
 import { LIGHTS } from './planet';
 import { putOn, rises, type Rise, type Rises } from './rises';
 import { EDGE } from './scrap';
+import { tinted } from './sides';
 import { Spot } from './spot';
 import type { Vehicle } from './vehicle';
 
@@ -35,6 +36,8 @@ const LOOKS = { tilt: 0.13, lens: 0.66 } as const;
 const COMES = { takes: 0.44, near: 26, far: 150, bow: 46, under: 8, lag: 0.1 } as const;
 /** What part of a stack is in the colour of whose it is. The rest is what they truly had. */
 const OWN = 0.56;
+/** Where there are sides all of it is of that colour, but for one in so many that is of its trim. */
+const TRIMMED = 9;
 /** Where the sun does not get at their front one could not tell whose is whose: so much light they give
  * off there by themselves, and how much of the sun is enough to need none. */
 const SHADE = { most: 0.13, sun: 0.35 } as const;
@@ -151,7 +154,9 @@ export class Stacks {
     this.rises = rises(has, teams ? [bout!.score(0), bout!.score(1)] : null);
     this.began = game.time;
     this.at = new Spot(game);
-    this.cast = vehicles.map(({ name }) => game.build(name, this.at.x, this.at.y, this.at.a));
+    this.cast = vehicles.map(({ name, team }) =>
+      game.build(name, this.at.x, this.at.y, this.at.a, team),
+    );
     const half = this.width / 2;
     let high = -Infinity;
     for (let w = -half; w <= half; w += 11)
@@ -215,9 +220,10 @@ export class Stacks {
     return v.high + (glad ? JOY.high : 0);
   }
 
-  /** What of it one has: those that were truly there, and enough of one's own colour among them. */
+  /** What of it one has: those that were truly there, in the colour of whoever has them; and if they are
+   * of what they were, enough of one's own colour among them. */
   private made(k: number): readonly number[] {
-    const { bout, vehicles } = this.game;
+    const { bout, vehicles, sides } = this.game;
     const v = vehicles[k]!;
     const all = bout!.teams ? bout!.planets[k]!['m'] : v.load!['m'];
     const many = Math.min(all.length, bout!.teams ? all.length : v.load!.n);
@@ -226,6 +232,9 @@ export class Stacks {
       const m = all[Math.floor(dice(i, k, 3) * many)]!;
       if (m) some.push(m);
     }
+    const dye = bout!.teams ? sides.home(k) : sides.of(v);
+    if (dye)
+      return (some.length ? some : [M.stone]).map((m, i) => tinted(dye, m, +(i % TRIMMED === 0)));
     const own = bout!.teams ? LIGHTS[k]! : near(GARAGE[v.name as Make].color);
     const more = Math.ceil(((some.length || 1) * OWN) / (1 - OWN));
     return [...some, ...Array.from({ length: more }, () => own)];

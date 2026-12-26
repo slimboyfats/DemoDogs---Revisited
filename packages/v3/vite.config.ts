@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { defineConfig, type Plugin, type Rolldown } from 'vite';
+import { numbers } from './numbers';
+import { unlists } from './unlisted';
 
 // With `/?hall` a page at home meets others by the server at home (`pnpm signal`), through its own
 // address, so that a phone in the same network needs only the one.
@@ -84,7 +86,7 @@ const builders = (web: boolean, one: boolean): Plugin => ({
 export default defineConfig(({ command, mode }) => ({
   base: './',
   build: { target: 'es2022', assetsInlineLimit: 0 },
-  plugins: [builders(command === 'build' && mode !== 'one', mode === 'one')],
+  plugins: [builders(command === 'build' && mode !== 'one', mode === 'one'), unlists(), numbers()],
   // (at home it changes all the time, so nothing is put away there)
   define: command === 'build' ? { MADE: JSON.stringify(made()) } : {},
   server: { host: true, proxy },

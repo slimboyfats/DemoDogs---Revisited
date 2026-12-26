@@ -1,5 +1,5 @@
 import type { Area } from './area';
-import { Batch, type Many } from './batch';
+import { Batch } from './batch';
 import type { Program } from './gl';
 import { texture } from './gl';
 import type { Mat4 } from './math';
@@ -20,15 +20,15 @@ export interface Coat {
   readonly at: number;
   /** The stretch of level ground its own shadow falls on: there the sun's map tells of it. */
   readonly area: Area;
-  /** Whether it was ever painted, and whether it should be again: something about it has changed
-   * since, or not all of its light was known then. */
+  /** Whether it was ever painted, and when it is to be again: something about it has changed since, or
+   * not all of its light was known then. */
   done: boolean;
-  old: boolean;
+  due: number;
   /** When it was last asked for, in frames. */
   used: number;
 }
 
-/** Whether the sun's map is as it should be all over a stretch. */
+/** Whether all that a coat is painted by is as it should be over a stretch. */
 export type Known = (area: Area) => boolean;
 
 /** Rows of the table: as many faces as there is room for, by 2048. */
@@ -55,9 +55,8 @@ export class Coats {
   constructor(
     private readonly gl: WebGL2RenderingContext,
     store: Store,
-    many: Many | null,
   ) {
-    this.batch = new Batch(gl, store, many, 1);
+    this.batch = new Batch(gl, store, 1);
     this.tex = texture(gl, gl.NEAREST);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16UI, ROW, COAT_ROWS);
     this.fbo = gl.createFramebuffer();
@@ -92,13 +91,13 @@ export class Coats {
         at: at * BY,
         area: shadeOf(h, m, slope),
         done: false,
-        old: true,
+        due: 0,
         used: 0,
       };
       this.coats.set(who, c);
     }
     c.used = this.frame;
-    if (c.old) this.wanted.push(c);
+    if (c.due < Infinity) this.wanted.push(c);
     return c;
   }
 
@@ -117,38 +116,45 @@ export class Coats {
     return -1;
   }
 
-  /** The shade on some stretch of level ground has changed. */
-  spoil({ x0, y0, x1, y1 }: Area): void {
+  /** The light on some stretch of level ground has changed: whatever gets some of that is to be painted
+   * again by then. */
+  spoil({ x0, y0, x1, y1 }: Area, due: number): void {
     for (const c of this.coats.values()) {
       const { area: a } = c;
-      if (a.x1 > x0 && a.x0 < x1 && a.y1 > y0 && a.y0 < y1) c.old = true;
+      if (a.x1 > x0 && a.x0 < x1 && a.y1 > y0 && a.y0 < y1) c.due = Math.min(c.due, due);
     }
   }
 
   /**
-   * Paint those that were asked for since the last time and need it: whoever has none yet, and
-   * no more than so many of those that look another way by now. The program is at work already.
+   * Which of those that were asked for since the last time are to be painted: whoever has none yet, and
+   * no more than so many of those that look another way by `now`, or else all of them. Whether there are any.
    */
-  paint(p: Program, known: Known, most: number, units: Units): void {
-    const { gl, batch, wanted } = this;
+  pick(known: Known, some: { now: number; most: number } | null): boolean {
+    const { batch, wanted } = this;
     this.frame++;
     this.painted = 0;
     let again = 0;
     for (const c of wanted) {
+      if (c.done && some && c.due > some.now) continue;
       const sure = known(c.area);
-      if (c.done && (!sure || again++ >= most)) continue;
+      if (c.done && (!sure || (some && again++ >= some.most))) continue;
       c.done = true;
-      c.old = !sure;
+      c.due = sure ? Infinity : 0;
       batch.may = PASS.coat;
       batch.own[0] = c.at - c.h.base;
       batch.draw(c.h, c.m);
       this.painted++;
     }
     wanted.length = 0;
-    if (!this.painted) return;
+    return this.painted > 0;
+  }
+
+  /** Paint them, with their program, that is at work already. */
+  paint(p: Program, units: Units): void {
+    const { gl, batch } = this;
     batch.group();
     batch.all(PASS.coat);
-    const runs = batch.pick(PASS.coat, {
+    const calls = batch.pick(PASS.coat, {
       at: [0.5, -1, 1],
       far: true,
       both: true,
@@ -159,7 +165,7 @@ export class Coats {
     gl.viewport(0, 0, ROW, COAT_ROWS);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
-    batch.run(p, runs, units.quads, units.faces);
+    batch.show(p, calls, units.quads, units.faces);
     batch.clear();
   }
 }

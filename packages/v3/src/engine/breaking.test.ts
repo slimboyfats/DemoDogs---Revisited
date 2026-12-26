@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { bite, march, parts, settle, shatter, weigh } from './breaking';
+import { bite, march, parts, settle, shatter, takeOut, weigh } from './breaking';
 import { M } from './materials';
 import { Volume } from './volume';
 
@@ -33,6 +33,7 @@ test('what is cut off from the ground comes away in one piece', () => {
   const before = v.count();
   expect(settle(v.clone(), 'floor').bits).toHaveLength(0);
   v.box(8, 8, 10, 12, 12, 13, 0);
+  const here = v.clone();
   const broken = settle(v, 'floor');
   expect(broken.bits).toHaveLength(1);
   const [head] = broken.bits;
@@ -41,6 +42,10 @@ test('what is cut off from the ground comes away in one piece', () => {
   // the stump is all that is left of it
   expect(v.count()).toBe(160);
   expect(broken.mesh!.size[2]).toBe(10);
+  // and that is so for the page as well, whose own has lost one more of its blocks meanwhile
+  here.set(3, 3, 25, 0);
+  expect(takeOut(here, head!)).toBe(head!.count - 1);
+  expect(here.cells).toEqual(v.cells);
 });
 
 test('of a thing on wheels the biggest part stays', () => {

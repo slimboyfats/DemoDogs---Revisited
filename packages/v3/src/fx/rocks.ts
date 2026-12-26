@@ -5,8 +5,8 @@ const half = (fx: Effects): number => fx.cubes.roll() - 0.5;
 const some = (fx: Effects): number => fx.cubes.roll();
 
 /** What rocks as high as a house are made of, and what dust that makes. */
-const STUFF = [M.rust1, M.rust2, M.rust2, M.rust3, M.rust4, M.rustDark] as const;
-const DUST = [M.desertLight, M.puff, M.desert] as const;
+const STUFF = [M.rust1, M.rust2, M.rust3, M.rust3, M.rust4, M.rust4] as const;
+const DUST = [M.chalk, M.chalkLight, M.puff] as const;
 /** And what is in the heart of them, so many times in a hundred. */
 const ORE = [M.gold, M.teal, M.purple, M.goldLight, M.gold] as const;
 const ORES = 22;
@@ -22,7 +22,7 @@ export function gives(fx: Effects, x: number, y: number, r: number, a: number, m
   for (let i = 0; i < 44 * much; i++) {
     const side = half(fx) * 2;
     const out = 60 + some(fx) * 190;
-    fx.cubes.add({
+    fx.bit({
       x: x - c * r * 0.6 - s * side * r,
       y: y - s * r * 0.6 + c * side * r,
       z: 4 + some(fx) * 30,
@@ -35,7 +35,7 @@ export function gives(fx: Effects, x: number, y: number, r: number, a: number, m
       fall: 330,
     });
   }
-  fx.cloud(x, y, 0, () => M.desertLight, r, Math.round(7 * much));
+  fx.cloud(x, y, 0, () => M.chalk, r, Math.round(7 * much));
 }
 
 /** One of them is down, from its foot that far along that way and so wide: all along it rocks jump up
@@ -58,7 +58,7 @@ export function comesDown(
     const out = (90 + some(fx) * 210) * Math.sign(side);
     // the top of it comes down the hardest
     const hard = 0.45 + (0.75 * on) / long;
-    fx.cubes.add({
+    fx.bit({
       x: x + c * on - s * side * wide * 0.7,
       y: y + s * on + c * side * wide * 0.7,
       z: 6 + some(fx) * wide,
@@ -78,7 +78,7 @@ export function comesDown(
     const side = i % 2 ? 1 : -1;
     const v = 150 + some(fx) * 240;
     const soft = i % 3 > 0;
-    fx.cubes.add({
+    fx.bit({
       x: x + c * on - s * side * wide * 0.6,
       y: y + s * on + c * side * wide * 0.6,
       z: 5 + some(fx) * 12,
@@ -104,7 +104,7 @@ export function comesUp(fx: Effects, x: number, y: number, r: number): void {
     const [c, s] = [Math.cos(a), Math.sin(a)];
     const soft = i === 2;
     const v = 40 + some(fx) * 120;
-    fx.cubes.add({
+    fx.bit({
       x: x + c * r,
       y: y + s * r,
       z: 2,
@@ -113,7 +113,7 @@ export function comesUp(fx: Effects, x: number, y: number, r: number): void {
       vz: soft ? 20 : 60 + some(fx) * 130,
       size: soft ? 14 + some(fx) * 16 : 2.5 + some(fx) * some(fx) * 9,
       life: 0.5 + some(fx) * 0.6,
-      m: soft ? M.desertLight : STUFF[Math.floor(some(fx) * STUFF.length)]!,
+      m: soft ? M.chalk : STUFF[Math.floor(some(fx) * STUFF.length)]!,
       fall: soft ? -4 : 320,
       drag: soft ? 2.4 : 0,
       from: soft ? 0.4 : 1,

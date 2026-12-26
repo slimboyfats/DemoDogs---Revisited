@@ -1,7 +1,7 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Tower } from './tower';
 import type { Towers } from './towers';
-import { alone, aside, type Stage } from './testing';
+import { alone, aside, foeOf, type Stage } from './testing';
 import type { Controls, Vehicle } from './vehicle';
 
 /** Flat out, straight on. */
@@ -20,10 +20,15 @@ describe('the towers of rock', () => {
     stage.again('bruiser');
     const { game } = stage;
     me = game.me;
-    foe = game.vehicles.find((v) => v.team !== me.team)!;
-    mate = game.vehicles.find((v) => v !== me && v.team === me.team)!;
+    foe = foeOf(game);
+    mate = mateOf();
   });
   const towers = (): Towers => stage.game.bout!.wonder as Towers;
+  /** The heavier one of the own side: it neither hops as it likes nor floats. */
+  const mateOf = (): Vehicle =>
+    stage.game.vehicles
+      .filter((v) => v !== me && v.team === me.team)
+      .reduce((a, b) => (b.spec.mass > a.spec.mass ? b : a));
   /** Those that stand in the long line, from one's own home on. */
   const line = (): Tower[] => {
     const { all } = towers();
@@ -124,11 +129,16 @@ describe('the towers of rock', () => {
 
     stage.again('bruiser');
     me = stage.game.me;
-    mate = stage.game.vehicles.find((v) => v !== me && v.team === me.team)!;
+    mate = mateOf();
     rams(line()[5]!, from(way[5]!, a));
-    waits(mate, x, y, 2.5);
+    // thrown up, and soon down again
+    let up = 0;
+    for (let t = 0; t < 2.5; t += 0.05) {
+      waits(mate, x, y, 0.05);
+      up = Math.max(up, mate.z);
+    }
     expect(mate.alive).toBe(true);
-    expect(mate.z).toBeGreaterThan(2);
+    expect(up).toBeGreaterThan(2);
   });
 
   it('are seen to come, and there is time to get out from under them', () => {
@@ -163,7 +173,7 @@ describe('the towers of rock', () => {
     stage.put(foe, x, y, 0);
     stage.put(me, w.x - Math.cos(a) * 70, w.y - Math.sin(a) * 70, a, 430);
     for (let t = 0; t < 1.2 && foe.alive; t += 0.05) {
-      Object.assign(foe, { x, y, vx: 0, vy: 0, safe: 0 });
+      Object.assign(foe, { x, y, z: 0, vx: 0, vy: 0, safe: 0 });
       stage.goes(0.05, on, false);
     }
     expect(foe.alive).toBe(false);
@@ -244,6 +254,14 @@ describe('the towers of rock', () => {
     stage.put(mate, way[4]!.x, way[4]!.y + 150, 0);
     const saves = towers().offers(mate)!;
     expect(way.slice(1, 9).some((w) => w.x === saves.x && w.y === saves.y)).toBe(true);
+    // which they may whatever else is on; and none of them begins another one meanwhile
+    const { bone, stage: turns } = stage.game.bout!;
+    vi.spyOn(bone!, 'out', 'get').mockReturnValue(true);
+    expect([turns.yields(mate, 'row'), turns.yields(mate, 'one')]).toEqual([true, false]);
+    expect(towers().offers(foe)).toBeNull();
+    towers().rows.length = 0;
+    expect(turns.yields(mate, 'row')).toBe(false);
+    vi.restoreAllMocks();
   });
 
   it('are in the way of the eye as they fall', () => {

@@ -5,6 +5,7 @@ import type { Bout } from './bout';
 import { Cannon } from './cannon';
 import { Catfish } from './catfish';
 import type { Game } from './game';
+import type { Deed } from './prizes';
 import { Rocket } from './rocket';
 import { Towers } from './towers';
 import type { Vehicle } from './vehicle';
@@ -36,6 +37,8 @@ export interface Mark {
   readonly r: number;
   readonly whose: number;
   readonly does: 'waits' | 'stands' | 'next' | 'loose' | 'gold';
+  /** The map says already where it is, by what it is after. */
+  readonly told?: boolean;
 }
 
 /** Something that goes along with it and that a thumb may mean: where, and how fast it goes. */
@@ -44,6 +47,16 @@ export interface Moving {
   readonly y: number;
   readonly vx: number;
   readonly vy: number;
+}
+
+/** So many cubes that are to be had of it, told over a place, or beside it where there are words there
+ * already: so far it reaches to its sides. */
+export interface Hoard {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly r: number;
+  readonly n: number;
 }
 
 /** Which way out; and whether one is on the look-out, as it is oneself whom it is after. */
@@ -59,6 +72,8 @@ export interface WayOut {
 export interface Wonder {
   /** What whoever drives is told of it: first what it is there for. */
   readonly tips: readonly string[];
+  /** What one has done with it once one knows that. */
+  readonly deed: Deed;
   /** The great things there are, if it stands for more than one. */
   readonly parts?: readonly Wonder[];
   /** What whoever drives here had better do right now, if they have to do with it. */
@@ -79,13 +94,21 @@ export interface Wonder {
   dodges(v: Vehicle, brave: boolean): WayOut | null;
   /** Whether so much is going on with it that nothing else is to begin now. */
   readonly going?: boolean;
+  /** Whether everybody is called to it just now, and not only whoever is in its way or set it off: where
+   * rounds are easy to follow that comes one at a time (stage.ts). */
+  readonly calls?: boolean;
   /** What of it goes on from step to step: it has an x, a y and so on of its own. */
   readonly movers?: readonly object[];
   /** What of it one may go for. */
   moving?(): Iterable<Moving>;
+  /** What there is in it for whoever gets at it, and over which place that is told. */
+  readonly hoard?: Hoard | null;
+  /** Whether it is up there, and a leap right now takes one to it. */
+  overhead?(v: Vehicle): boolean;
   /** Whether it is in the way from one place to another. */
   bars(from: Vec3, to: Vec3): boolean;
-  /** A vehicle drives into it, that fast: whether that set it off. */
+  /** A vehicle drives into something great, that fast: whether that set it off. (What it was, `s`, is
+   * the other one's where an arena has two.) */
   rammed(v: Vehicle, speed: number, s: Solid): boolean;
   /** Something burst beside it that somebody sent there. */
   hit(by: Vehicle | null, s: Solid): void;
@@ -104,7 +127,8 @@ export function wonderIn(game: Game, bout: Bout): Wonder | null {
     if (s.model.kind.launches) is = s;
   });
   const s = is as Solid | null;
-  if (!s) return null;
+  // (its bait is taken away where there is a golden bone, and it is there all the same)
+  if (!s) return game.world.has('bait-poles') ? new Catfish(game, bout, null) : null;
   if (s.model.kind.launches === 'shot') {
     if (game.changing) return new Cannon(game, bout, s);
     game.world.remove(s);

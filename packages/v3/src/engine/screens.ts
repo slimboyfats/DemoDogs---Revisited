@@ -1,4 +1,5 @@
-import { bind, Program } from './gl';
+import { ROUGHLY } from './digits';
+import { bind, corners, Program, shows } from './gl';
 import { Lamps, LAMPS, TALL } from './lamps';
 import { HAZE, HEAD } from './shaders';
 
@@ -16,6 +17,7 @@ export class Screens extends Lamps {
   private vao: WebGLVertexArrayObject | null = null;
   private readonly at = new Float32Array(MOST * 4);
   private readonly along = new Float32Array(MOST * 2);
+  private n = 0;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -29,11 +31,9 @@ export class Screens extends Lamps {
     return this.p.done;
   }
 
-  /** Draw those of which `seen` lets any through that is so far from a place or nearer. */
-  draw(
-    lit: (p: Program) => void,
-    seen: (x: number, y: number, z: number, r: number) => boolean,
-  ): void {
+  /** Those are in the picture of which `seen` lets any through that is so far from a place or nearer: what
+   * they show goes to the chip, if it is something new. */
+  send(seen: (x: number, y: number, z: number, r: number) => boolean): void {
     const [half, r] = [(LAMPS.high * LAMPS.big) / 2, (LAMPS.wide * LAMPS.big) / 2];
     let n = 0;
     for (const s of this.all) {
@@ -42,16 +42,21 @@ export class Screens extends Lamps {
       this.along.set([Math.cos(s.a), Math.sin(s.a)], n * 2);
       n++;
     }
+    this.n = n;
+    if (n) this.tell();
+  }
+
+  /** Draw them. */
+  draw(lit: (p: Program) => void): void {
+    const { gl, n } = this;
     if (!n) return;
-    const { gl } = this;
-    this.tell();
+    shows(gl, this.units['u_sheet']!, this.tex!);
     const p = this.p.use();
     lit(p);
     gl.uniform4fv(p.u('u_at'), this.at);
     gl.uniform2fv(p.u('u_along'), this.along);
-    gl.bindVertexArray((this.vao ??= gl.createVertexArray()));
+    corners(gl, (this.vao ??= gl.createVertexArray()));
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
-    gl.bindVertexArray(null);
   }
 
   private tell(): void {
@@ -81,8 +86,6 @@ export class Screens extends Lamps {
 const SCREEN_VS = `${HEAD}
 uniform vec4 u_at[${MOST}];        // the middle of its lower edge, and where its picture begins
 uniform vec2 u_along[${MOST}];
-uniform mat4 u_vp;
-uniform vec3 u_eye;
 out vec2 v_p;
 flat out float v_from;
 out float v_far;
@@ -109,14 +112,15 @@ in vec2 v_p;
 flat in float v_from;
 in float v_far;
 out vec4 o_color;
+${ROUGHLY}
 void main() {
-  vec2 px = max(fwidth(v_p) * FINER, 1e-4);
+  vec2 px = max(fwidth(v_p), 1e-4);
   float broad = max(px.x, px.y);
-  vec2 lamp = min(floor(v_p), vec2(${LAMPS.wide - 1}, ${LAMPS.high - 1})) + 0.5;
-  vec2 at = (broad < 1.0 ? lamp : v_p) + vec2(0.0, v_from);
+  highp vec2 lamp = min(floor(v_p), vec2(${LAMPS.wide - 1}, ${LAMPS.high - 1})) + 0.5;
+  highp vec2 at = (broad < 1.0 ? lamp : v_p) + vec2(0.0, v_from);
   vec3 c = textureLod(u_sheet, at / vec2(${LAMPS.wide}, ${TALL}), max(log2(broad), 0.0)).rgb;
   vec2 f = abs(v_p - lamp);
   vec2 rim = smoothstep(0.5 - max(vec2(0.12), px), vec2(0.5), f) * min(vec2(1.0), 0.16 / px);
   c = min(c * 1.15, 1.0) * (1.0 - 0.5 * max(rim.x, rim.y)) + 0.02;
-  o_color = vec4(hazed(c, v_far), 0.12);
+  o_color = vec4(hazed(c, v_far), says(0.12, 0.0, gl_FragCoord.xy));
 }`;

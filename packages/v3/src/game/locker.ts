@@ -46,8 +46,11 @@ export function stashOf(what: unknown): Stash {
   const list = (l: unknown): Prize[] => (Array.isArray(l) ? [...new Set(l.filter(isPrize))] : []);
   s.has = list(was.has);
   s.fresh = list(was.fresh).filter((p) => s.has.includes(p));
+  // whoever has done all it takes has it: if they have not, that was counted for another deed, by which
+  // it was won before
   for (const [p, n] of Object.entries(was.far ?? {}))
-    if (isPrize(p) && typeof n === 'number' && n > 0 && !s.has.includes(p)) s.far[p] = n;
+    if (isPrize(p) && typeof n === 'number' && n > 0 && n < prizeOf(p).much && !s.has.includes(p))
+      s.far[p] = n;
   const wear = wearOf(was.wears);
   // nobody wears what they never won
   s.wears = wornAs(

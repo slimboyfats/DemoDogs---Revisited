@@ -34,7 +34,7 @@ import type { Laid, Lie } from './yard';
 /**
  * The arena: a stadium as long as eighty-seven cars, with a home at each end and a wide open lawn
  * between them. There is little on it, in few places, and all of it is there to be driven through:
- * two villages, halls of glass, fuel yards, car parks, building sites, avenues and stacks of crates.
+ * two villages, halls of glass, fuel yards, car parks, building sites and avenues.
  * What is knocked off things here is what everyone is after (game/bout.ts). It is seen from behind
  * one's own vehicle, so it is looked at from every side, and from one end of it to the other.
  */
@@ -62,16 +62,9 @@ const PARK = { x: 2040, y: 1370, row: 64, bay: 90 } as const;
 const SITE = { x: 950, y: 1720, r: 185 } as const;
 /** Trees on both sides of a path. */
 const AVENUE = { x: 900, y: -1720, row: 78, gap: 160, n: 5 } as const;
-/** Crates and barrels, side by side; and trees, three and three. */
-const STACKS = [
-  [500, 340],
-  [500, -340],
-  [1610, 470],
-  [1610, -470],
-] as const;
+/** Trees, three and three, but none in the middle: that is where all go for the golden bone
+ * (game/bone.ts). */
 const GROVES = [
-  [420, 1180],
-  [420, -1230],
   [1560, 1130],
   [1520, -1290],
 ] as const;
@@ -85,22 +78,13 @@ const BIG_PADS = [
 ] as const;
 const SMALL_PADS = [
   [420, 0],
-  [840, 0],
   [1260, 0],
   [VILLAGE.x - 400, VILLAGE.y],
-  [VILLAGE.x + 400, VILLAGE.y],
-  [GLASS.x - 320, GLASS.y],
   [GLASS.x + 320, GLASS.y],
   [AVENUE.x - 470, AVENUE.y],
-  [AVENUE.x + 470, AVENUE.y],
   [PARK.x - 340, PARK.y],
   [2360, 420],
-  [2360, -420],
-  [2676, 700],
   [2676, -700],
-  [1300, 2153],
-  [1300, -2153],
-  [0, 850],
   [0, 1500],
 ] as const;
 export const ARENA: Arena = {
@@ -112,13 +96,14 @@ export const ARENA: Arena = {
   beyond: beyond(),
   // the upper tiers with their roofs, the masts and a strip of the sky stand over the boards
   looks: { tilt: 24.5, lens: 59, climbs: 0.6 },
+  // one by itself in each place: there were twice as many, and everybody was armed all the time
   crates: spots(true, [
-    [0, 420, 3],
-    [1560, 0, 3],
+    [0, 420],
+    [1560, 0],
     [VILLAGE.x, VILLAGE.y],
     [GLASS.x, GLASS.y - 260],
-    [2443, 850, 2],
-    [2443, -850, 2],
+    [2443, 850],
+    [2443, -850],
     [PARK.x - 620, PARK.y + 200],
   ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
@@ -243,13 +228,13 @@ function passed(at: number, salt: number): typeof mown {
  * would look like a cloth else; thicker in one place than in the next. */
 function lawn(x: number, y: number, roll: number): number {
   const { band, own, seam } = passed(x, 7);
-  let light = 0.36 + band * 0.12 + own * 0.08 - seam * 0.08;
+  let light = 0.24 + band * 0.26 + own * 0.05 - seam * 0.05;
   const cross = passed(y, 8);
-  light += ((cross.band - 0.5) * 0.3 + cross.own * 0.08 - cross.seam * 0.06) * MOWN.across * 2;
+  light += ((cross.band - 0.5) * 0.18 + cross.own * 0.05 - cross.seam * 0.04) * MOWN.across * 2;
   const up = SUN.hills(x, y, 170, 5, 13) + SUN.hills(x, y, 58, 6, 2.6);
   light += (SUN.light(up, up * up, 0.4) - 1) * 1.1;
-  light += (waves(x / 5, y / 7, 8) - 0.5) * 0.36 + (waves(x / 19, y / 23, 9) - 0.5) * 0.2;
-  return of(band ? M.grassLight : M.grass, light + roll * 0.14);
+  light += (waves(x / 5, y / 7, 8) - 0.5) * 0.22 + (waves(x / 19, y / 23, 9) - 0.5) * 0.14;
+  return of(M.grassLight, light + roll * 0.1);
 }
 
 const SOFT: ReadonlySet<number> = new Set([M.grass, M.grassLight, M.grassDark, M.dirt, M.dirtDark]);
@@ -284,19 +269,18 @@ class Stadium extends Pitch {
     super(course, land);
     this.screens(EDGE, 'steel', SIDES.each * 2.5);
     this.put('cannon-base', 0, 0);
-    this.ring();
+    this.ring(rules);
     this.village();
     this.yards();
     this.green();
-    this.stacks();
     this.first(rules);
-    this.flags();
+    this.flags(rules);
   }
 
   /** Boards along the edge, stands behind them, and the tiers over those: `n` of them follow one
    * another along each side and round each corner. */
-  private ring(): void {
-    this.boarded(EDGE);
+  private ring(rules: Rules): void {
+    this.boarded(EDGE, rules);
     const { scenery } = this.laid;
     /** How far the front of the stands is from the edge: in a corner, where they are straight. */
     const front = BEND - EDGE.r;
@@ -311,7 +295,9 @@ class Stadium extends Pitch {
             ? this.corner(EDGE, k, (i - n + 0.5) / ROUND, front + off)
             : this.side(EDGE, k, ((i + 0.5) / n - 0.5) * long, front + off);
         this.terrace(seats++, ...at(STAND.deep / 2), bend ? BEND : 0);
-        const team = at(0)[0] < 0 ? 'blue' : 'orange';
+        // the ends are those of the homes there, the long sides nobody's
+        const mine = at(0)[0] < 0 ? 'blue' : 'orange';
+        const team = rules === 'solo' || (!bend && k % 2) ? 'plain' : mine;
         for (const [name, t] of Object.entries(TIERS)) {
           // the ends are open: one sees the mountains over them
           if (name === 'top' && (bend || k % 2 === 0)) continue;
@@ -327,7 +313,7 @@ class Stadium extends Pitch {
           });
           if (bare && from < 0.5) {
             const [x, y, a] = at(TIFO_AT);
-            scenery.push({ name: `tifo-${team}`, x, y, z, a });
+            scenery.push({ name: `tifo-${team === 'plain' ? `plain-${mine}` : mine}`, x, y, z, a });
           }
         }
       }
@@ -352,9 +338,8 @@ class Stadium extends Pitch {
   /** The fuel yard, the car park and the building site. */
   private yards(): void {
     for (let i = 0; i < 4; i++) this.both('fuel', FUEL.x - 123 + i * 82, FUEL.y, 1.571);
-    for (let i = 0; i < 10; i++)
-      this.both('barrel-red', FUEL.x - 164 + (i % 5) * 82, FUEL.y + (i < 5 ? 84 : -84), i);
-    for (const k of [-1, 1]) this.both('tnt', FUEL.x + k * 205, FUEL.y, 0.2 * k);
+    for (let i = 0; i < 4; i++)
+      this.both('barrel-red', FUEL.x + (i % 2 ? 164 : -164), FUEL.y + (i < 2 ? 84 : -84), i);
     for (let i = 0; i < 8; i++) {
       const up = i < 4 ? 1 : -1;
       const u = PARK.x + ((i % 4) - 1.5) * PARK.bay;
@@ -362,8 +347,7 @@ class Stadium extends Pitch {
     }
     const { x, y } = SITE;
     this.both('crane', x, y - 40, 0.35, 1);
-    for (let i = 0; i < 8; i++)
-      this.both(i % 4 === 2 ? 'tnt' : 'crate', x - 105 + (i % 4) * 62, y + 50 + (i >> 2) * 44, i);
+    for (let i = 0; i < 4; i++) this.both('crate', x - 93 + i * 62, y + 72, i);
   }
 
   /** The avenue, and trees by themselves on the lawn. */
@@ -379,14 +363,6 @@ class Stadium extends Pitch {
         const name = k & 1 ? `pine${(i + k) % 4}` : `tree${(i + k) % 6}`;
         this.both(name, u + Math.cos(a) * 46, v + Math.sin(a) * 46, i);
       }
-  }
-
-  /** Crates in rows, and what sets them off in the middle. */
-  private stacks(): void {
-    const l = ['crate', 'barrel-red', 'crate', 'crate', 'tnt', 'crate', 'crate', 'barrel-green'];
-    for (const [k, [x, y]] of STACKS.entries())
-      for (const [i, name] of l.entries())
-        this.both(name, x - 60 + (i % 4) * 40, y - 20 + (i >> 2) * 40, (dice(k, i) - 0.5) * 0.5);
   }
 }
 
@@ -434,7 +410,7 @@ function beyond(): Beyond {
     eyes: 520,
     out: 8200,
     size,
-    haze: { from: 1800, over: 9500 },
+    haze: { from: 800, over: 5200 },
     land: (x, y) => {
       const h = high(x, y);
       const m = rocky(x, y, h, 18);

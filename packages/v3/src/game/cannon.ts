@@ -139,6 +139,7 @@ export class Cannon implements Wonder, Taker {
     this.turns = new Turns(game, bout, RESTS, (v) => !bout.teams || v.load!.n <= SEEMS.full);
   }
 
+  readonly deed = 'shot';
   readonly tips = ['Drive into the cannon: it fires you where you point'] as const;
 
   get urges(): string | null {
@@ -148,6 +149,11 @@ export class Cannon implements Wonder, Taker {
   }
 
   readonly rain = null;
+
+  /** Whether somebody is in it, or flies. */
+  get going(): boolean {
+    return this.who >= 0;
+  }
 
   /** Whether one can be fired by it now. */
   get ready(): boolean {
@@ -334,7 +340,7 @@ export class Cannon implements Wonder, Taker {
   /** Whether somebody means to be fired. */
   private may(v: Vehicle, who: number): boolean {
     if (!this.ready || this.bout.over || !v.alive || v.taken) return false;
-    return v.driven || (this.means[who] ?? null) !== null;
+    return v.driven || ((this.means[who] ?? null) !== null && this.bout.stage.yields(v));
   }
 
   /** Down its throat. */

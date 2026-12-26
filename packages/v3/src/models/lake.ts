@@ -6,8 +6,8 @@ import { star } from './wheel';
 
 /**
  * What stands on a frozen lake in winter: huts of those who fish there, snowmen, an igloo, spikes of
- * ice, a great fir with all that hangs on one, a sleigh full of presents, a goal as high as a house;
- * and firs and cabins in the snow about it. The ships are in breaker.ts.
+ * ice, a great fir with all that hangs on one, a sleigh full of presents; and firs and cabins in the
+ * snow about it. The ships are in breaker.ts.
  */
 
 /** How big the blocks of those are. */
@@ -18,7 +18,6 @@ export const FROZEN = {
   spikes: 3,
   'xmas-tree': 4,
   sleigh: 3,
-  'ice-goal': 5,
   fir: 3,
   cabin: 5,
 } as const;
@@ -33,7 +32,7 @@ const snowy = (x: number, y: number, z: number): number =>
 
 const PAINTS = [
   [M.kerbRed, M.redDark, M.white],
-  [M.blue, M.navy, M.white],
+  [M.green, M.greenDark, M.white],
   [M.yellow, M.yellowDark, M.kerbRed],
   [M.teal, M.tealDark, M.white],
 ] as const;
@@ -103,7 +102,7 @@ export function icehut(i: number): Volume {
 const SCARVES = [
   [M.kerbRed, M.white],
   [M.green, M.yellow],
-  [M.blue, M.orange],
+  [M.teal, M.yellow],
 ] as const;
 export const SNOWMEN = SCARVES.length;
 
@@ -180,7 +179,7 @@ export function snowman(i: number): Volume {
         if (!within(z, 43, 54)) return was;
         const r = 4.4 + (54 - z) * 0.24;
         if (far > r) return was;
-        return z < 44.6 || z > 53 ? M.steel : M.blue;
+        return z < 44.6 || z > 53 ? M.steel : M.teal;
       },
       [0, 0, 43, n, wide, 55],
     );
@@ -326,7 +325,7 @@ export function xmasTree(): Volume {
     return t < 0.32 ? M.pineDark : t < 0.86 ? M.pine : M.pineLight;
   });
   // a string of lights winds up round it, and balls hang at the ends of the boughs
-  const COLOURS = [M.gold, M.kerbRed, M.blue, M.pink, M.orange, M.purple];
+  const COLOURS = [M.gold, M.kerbRed, M.teal, M.pink, M.lime, M.purple];
   for (let i = 0; i < 190; i++) {
     const t = i / 190;
     const z = foot + 3 + (top - foot - 8) * t;
@@ -440,9 +439,9 @@ export function sleigh(): Volume {
     [5, 3, 8, 26, wide - 3, high],
   );
   for (const [x, y, z, s, m, o] of [
-    [16, c - 6, 24, 8, M.blue, M.white],
+    [16, c - 6, 24, 8, M.teal, M.white],
     [10, c - 1, 25, 7, M.yellow, M.kerbRed],
-    [17, c + 1, 26, 6, M.purple, M.yellow],
+    [17, c + 1, 26, 6, M.pink, M.white],
     [36, c - 6, 10, 6, M.lime, M.kerbRed],
   ] as const)
     v.shape(
@@ -455,40 +454,12 @@ export function sleigh(): Volume {
   return v;
 }
 
-// ---- a goal for giants
-
-export const GOAL = { deep: 16, wide: 68, high: 36 } as const;
-
-/** Two red posts, a bar across, and a net behind them: it is open to +x. */
-export function iceGoal(): Volume {
-  const { deep, wide, high } = GOAL;
-  const v = new Volume(deep, wide, high);
-  const c = wide / 2;
-  v.shape((x, y, z) => {
-    const a = Math.abs(y - c);
-    // how far back it goes at a height
-    const back = 1.5 + (z / high) * 6;
-    const net = (Math.floor(y) % 4 === 0 ? 1 : 0) + (Math.floor(z + x) % 4 === 0 ? 1 : 0);
-    if (x > deep - 3 && (a > c - 3 || z > high - 3)) return M.rinkRed;
-    if (z > high - 3 || x < back - 1.5 || a > c - 1) return 0;
-    if (x < back + 0.5 && a < c - 1) return net ? M.white : 0;
-    const side = a > c - 2.4;
-    if (side || z > high - 4)
-      return (Math.floor(x) % 4 === 0 ? 1 : 0) + (Math.floor(z) % 4 === 0 ? 1 : 0) ? M.white : 0;
-    return 0;
-  });
-  v.box(0, 1, 0, deep, 3, 2, M.rinkRed);
-  v.box(0, wide - 3, 0, deep, wide - 1, 2, M.rinkRed);
-  v.box(0, 1, 0, 2, wide - 1, 2, M.rinkRed);
-  return v;
-}
-
 // ---- what stands about the lake
 
 export const FIRS = 4;
 
 /** A fir in winter: snow lies on every skirt of boughs and hangs down over it in tongues, and under
- * that it is as green as ever. */
+ * that it is green, and a light green: a wood of dark ones was black and white all round the lake. */
 export function fir(i: number): Volume {
   const size = 0.84 + (i % 4) * 0.12;
   const [r, high] = [Math.round(10 * size), Math.round(50 * size)];
@@ -505,7 +476,7 @@ export function fir(i: number): Volume {
     const down = 0.3 + 0.24 * dice(tongue, k, i + 3);
     if (up > down) return up < down + 0.12 ? M.snowShade : M.snow;
     if (up < 0.12 && far > most - 1.1 && dice(x, y, k + i) > 0.6) return 0;
-    return up < 0.15 ? M.pineDark : dice(x, y + i, z) < 0.75 ? M.pine : M.pineLight;
+    return up < 0.15 ? M.pine : dice(x, y + i, z) < 0.75 ? M.pineLight : M.leafLight;
   });
 }
 
@@ -558,7 +529,6 @@ export const LAKE: Readonly<Record<string, () => Volume>> = {
   ...several('spikes', SPIKED, spikes),
   'xmas-tree': xmasTree,
   sleigh,
-  'ice-goal': iceGoal,
   ...several('fir', FIRS, fir),
   ...several('cabin', CABINS, cabin),
 };

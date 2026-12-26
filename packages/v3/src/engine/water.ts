@@ -1,4 +1,4 @@
-import { FACE, HEAD, heads, LIGHTS, PLACED, SHADE, SHOWN } from './shaders';
+import { FACE, HEAD, LIGHTS, PLACED, SHADE, SHOWN } from './shaders';
 
 /**
  * Water: a sheet laid over its bed, see-through where it is shallow. It is made of blocks as all
@@ -28,14 +28,15 @@ export class Rings {
   }
 }
 
-export const waterVS = (many: boolean): string => `${heads(many)}
+export const WATER_VS = `${HEAD}
 ${LIGHTS}
 ${PLACED}
 flat out uvec2 v_face;
 out vec2 v_uv;
 out vec3 v_at;
 void main() {
-  Corner c = corner();
+  Corner c;
+  if (!corner(c)) { gl_Position = NOWHERE; return; }
   c.p.z -= ${UNDER.toFixed(2)};
   v_face = c.face;
   v_uv = c.uv;
@@ -47,11 +48,7 @@ export const WATER_FS = `${HEAD}
 ${LIGHTS}
 ${SHOWN}
 ${FACE}
-uniform vec3 u_sun;
-uniform vec3 u_eye;
-uniform vec2 u_overAt;
 uniform sampler2D u_over;
-uniform float u_time;
 uniform vec4 u_rings[${Rings.most}];
 uniform int u_ringed;
 ${SHADE}
@@ -118,7 +115,7 @@ void main() {
   float far = 2.5;
   for (int i = 0; i < 7; i++) {
     vec3 a = p + r * far;
-    vec4 o = textureLod(u_over, a.xy * u_overAt, float(i) * 0.45);
+    vec4 o = textureLod(u_over, a.xy * u_stillAt, float(i) * 0.45);
     float hit = smoothstep(0.0, 3.0 + far * 0.12, o.a * TOP - a.z) * open;
     seen += o.rgb * 0.62 * hit;
     open -= hit;

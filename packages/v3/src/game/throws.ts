@@ -58,7 +58,7 @@ const SWELLS = { much: 1.7, most: 74 } as const;
 /** How closely the way back is looked at, in seconds. */
 const PASS = { step: 0.07 } as const;
 /** Nobody who drives has two of those thrown at them by those nobody drives within so many seconds; each for
- * themselves there are seven who would. Fewer: one is thrown about for more of a round. */
+ * themselves all the others would. Fewer: one is thrown about for more of a round. */
 const SPARES = { teams: 6, alone: 9 } as const;
 /** Told of as one that came from afar, from so many on. */
 const LONG = 100;
@@ -232,10 +232,11 @@ export class Throws {
     const { a, on } = this.aims(by, by.turnsOver, far, fast);
     const t = new Throw(by, n, a, fast, far, on);
     [t.x, t.y, t.z] = [by.x, by.y, by.z + by.spec.mid + load.box[3] * 0.4];
-    const all: Vec3[] = [];
-    for (let k = 0; k < t.was.length / 3; k++) all.push(load.place(by, k));
+    for (let k = 0; k < t.was.length; k += 3) {
+      const [x, y, z] = load.place(by, k / 3);
+      [t.was[k], t.was[k + 1], t.was[k + 2]] = [x - t.x, y - t.y, z - t.z];
+    }
     load.lets(t);
-    for (const [k, p] of all.entries()) t.was.set([p[0] - t.x, p[1] - t.y, p[2] - t.z], k * 3);
     if (by === game.me) {
       const [px, py] = game.ahead.at(by.x, by.y);
       [t.offX, t.offY] = [px - by.x, py - by.y];
@@ -357,9 +358,10 @@ export class Throws {
     if (!bout.domed(by, t.x, t.y, t.r + 20)) return false;
     bout.crossed(by.team, t.x, t.y, t.z);
     bout.stores(by, game.who(by), n, n);
+    bout.bone?.thrown(t);
     if (game.fx.seen(t.x, t.y)) bang(game.fx, t.x, t.y, t.z, 1);
     if (by === game.me && n >= LONG)
-      game.news.push({ text: 'LONG SHOT!', big: true, tone: 'good' });
+      game.news.push({ text: 'LONG SHOT!', big: true, tone: 'good', extra: true });
     return true;
   }
 
@@ -579,7 +581,7 @@ export class Throws {
       // on its way back it comes to where that one is shown
       const [ox, oy] =
         t.back < 0 ? [t.offX, t.offY] : [(v.x - t.by.x) * t.back, (v.y - t.by.y) * t.back];
-      great(r, t, ox, oy, Math.min(1, t.t / GATHERS), light);
+      great(r, t, ox, oy, Math.min(1, t.t / GATHERS), light, game.sides.of(t.by));
       const roof = v.z + v.spec.hull.high * 0.7;
       line(r, [v.x, v.y, roof], [t.x + ox, t.y + oy, t.z], t.r, game.time, light);
       const floor = game.world.surface(t.x, t.y) + 0.15;

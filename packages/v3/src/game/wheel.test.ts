@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PINS } from '../world/fair';
 import type { Solid } from '../world/solid';
 import { Shuns } from './shuns';
@@ -37,7 +37,7 @@ describe('the giant wheel', () => {
   /** One of the others sends it off that way. */
   const sent = (v: Vehicle, a: number): void => {
     stage.put(v, -Math.cos(a) * 60, -Math.sin(a) * 60, a, 480);
-    wheel().rammed(v, 480);
+    wheel().rammed(v, 480, wheel().s);
   };
   /** Which way a side's home is, as seen from the middle. */
   const homeward = (team: number): number => {
@@ -70,6 +70,17 @@ describe('the giant wheel', () => {
     expect(stage.game.deeds.of('rolls')).toBe(1);
   });
 
+  it('is a rock to those nobody drives as long as it is not its turn', () => {
+    const yields = vi.spyOn(stage.game.bout!.stage, 'yields').mockReturnValue(false);
+    rams(foe, 0);
+    expect(foe.speed).toBeLessThan(300);
+    expect(wheel().bound).toBe(null);
+    yields.mockReturnValue(true);
+    rams(foe, 0);
+    expect(wheel().bound).not.toBe(null);
+    yields.mockRestore();
+  });
+
   it('is led into the dome it is pushed at, and takes a good part of what is in there, once', () => {
     const theirs = 1 - me.team;
     stage.has(theirs, 2000);
@@ -81,7 +92,7 @@ describe('the giant wheel', () => {
     expect(left).toBeGreaterThan(1100);
     expect(left).toBeLessThan(1500);
     // the next one to push it on in there has nothing of it
-    if (wheel().bound !== null) wheel().rammed(me, 400);
+    if (wheel().bound !== null) wheel().rammed(me, 400, wheel().s);
     stage.goes(1, still);
     expect(planet.n).toBeGreaterThan(left - 40);
   });
@@ -92,7 +103,7 @@ describe('the giant wheel', () => {
     waits(foe, a, 800, 3);
     expect(foe.alive).toBe(false);
     const { deeds } = stage.game;
-    expect([deeds.of('flat'), deeds.of('wreck')]).toEqual([1, 1]);
+    expect(deeds.of('wreck')).toBe(1);
   });
 
   it('only shoves its own out of its way', () => {

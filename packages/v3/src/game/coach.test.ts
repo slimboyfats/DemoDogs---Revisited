@@ -95,6 +95,57 @@ describe('who has never played', () => {
     expect(coach.says(false)).toBe('');
   });
 
+  it('hears no more than a few things in a round, and what it is all about first', () => {
+    const most = (calm: boolean): string[] => {
+      game.calm = calm;
+      begins(game);
+      // (what there was no time to read is told once more, and does not count until then)
+      const heard = listens(game, new Coach(game, new Set()), 95);
+      return heard.filter((t) => t.secs > 1.5).map((t) => t.says);
+    };
+    const [few, many] = [most(true), most(false)];
+    game.calm = true;
+    expect(new Set(few).size).toBeLessThanOrEqual(6);
+    expect(few).toContain('Bring your blocks home: into the BLUE dome');
+    expect(new Set(many).size).toBeGreaterThan(new Set(few).size + 2);
+  });
+
+  it('reads what is on for all of them once, and not for as long as that lasts', () => {
+    game.twist = ['boost'];
+    begins(game);
+    game.bout!.twists.on = 'boost';
+    const told = listens(game, new Coach(game, new Set(known(3))), 9);
+    game.twist = ['none'];
+    expect(told[0]!.says).toBe('Hold BOOST and hit them flat out');
+    expect(told[0]!.secs).toBeLessThan(6);
+  });
+
+  it('is told of their own dome, and of none where everyone is for themselves', () => {
+    // whoever plays with friends may be on either side
+    const crew = ['bruiser', 'wasp', 'streak', 'tank', 'mule', 'puffer'] as const;
+    for (const [mine, name] of [
+      [0, 'BLUE'],
+      [5, 'ORANGE'],
+    ] as const) {
+      game.lineUp({ crew, mine, seed: 5, rivals: 1 });
+      game.begin(1);
+      while (!game.race.running) game.step(idle());
+      while (game.me.load!.n < 200) {
+        const { load, x, y, z } = game.me;
+        load!.takes(game.me, 3, load!.n, x, y, z + 20);
+      }
+      const says = new Coach(game, new Set(['drive', 'smash'])).says(false);
+      expect(says).toBe(`Bring your blocks home: into the ${name} dome`);
+    }
+    // (there everybody is a side of their own, and whoever drives here is the last of them)
+    const { game: alone } = blankGame('bruiser', undefined, 'solo');
+    alone.twist = ['none'];
+    begins(alone);
+    const says = listens(alone, new Coach(alone, new Set()), 40).map((t) => t.says);
+    expect(says).toContain('Smash things: the blocks fly to you');
+    expect(says.some((s) => /dome|planet/i.test(s))).toBe(false);
+  });
+
   it('is told of the keys if those are what they have', () => {
     begins(game);
     const [first] = listens(game, new Coach(game, new Set()), 1, true);
@@ -147,8 +198,7 @@ describe('who has played a few rounds', () => {
     const says = listens(lake, new Coach(lake, knows), 45).map((t) => t.says);
     const { tips } = lake.bout!.great!;
     expect(says.length).toBeGreaterThan(0);
-    for (const s of says)
-      expect([...tips, 'Dodge the red rings, and lead it into THEIR dome']).toContain(s);
+    for (const s of says) expect([...tips, 'Dodge the red rings on your way home']).toContain(s);
   });
 
   it('is told what the great thing is there for with that before their nose', () => {

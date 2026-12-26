@@ -7,13 +7,14 @@ import type { Floor } from '../engine/plain';
 import { BREAKER, TIMBER } from '../models/breaker';
 import { DRIFT, DRIFTS, HUSKY, MUSHING, SLED, STRIDES, TUG } from '../models/huskies';
 import { cloud, dice, rises, waves } from '../models/kit';
-import { FIRS, FROZEN, GOAL, ICEHUTS, SNOWMEN, SPIKED } from '../models/lake';
+import { FIRS, ICEHUTS, SNOWMEN, SPIKED } from '../models/lake';
 import { BOARD } from '../models/stadium';
 import { STAND } from '../models/trackside';
 import type { Course } from './course';
 import { LEVEL, type Ground, type Lies } from './ground';
 import { Leans, toned } from './leans';
 import {
+  FIVE,
   HOME,
   homely,
   HOMES,
@@ -52,7 +53,7 @@ export const HOLE = { r: 46, rim: 74 } as const;
  * the first aboard gets to the others' with it. */
 const SHIP = { x: 0, y: 1400, a: -Math.PI / 2, sinks: BREAKER.under * TIMBER } as const;
 /** The great fir: presents all round its foot, and the sleigh they came in. */
-const TREE = { x: 1270, y: -1400, r: 205, n: 11, sleigh: 330 } as const;
+const TREE = { x: 1270, y: -1400, r: 205, n: 6, sleigh: 330 } as const;
 /** Igloos round a fire, their doors to it. */
 const CAMP = { x: 2090, y: 1290, r: 205, n: 3 } as const;
 /** Huts round a hole that somebody fishes at. */
@@ -60,7 +61,7 @@ const HUTS = { x: 480, y: -1040, r: 190, n: 5 } as const;
 /** How deep the water stands in the one hole and in the other, how big the other is, and how steeply
  * they go down at their edge. */
 const WET = { mid: 9, hut: 6, r: 24, steep: 0.6 } as const;
-/** Snowmen, ready for the others: one before the goal, two behind, two in front. */
+/** Snowmen, ready for the others: one at the back, two before that one, two in front. */
 const TEAM = [
   [1180, 0],
   [1010, -250],
@@ -75,22 +76,13 @@ const ISLES = [
   [2230, -1330, 124],
   [560, 1960, 112],
 ] as const;
-/** Ice that was pushed up, three and three. */
+/** Ice that was pushed up, three and three, but none in the middle: that is where all go for the golden
+ * bone (game/bone.ts). */
 const CROWNS = [
   [1700, 560],
   [1700, -620],
-  [2440, 330],
-  [2440, -330],
   [330, -1840],
   [1890, -1780],
-  [820, 1030],
-  [180, 760],
-] as const;
-/** Crates and barrels, side by side. */
-const STACKS = [
-  [560, -420],
-  [1480, 890],
-  [1660, -1010],
 ] as const;
 
 const BIG_PADS = [
@@ -100,20 +92,12 @@ const BIG_PADS = [
 ] as const;
 const SMALL_PADS = [
   [470, 0],
-  [820, 0],
   [1430, 0],
   [840, 1560],
-  [1550, 1460],
   [TREE.x - 380, TREE.y],
-  [TREE.x + 380, TREE.y],
-  [HUTS.x - 330, HUTS.y],
   [HUTS.x + 330, HUTS.y],
   [2360, 640],
-  [2360, -640],
-  [2690, 420],
   [2690, -420],
-  [1180, 2140],
-  [1180, -2140],
   [0, 800],
   [1330, 480],
 ] as const;
@@ -129,12 +113,12 @@ export const LAKE: Arena = {
   // the mountains and a strip of the sky stand over the rim
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
   crates: spots(true, [
-    [0, 420, 3],
-    [1560, 0, 3],
+    [0, 420],
+    [1560, 0],
     [HUTS.x, HUTS.y],
     [1180, 1500],
-    [2443, 900, 2],
-    [2443, -900, 2],
+    [2443, 900],
+    [2443, -900],
     [TREE.x - 300, TREE.y - 330],
   ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
@@ -152,7 +136,7 @@ export const LAKE_DAY: Light = {
 // ---- the ground
 
 /** How broad a plate of the ice is, about, and how broad the cracks between them. */
-const PLATE = { each: 236, crack: 3.4, rim: 8 } as const;
+const PLATE = { each: 340, crack: 3 } as const;
 /** One of them: its middle, how deep its blue is, and a fine crack that goes through it. */
 interface Plate {
   readonly x: number;
@@ -178,8 +162,8 @@ const PLATES: readonly Plate[] = Array.from({ length: COLS * 2 * ROWS * 2 }, (_,
   };
 });
 
-/** Ice, as blue as it is thick: plates of it with white cracks between, bubbles in it, and what the
- * skates of many a winter have left on it. */
+/** Ice, as green as it is thick: big plates of it with pale cracks between, and here and there what the
+ * skates of many a winter have left on it. As calm as the lawn of the stadium: it is there to be looked over. */
 function frozen(x: number, y: number, roll: number): number {
   const bent = (waves(x / 46, y / 46, 61) - 0.5) * 46 + (waves(x / 10, y / 10, 62) - 0.5) * 8;
   const slip = (waves(x / 46, y / 46, 63) - 0.5) * 46 + (waves(x / 10, y / 10, 64) - 0.5) * 8;
@@ -203,18 +187,16 @@ function frozen(x: number, y: number, roll: number): number {
       } else if (far < next) next = far;
     }
   const edge = Math.sqrt(next) - Math.sqrt(own);
-  if (edge < PLATE.crack) return of(M.iceWhite, 0.4 + roll * 0.4);
-  if (edge < PLATE.rim && roll > 0.45) return of(M.iceLight, 0.3 + roll * 0.4);
+  if (edge < PLATE.crack) return of(M.iceLight, 0.5 + roll * 0.3);
   const du = u - at.x;
   const dv = v - at.y;
   const through = Math.abs(du * at.s - dv * at.c);
   const along = Math.abs(du * at.c + dv * at.s);
-  if (through < 0.8 && along < at.half) return of(M.iceLight, 0.45 + roll * 0.3);
+  if (through < 0.8 && along < at.half) return of(M.iceLight, 0.3 + roll * 0.3);
   // what skates have cut into it: long bows, here and there
   const cut = (x * 0.8 + y * 0.6 + waves(x / 170, y / 170, 65) * 260) % 74;
-  if ((cut < 0 ? cut < -73 : cut < 1) && waves(x / 60, y / 60, 66) > 0.6)
+  if ((cut < 0 ? cut < -73 : cut < 1) && waves(x / 60, y / 60, 66) > 0.72)
     return of(M.iceLight, 0.3 + roll * 0.2);
-  if (dice(x >> 1, y >> 1, 67) > 0.9972) return of(M.iceWhite, 0.4);
   const deep =
     at.tone * 0.42 + waves(x / 430, y / 430, 68) * 0.6 + waves(x / 52, y / 52, 69) * 0.16;
   const soft = roll * 0.07;
@@ -410,13 +392,13 @@ class Lake extends Pitch {
   constructor(course: Course, land: Lie, rules: Rules) {
     super(course, land);
     this.screens(EDGE, 'snow', 522, 742);
-    this.rim();
+    this.rim(rules);
     // the poles are what the bait hangs from
     this.laid.spots.push({ name: 'bait-poles', x: 0, y: 0, z: 0, a: 0 });
     this.camps();
     this.sights();
     this.first(rules, ['present0', 'crate', 'present1', 'crate', 'present2'], 'fireworks');
-    this.flags();
+    this.flags(rules);
   }
 
   /** Something in a row all round, so far behind the edge, each so long. */
@@ -438,8 +420,8 @@ class Lake extends Pitch {
 
   /** Boards along the edge, grandstands and firs behind them, the bank with the trail, and a wood
    * with cabins in it. */
-  private rim(): void {
-    this.boarded(EDGE);
+  private rim(rules: Rules): void {
+    this.boarded(EDGE, rules);
     const { scenery } = this.laid;
     const { n, each } = SEATS;
     let k = 0;
@@ -476,8 +458,9 @@ class Lake extends Pitch {
       const a = (i / HUTS.n) * Math.PI * 2 + 0.5;
       const [x, y] = [HUTS.x + Math.cos(a) * HUTS.r, HUTS.y + Math.sin(a) * HUTS.r];
       this.both(`icehut${i % ICEHUTS}`, x, y, a + Math.PI);
+      if (i % 2) continue;
       const [u, v] = [HUTS.x + Math.cos(a + 0.6) * 118, HUTS.y + Math.sin(a + 0.6) * 118];
-      this.both(i % 2 ? 'barrel-green' : 'crate', u, v, a);
+      this.both(i ? 'barrel-green' : 'crate', u, v, a);
     }
     for (let i = 0; i < CAMP.n; i++) {
       const a = (i / CAMP.n) * Math.PI * 2 + 0.9;
@@ -494,17 +477,12 @@ class Lake extends Pitch {
       this.both(`present${i % 4}`, x, y, a + 0.4);
     }
     this.both('sleigh', TREE.x + 60, TREE.y + TREE.sleigh, 0.3);
-    // a goal behind each dome, for snowmen; and behind the eye of whoever sets out from there with
-    // the phone held upright
-    const goal = (GOAL.deep * FROZEN['ice-goal']) / 2;
-    this.both('ice-goal', HOME.x + HOME.r + 200 + goal, 0, Math.PI);
     for (const [i, [x, y]] of TEAM.entries()) this.both(`snowman${i % SNOWMEN}`, x, y, Math.PI);
   }
 
-  /** Fireworks, ice that was pushed up, islands with firs, crates and barrels in rows. */
+  /** Fireworks, ice that was pushed up, islands with firs. */
   private sights(): void {
-    for (let i = 0; i < 9; i++) {
-      const [u, v] = [(i % 3) - 1, Math.floor(i / 3) - 1];
+    for (const [i, [u, v]] of FIVE.entries()) {
       const a = (dice(i, 6) - 0.5) * 0.5;
       this.both('fireworks', SHOW.x + u * SHOW.gap, SHOW.y + v * SHOW.gap, a);
     }
@@ -514,16 +492,10 @@ class Lake extends Pitch {
         this.both(`spikes${(i + k) % SPIKED}`, x + Math.cos(a) * 50, y + Math.sin(a) * 50, i + k);
       }
     for (const [k, [x, y, r]] of ISLES.entries())
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 5) * Math.PI * 2 + k;
-        const far = i === 5 ? 0 : r - 46;
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + k;
+        const far = r - 46;
         this.both(`fir${(i + k) % FIRS}`, x + Math.cos(a) * far, y + Math.sin(a) * far, i);
-      }
-    const l = ['crate', 'barrel-red', 'crate', 'present3', 'crate', 'barrel-green'];
-    for (const [k, [x, y]] of STACKS.entries())
-      for (const [i, name] of l.entries()) {
-        const [u, v] = [x - 46 + (i % 3) * 46, y - 22 + Math.floor(i / 3) * 44];
-        this.both(name, u, v, (dice(k, i) - 0.5) * 0.5);
       }
   }
 }
@@ -602,7 +574,8 @@ function beyond(): Beyond {
     }
     const wood = cloud(x / 470, y / 470, 5) + (dice(x / size, y / size, 6) - 0.5) * 0.08;
     if (far > 260 && wood > 0.5)
-      return [high + 1, own > 0.86 ? M.snow : own > 0.4 ? M.pine : M.pineDark];
+      // (no snow on single ones: as white specks in a dark wood they were the busiest thing on the lake)
+      return [high + 1, own > 0.8 ? M.pineLight : own > 0.2 ? M.pine : M.pineDark];
     return [high, cloud(x / 300, y / 300, 7) > 0.62 ? M.snowShade : M.snow];
   };
   return {
@@ -611,7 +584,7 @@ function beyond(): Beyond {
     eyes: 520,
     out: 9000,
     size,
-    haze: { from: 800, over: 6500, air: [0.84, 0.92, 0.99] },
+    haze: { from: 500, over: 4200, air: [0.84, 0.92, 0.99] },
     land,
     boxes: () => [],
   };

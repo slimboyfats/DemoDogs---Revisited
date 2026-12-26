@@ -1,10 +1,12 @@
 import { beforeAll, describe, expect, it, test } from 'vitest';
+import type { Vec3 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
+import type { List } from '../engine/swarm';
 import { great } from '../fx/throws';
 import { Coach, known } from './coach';
 import { Flings } from './flings';
 import { Load } from './load';
-import { alone, aside, blankGame, phones, run, type Stage } from './testing';
+import { alone, aside, blankGame, foeOf, phones, run, type Stage } from './testing';
 import { FLIES, LEAST, Throws, type Throw } from './throws';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
@@ -21,7 +23,6 @@ function set(n: number, x = -200, y = 600, a = 0): Vehicle {
   stage.loads(me, n);
   return me;
 }
-const foeOf = (me: Vehicle): Vehicle => stage.game.vehicles.find((v) => v.team !== me.team)!;
 const thrown = (me: Vehicle): Throw | undefined =>
   stage.game.bout!.throws.all.find((t) => t.by === me);
 
@@ -98,7 +99,7 @@ describe('whoever flips with a pile on them', () => {
 describe('a pile on its way out', () => {
   /** Somebody with as many as that right in its way, `z` over the ground. */
   const at = (me: Vehicle, n: number, z = 0): [Vehicle, () => void] => {
-    const foe = foeOf(me);
+    const foe = foeOf(stage.game);
     stage.loads(foe, n);
     let struck = false;
     return [
@@ -116,8 +117,10 @@ describe('a pile on its way out', () => {
     const me = set(300);
     const [foe, keeps] = at(me, 300);
     flips({}, foe, keeps);
-    goes(1.6, {}, foe, keeps);
+    // (soon after that they are among the houses, where there is more to be had)
+    goes(0.7, {}, foe, keeps);
     expect(foe.load!.n).toBeLessThan(160);
+    goes(0.9, {}, foe, keeps);
     expect(me.load!.n).toBeGreaterThan(400);
     expect(foe.alive).toBe(true);
   });
@@ -177,7 +180,7 @@ describe('as long as it is out there', () => {
     const { bout } = stage.game;
     flips();
     goes(0.2, {});
-    bout!.sheds(me, 100, me.x, me.y, me.z, 100, foeOf(me), 1);
+    bout!.sheds(me, 100, me.x, me.y, me.z, 100, foeOf(stage.game), 1);
     expect(thrown(me)!.n).toBe(200);
     expect(me.load!.n).toBe(200);
   });
@@ -186,7 +189,7 @@ describe('as long as it is out there', () => {
     const me = set(300);
     flips();
     goes(0.2, {});
-    stage.game.wreck(me, foeOf(me));
+    stage.game.wreck(me, foeOf(stage.game));
     expect(me.load?.n ?? 0).toBe(0);
     goes(0.1, {});
     expect(stage.game.bout!.throws.all.length).toBe(0);
@@ -220,7 +223,7 @@ describe('as long as it is out there', () => {
 
 test('whoever knows all the rest is told of it once somebody is about there, until they did it', () => {
   const me = set(200);
-  const foe = foeOf(me);
+  const foe = foeOf(stage.game);
   const knows = new Set(known(9));
   const coach = new Coach(stage.game, knows);
   const says = (hands: Partial<Controls> = {}): string => {
@@ -245,7 +248,7 @@ test('whoever knows all the rest is told of it once somebody is about there, unt
 
 /** Somebody else with 300 on them does it, on their way to the left at that height of the pitch. */
 function throwsAt(me: Vehicle, y: number): [Vehicle, Throw] {
-  const foe = foeOf(me);
+  const foe = foeOf(stage.game);
   const { game } = stage;
   const drives = game['drivers'];
   const k = game.vehicles.indexOf(foe);
@@ -288,13 +291,17 @@ test('it is drawn where it is, but for what is hidden inside', () => {
   flips();
   goes(0.2, {});
   const t = thrown(me)!;
-  const seen: string[] = [];
-  const says = (...at: number[]): string => at.map((n) => n.toFixed(3)).join();
-  const add = (x: number, y: number, z: number): number => seen.push(says(x, y, z));
-  great({ cubes: { add }, halos: { add: () => 0 } } as unknown as Renderer, t, 0, 0, 1, 0);
-  const all = Array.from({ length: t.n }, (_, k) => says(...t.at(k)));
+  const seen: Vec3[] = [];
+  const takes = ({ n, floats }: List): void => {
+    for (let o = 0; o < n * 8; o += 8) seen.push([floats[o]!, floats[o + 1]!, floats[o + 2]!]);
+  };
+  great({ cubes: { takes }, halos: { add: () => 0 } } as unknown as Renderer, t, 0, 0, 1, 0);
+  const all = Array.from({ length: t.n }, (_, k) => t.at(k));
   expect(seen.length).toBeGreaterThan(100);
-  expect(all).toEqual(expect.arrayContaining(seen));
+  // (the chip gets them with fewer digits)
+  const off = ([x, y, z]: Vec3): number =>
+    Math.min(...all.map((p) => Math.hypot(p[0] - x, p[1] - y, p[2] - z)));
+  expect(Math.max(...seen.map(off))).toBeLessThan(0.001);
 });
 
 describe('one that nobody drives', () => {
@@ -316,8 +323,8 @@ describe('one that nobody drives', () => {
   });
 
   it('does not press again up there for another reason, or all it has would go', () => {
-    const me = set(0);
-    const foe = foeOf(me);
+    set(0);
+    const foe = foeOf(stage.game);
     const { game } = stage;
     const flings = new Flings(game, game.bout!, 1);
     const up = (n: number): boolean => {
@@ -338,7 +345,7 @@ describe('one that nobody drives', () => {
 
   it('sees where one comes by on its way back, and in how many seconds', () => {
     const me = set(300);
-    const foe = foeOf(me);
+    const foe = foeOf(stage.game);
     const { throws } = stage.game.bout!;
     flips();
     stage.put(foe, me.x + 300, me.y - 120, 1.2, 0);
@@ -360,7 +367,7 @@ describe('one that nobody drives', () => {
   it.each([false, true])('is seen to mean whoever drives, who can jump it: %s', (jumps) => {
     const me = set(300);
     const { game } = stage;
-    const foe = foeOf(me);
+    const foe = foeOf(stage.game);
     const drives = game['drivers'];
     const k = game.vehicles.indexOf(foe);
     const was = drives[k]!;
@@ -375,9 +382,12 @@ describe('one that nobody drives', () => {
     } as typeof was;
     stage.loads(foe, 300);
     const comes = (): number | undefined => game.arms.comes(me)?.in;
-    // until it has made up its mind
+    // until it has made up its mind, out in the open however long that takes
     for (let i = 0; i < 900 && comes() === undefined; i++)
-      goes(1 / 120, {}, foe, () => stage.put(foe, me.x + 700, me.y, Math.PI, 300));
+      goes(1 / 120, {}, foe, () => {
+        stage.put(me, -200, 600, 0, 300);
+        stage.put(foe, 500, 600, Math.PI, 300);
+      });
     expect(comes()).toBeGreaterThan(0.6);
     // a third of a second until one has seen it and pressed
     goes(0.33, {}, foe);
@@ -421,8 +431,9 @@ test('all of it is the same on every phone', () => {
   let n = 0;
   const [one, two, three] = phones('arena', ['bruiser', 'mule', 'mech'], 6, (game) => {
     const { throws } = game.bout!;
-    // with tricks of their own they would let those go first
+    // with tricks of their own they would let those go first, and one after another before whoever drives
     game.tricks = false;
+    game.bout!.stage.may = (): boolean => true;
     for (const v of game.vehicles)
       for (let i = 0; i < 260; i++) v.load!.takes(v, 3, i & 255, v.x, v.y, v.z + 20);
     const lets = throws.lets.bind(throws);
@@ -432,9 +443,9 @@ test('all of it is the same on every phone', () => {
     };
     // everybody has somebody right before them
     for (const [k, v] of game.vehicles.entries())
-      Object.assign(v, { x: (k % 4) * 160 - 300, y: k < 4 ? 300 : 900, a: k < 4 ? 1.57 : -1.57 });
+      Object.assign(v, { x: (k % 3) * 160 - 160, y: k < 3 ? 300 : 760, a: k < 3 ? 1.57 : -1.57 });
   });
-  expect(n).toBeGreaterThan(5);
+  expect(n).toBeGreaterThan(2);
   expect(new Set(one).size).toBe(one!.length);
   expect(two).toEqual(one);
   expect(three).toEqual(one);

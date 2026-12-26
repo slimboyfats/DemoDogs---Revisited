@@ -23,38 +23,38 @@ const ROUND = { far: 0.17, flat: 0.55, long: 40, low: 14, under: 0.07 } as const
 const DOWN = { least: 62, words: 26, wide: 130 } as const;
 /** How much room it takes itself, to both sides and up. */
 const TAKES = { wide: 18, high: 36 } as const;
-/** How high what stands over somebody is, on the page. */
-const SIGN = 21;
-
 /** A place an arrow stands over, and how high up. */
 interface Place {
   readonly x: number;
   readonly y: number;
   readonly z: number;
   readonly high: number;
-  /** There is a sign over it already that says what they have: it stands over that. */
-  readonly signed?: boolean;
+  /** There is a sign over it that says it all: there is an arrow only while it is not in the picture. */
+  readonly told?: boolean;
+  /** Home of that side: the arrow has its colour, and is golden for all else. */
+  readonly side?: 0 | 1;
 }
 /** How many cubes on one's vehicle it takes for the way home to be shown. */
 const LOADED = 150;
+/** Once it has let go of somebody who makes off with the golden bone, as nobody gets to them any more
+ * (`Bone.calls`), it leaves them alone for so many seconds, or it goes to and fro between them and home. */
+const LETS = 3;
 /** Something great that comes rolling at one is told of so many seconds before it is there, and what
  * somebody has let go at one as many; and the sign for that blinks so many times a second. */
 const COMES = { from: 2.6, arms: 1.9, blinks: 5 } as const;
-/** Whoever has something to let go is shown the way to somebody: a cube on them is worth so many
- * blocks of the way there, and the one that is shown already so many more. */
-const LOOT = { cube: 1.6, most: 700, keeps: 350 } as const;
 
 /**
- * Shows where the things are that have to go on a mission, or where home is with what one carries:
- * an arrow over each that is in the picture, and while none is, one near its edge that points the
- * way there.
+ * Shows the one thing there is to go for now in an arena, or on a mission all the things that have to go:
+ * an arrow over each that is in the picture, and while none is, one near its edge that points the way
+ * there.
  */
 export class Goals {
-  private readonly tells = $('#tells');
+  private readonly words = [$('#tells'), $('#tip')];
   /** How much of the way down out of the way of words they are. */
   private clear = 0;
-  /** Whom the way to is shown. */
-  private mark: Vehicle | null = null;
+  /** Whoever has the golden bone and has been let go of, and until when that holds. */
+  private lost: Vehicle | null = null;
+  private till = 0;
 
   constructor(
     private readonly game: Game,
@@ -62,81 +62,55 @@ export class Goals {
     private readonly ink: Ink,
   ) {}
 
-  /** Home, for one that carries enough to go there. */
+  /** Home, for one that carries enough to go there, or the golden bone. */
   private get home(): Place | null {
     const { bout, me } = this.game;
     const home = bout?.home(me);
     if (!home || bout!.over || !me.alive || bout!.domed(me, me.x, me.y, 0)) return null;
-    if ((me.load?.n ?? 0) < LOADED) return null;
-    return { x: home.x, y: home.y, z: 0, high: home.r + 6 };
+    if ((me.load?.n ?? 0) < LOADED && bout!.bone?.holder !== me) return null;
+    return { x: home.x, y: home.y, z: 0, high: home.r + 6, side: me.team ? 1 : 0 };
   }
 
-  /** What everybody goes for now: the golden bone, on its way or there. */
+  /** What everybody goes for now: the golden bone or whoever of the others has it, or where there is a lot
+   * to be had. */
   private get prize(): Place | null {
     const { bout, me } = this.game;
     const p = bout?.gold;
-    return p && me.alive && !bout!.over ? { x: p.x, y: p.y, z: 0, high: p.top } : null;
+    if (!p || !me.alive || bout!.over) return null;
+    return { x: p.x, y: p.y, z: 0, high: p.top, told: p.told ?? false };
   }
 
-  /** Whoever gets away with what was on one's own vehicle, or with a piece of the planet at home. */
-  private get thief(): Place | null {
+  /** Whoever nobody gets to any more with the golden bone is let go of, for a while at the least. */
+  private lets(): void {
+    const { bout, time } = this.game;
+    const { calls = false, holder = null } = bout?.bone ?? {};
+    if (holder !== this.lost || time > this.till) this.lost = null;
+    if (!holder || calls) return;
+    this.lost = holder;
+    this.till = time + LETS;
+  }
+
+  /** The one thing there is to go for now, as more than one arrow say nothing: the golden bone while it is
+   * to be had, then home with all one has, then anything else. */
+  private get aim(): Place | null {
     const { bout, me } = this.game;
-    const v = me.alive && !bout?.over ? (bout?.robber ?? bout?.thief) : null;
-    return v
-      ? {
-          x: v.x,
-          y: v.y,
-          z: v.z,
-          high: Math.max(v.spec.hull.high, v.load!.box[3]) + 9,
-          signed: true,
-        }
-      : null;
-  }
-
-  /** Whoever of the others has a price on their head. */
-  private get wanted(): Place | null {
-    const { bout, me, vehicles } = this.game;
-    const v = vehicles[bout?.stakes.wanted?.who ?? -1];
-    if (!v?.alive || bout!.over || !bout!.foes(me, v) || bout!.housed(v, v.x, v.y)) return null;
-    return { x: v.x, y: v.y, z: v.z, high: Math.max(v.spec.hull.high, v.load!.box[3]) + 64 };
+    const { calls = false, holder = null } = bout?.bone ?? {};
+    if (holder === me || (calls && this.lost)) return this.home;
+    return calls ? this.prize : (this.home ?? this.prize);
   }
 
   /** What there is to go for now. */
   private get places(): Iterable<Place> {
     const { mission, bout } = this.game;
-    if (bout) return [this.home, this.thief, this.prize, this.wanted].filter((p) => p !== null);
+    if (bout) return this.aim ? [this.aim] : [];
     return mission?.task && !mission.over ? mission.targets(mission.task.tag) : [];
   }
 
   /** Where the one that points the way points to. */
-  private get lead(): { readonly x: number; readonly y: number } | null {
+  private get lead(): Pick<Place, 'x' | 'y' | 'side'> | null {
     const { mission, bout, me } = this.game;
-    if (bout)
-      return (
-        (bout.robber ? this.thief : null) ?? this.home ?? this.thief ?? this.prize ?? this.wanted
-      );
+    if (bout) return this.aim;
     return mission?.task && !mission.over && me.alive ? mission.lead(me) : null;
-  }
-
-  /** Somebody to let go at what one has, or to do one's trick to, while there is nobody before one's nose
-   * or in the picture. */
-  private loot(spot: Spot): Vehicle | null {
-    const { bout, me, vehicles } = this.game;
-    const was = this.mark;
-    this.mark = null;
-    if (!bout || bout.over || !me.alive || me.prey) return null;
-    if (!me.special && !bout.tricks.ready(me)) return null;
-    let least = Infinity;
-    for (const v of vehicles) {
-      if (!bout.foes(me, v) || !v.alive || v.safe > 0 || bout.housed(v, v.x, v.y)) continue;
-      const worth = Math.min(LOOT.most, v.load!.n * LOOT.cube) + (v === was ? LOOT.keeps : 0);
-      const far = Math.hypot(v.x - me.x, v.y - me.y) - worth;
-      if (far < least) [this.mark, least] = [v, far];
-    }
-    const { mark } = this;
-    if (!mark) return null;
-    const [u, t] = spot(mark.x, mark.y, mark.z);
-    return u > 0.05 && u < 0.95 && t > 0 && t < 1 ? null : mark;
   }
 
   /** What comes at whoever drives, if they do not see it: where it is. */
@@ -144,36 +118,47 @@ export class Goals {
     const { bout, me, time, arms } = this.game;
     if (!bout || !me.alive || bout.over || (time * COMES.blinks) % 1 > 0.7) return null;
     const [shot, rolls] = [arms.comes(me), bout.great?.comes(me)];
-    const it = shot && shot.in < COMES.arms ? shot : rolls && rolls.in < COMES.from ? rolls : null;
+    const great = rolls && rolls.in < COMES.from ? rolls : null;
+    const it = shot && shot.in < COMES.arms ? shot : (great ?? bout.bone?.comes(me));
     if (!it) return null;
     const [u, v] = spot(it.x, it.y, 60);
     return u > 0.04 && u < 0.96 && v > 0 && v < 1 ? null : it;
   }
 
   draw(w: number, h: number, spot: Spot): void {
+    this.lets();
     const danger = this.danger(spot);
     if (danger) this.points('beware', danger, w, h, spot);
     const { time, bout } = this.game;
-    const words = bout !== null && this.tells.childElementCount > 0;
+    const words = bout !== null && this.words.some((q) => q.firstChild !== null);
     this.clear += (Number(words) - this.clear) * 0.25;
     let n = 0;
     for (const t of this.places) {
       if (n === MOST) break;
       const [u, foot] = spot(t.x, t.y, t.z);
       if (u < 0.02 || u > 0.98 || foot < 0 || foot > 1.04) continue;
+      if (t.told) {
+        n++;
+        continue;
+      }
       const [, top] = spot(t.x, t.y, t.z + t.high + 5);
       const under = Math.abs(u - 0.5) * w < DOWN.wide ? this.clear * DOWN.words : 0;
-      const down = Math.max(top * h - (t.signed ? SIGN : 0), DOWN.least + under);
+      const down = Math.max(top * h, DOWN.least + under);
       // under what stands there, and not behind it
       const lies = this.tops.over(u * w, down, TAKES.wide, TAKES.high);
-      const y = (lies ? lies.bottom + TAKES.high : down) + Math.sin(time * 6 + n) * 4;
-      this.ink.arrow(bout ? 'over' : 'goal', u * w, y);
+      const free = lies ? lies.bottom + TAKES.high : down;
+      // over whoever is there already, as what they have is to be read, and so is what there is to be
+      // had: if there is no room for it, this one is there again a moment later
+      const y = bout ? this.tops.lifts(u * w, free, TAKES.wide, TAKES.high) : free;
       n++;
+      if (y < free && y < DOWN.least + under) continue;
+      if (this.tops.signed(u * w, y, TAKES.wide, TAKES.high)) continue;
+      const is = bout ? (`over${t.side ?? ''}` as const) : 'goal';
+      this.ink.arrow(is, u * w, y + Math.sin(time * 6 + n - 1) * 4);
     }
     if (n || danger) return;
     const { lead } = this;
-    const to = lead ?? this.loot(spot);
-    if (to) this.points(!lead ? 'loots' : bout ? 'way' : 'there', to, w, h, spot);
+    if (lead) this.points(bout ? `way${lead.side ?? ''}` : 'there', lead, w, h, spot);
   }
 
   /** Show the way to a place that is not in the picture. */

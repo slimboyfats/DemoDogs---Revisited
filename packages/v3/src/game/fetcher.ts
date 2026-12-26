@@ -20,7 +20,7 @@ import { Way } from './way';
  * the great thing in the middle. */
 type Goal =
   | {
-      readonly kind: 'home' | 'lot' | 'planet' | 'crate' | 'pad' | 'wonder';
+      readonly kind: 'home' | 'lot' | 'planet' | 'crate' | 'pad' | 'wonder' | 'bone';
       readonly x: number;
       readonly y: number;
     }
@@ -39,16 +39,21 @@ const WORK = {
   crate: { takes: 0.4, gets: 1 },
   pad: { takes: 0.4, gets: 1 },
   wonder: { takes: 0.5, gets: 0.6 },
+  bone: { takes: 0.3, gets: 1 },
 } as const;
 /** What another one is on its way to already is worth so much of it: only one gets it. */
 const TAKEN = 0.4;
 /** What somebody who drives, on its own side, is nearer to, and that near to, one leaves to them if
  * there is a lot in it: so much of it is left to go for. */
 const LEAVES = { near: 700, least: 70, much: 0.25 } as const;
-/** How much more one goes for whoever is after somebody who drives and is on its side; and for the
- * planet of the others if such a one is on the way there, so near to it already. Only one of them
- * comes along. */
-const HELPS = { foe: 1.4, planet: 1.5, near: 1300 } as const;
+/** How much more one goes for whoever is after somebody who drives and is on its side, and where rounds
+ * are easy to follow: that is what a mate is seen for there; and for the planet of the others if such a
+ * one is on the way there, so near to it already. Only one of them comes along. */
+const HELPS = { foe: 1.4, planet: 1.5, near: 1300, calm: 4 } as const;
+/** The golden bone is where all are to meet: what it is worth to a second one of a side that is on its way there;
+ * how much more one goes for somebody who is about to get it, and for whoever is after the one of its side that has
+ * it; and how many of a side are after whoever has it at a time, each next one so much less than the one before. */
+const BONE = { goes: 0.8, stops: 1.8, helps: 2.2, share: 0.6 } as const;
 /** How near to its own dome somebody has to be for those who guard that. */
 const GUARDS = 950;
 /** By how much one that has no idea is wrong about how long it takes to get to somebody. */
@@ -210,6 +215,8 @@ export class Fetcher implements Mind {
       crate: likes('crate'),
       pad: likes('pad'),
       wonder: likes('wonder'),
+      // all of them are after that
+      bone: this.is.likes.bone ?? 1,
     };
     this.next = own * 0.05;
   }
@@ -270,6 +277,7 @@ export class Fetcher implements Mind {
     const n = v.load!.n;
     if (n > this.had + TIRES.few || n < this.had) [this.had, this.at] = [n, 0];
     if (!goal || goal.kind === 'home' || goal.kind === 'foe' || goal.kind === 'wonder') return;
+    if (goal.kind === 'bone') return;
     const { x, y } = goal.kind === 'thing' ? goal.s : goal;
     const near = TIRES.near + (goal.kind === 'thing' ? goal.s.reach : 0);
     const by = Math.hypot(x - v.x, y - v.y) < near;
@@ -313,7 +321,9 @@ export class Fetcher implements Mind {
     if (!goal) return true;
     if (goal.kind === 'thing') return goal.s.gone;
     if (goal.kind === 'foe') return !goal.v.alive;
-    if (goal.kind === 'home') return !v.load?.n;
+    if (goal.kind === 'home') return !v.load?.n && this.bout.bone?.holder !== v;
+    // somebody has it, or it lies elsewhere
+    if (goal.kind === 'bone') return !this.bout.bone?.free;
     if (goal.kind === 'wonder') return !this.bout.great?.still(goal.x, goal.y);
     if (goal.kind === 'crate' && v.special) return true;
     return Math.hypot(goal.x - v.x, goal.y - v.y) < (goal.kind === 'lot' ? 20 : 30);
@@ -358,12 +368,13 @@ export class Fetcher implements Mind {
         goal.kind === 'home'
           ? 1
           : goal.kind === 'foe' && goal.v.driven
-            ? bout.evens.wants
+            ? bout.evens.wants(v, goal.v)
             : bout.evens.draws(v, x, y);
       const much =
         fair *
         draws *
         (SHARED.has(goal.kind) ? left(x, y, cubes) : 1) *
+        (goal.kind === 'bone' && bout.thieves.taken(this.own, x, y, ours) ? BONE.goes : 1) *
         (this.same(goal) ? THINKS.keeps : 1);
       if (much > most) [best, most] = [goal, much];
     };
@@ -371,6 +382,11 @@ export class Fetcher implements Mind {
     const room = v.load?.room ?? 0;
 
     const home = bout.home(v);
+    const { bone } = bout;
+    const gold = bone?.offers(v);
+    if (gold) weigh({ kind: 'bone', x: gold.x, y: gold.y }, gold.x, gold.y, gold.cubes);
+    // whoever has that has nothing else to do
+    if (home && bone?.holder === v) return { kind: 'home', x: home.x, y: home.y };
     if (home && n > 6) {
       const off = far(home.x, home.y);
       // time to be off if it is to count at all
@@ -396,22 +412,30 @@ export class Fetcher implements Mind {
       if (far(o.x, o.y) > SEES.foe || bout.housed(o, o.x, o.y, -20)) continue;
       if (this.bored?.v === o && game.time < this.bored.until) continue;
       const has = o.load?.n ?? 0;
-      const by = armed ? HUNTS.armed : flat ? 1 : HUNTS.bare;
-      const alone = pow(HUNTS.share, bout.thieves.after(this.own, o));
+      const holds = bone?.holder === o;
+      // (one that nobody drives is slower with the bone on, so whoever goes for it gets there as they are)
+      const by = armed ? HUNTS.armed : flat || (holds && !o.driven) ? 1 : HUNTS.bare;
+      const alone = pow(holds ? BONE.share : HUNTS.share, bout.thieves.after(this.own, o));
       const much =
         (Math.min(room, has) + WORTH.foe + bout.stakes.draws(game.who(o))) *
-        bout.thieves.worth(o, game.time, bout.teams);
+          bout.thieves.worth(o, game.time, bout.teams) +
+        (bone?.draws(o) ?? 0);
       const wants =
         bout.evens.hunts(o) *
         bout.finish.hunts *
         (bout.teams ? 1 : ALONE) *
         (hot ? TWISTED.foe : 1);
-      let more = bout.evens.shows(o) * (game.feud?.wants(v, o) ?? 1);
-      if (robs && has === richest) more *= 1 + robs;
-      if (guards && home && Math.hypot(o.x - home.x, o.y - home.y) < GUARDS) more *= 1 + guards;
       // whoever is after one of ours that somebody drives
       const on = o.driven ? null : bout.thieves.of(game.vehicles.indexOf(o));
-      if (on && mates.some((p) => p === on)) more *= HELPS.foe;
+      const helps = on !== null && mates.some((p) => p === on);
+      let more = game.feud?.wants(v, o) ?? 1;
+      if (helps && game.calms) more *= HELPS.calm;
+      // (whoever has the bone is gone for wherever that is)
+      else more *= (holds ? 1 : bout.evens.shows(o)) * (helps ? HELPS.foe : 1);
+      if (on && on === bone?.holder && !bout.foes(v, bone.holder)) more *= BONE.helps;
+      if (bone?.seeks(o)) more *= BONE.stops;
+      if (robs && has === richest) more *= 1 + robs;
+      if (guards && home && Math.hypot(o.x - home.x, o.y - home.y) < GUARDS) more *= 1 + guards;
       weigh({ kind: 'foe', v: o }, o.x, o.y, much * by * alone * wants * more);
     }
     if (!v.special) {
@@ -428,12 +452,14 @@ export class Fetcher implements Mind {
       const { hold, launches } = s.model.kind;
       if (hold === 'none' || launches === 'row' || bout.rim(s)) return;
       // what those are worth they say themselves
-      if (launches === 'shot' || launches === 'helm') return;
+      if (launches === 'shot' || launches === 'helm' || launches === 'herd') return;
+      // and what does not give way to them now is a rock
+      if (launches === 'one' && !bout.stage.yields(v, launches)) return;
       const h = bout.home(v);
       if (h && Math.hypot(s.x - h.x, s.y - h.y) < h.r) return;
       weigh({ kind: 'thing', s }, s.x, s.y, Math.min(room, scrap.worth(s)));
     });
-    const offer = bout.great?.offers(v);
+    const offer = bout.stage.offers(v);
     if (offer) {
       const { x, y, cubes, lit } = offer;
       weigh({ kind: lit ? 'lot' : 'wonder', x, y }, x, y, Math.min(room, cubes));
@@ -505,7 +531,9 @@ export class Fetcher implements Mind {
     if (goal.kind === 'foe') {
       const { v: o } = goal;
       const t = Math.min(1.1, (Math.hypot(o.x - v.x, o.y - v.y) / 520) * this.wrong);
-      [x, y] = [o.x + o.vx * t, o.y + o.vy * t];
+      const { bone } = this.bout;
+      const cuts = bone?.holder === o ? bone.cuts(v) : null;
+      [x, y] = cuts ? [cuts.x, cuts.y] : [o.x + o.vx * t, o.y + o.vy * t];
     }
     const off = Math.hypot(x - v.x, y - v.y);
     if (this.runs(v, goal, off))
@@ -535,7 +563,15 @@ export class Fetcher implements Mind {
   private tries(v: Vehicle, on: Sight): boolean {
     const { tricks } = this.bout;
     if (!tricks.ready(v) || this.bout.housed(v, v.x, v.y) || !tricks.apt(v, 1)) return false;
-    return this.game.roll() < on.dt * SEIZES;
+    return this.game.roll() < on.dt * SEIZES && this.lets(v);
+  }
+
+  /** Whether it is its turn to let something go before the eyes of whoever drives: then it does. */
+  private lets(v: Vehicle): boolean {
+    const { stage } = this.bout;
+    if (!stage.may(v, v.prey)) return false;
+    stage.lets(v, v.prey);
+    return true;
   }
 
   /** Whether now is the time for what it has out of a black crate. */
@@ -548,6 +584,7 @@ export class Fetcher implements Mind {
     if (goes || game.time < this.ready) return false;
     // nobody keeps one for ever
     if (!this.time(v, kind) && game.roll() > on.dt * 0.03) return false;
+    if (!this.lets(v)) return false;
     const waits = bout.twists.armed ? TWISTED.waits : bout.evens.waits(v);
     this.ready = game.time + (WAITS.least + game.roll() * WAITS.more) * waits;
     return !bout.housed(v, v.x, v.y);

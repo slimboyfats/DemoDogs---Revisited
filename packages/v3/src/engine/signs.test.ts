@@ -8,8 +8,8 @@ function chip(width: number, height: number): { gl: WebGL2RenderingContext; sent
     canvas: { width, height },
     getProgramParameter: () => true,
     getExtension: () => null,
-    bufferSubData: (_: number, at: number, l: Float32Array, from: number, n: number): void => {
-      expect([at, from]).toEqual([0, 0]);
+    bufferData: (_: number, l: Float32Array, how: unknown, from: number, n: number): void => {
+      expect(from).toBe(0);
       sent.push(l.slice(0, n));
     },
   };

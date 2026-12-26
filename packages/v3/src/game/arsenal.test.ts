@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Arm } from '../models/pickups';
 import { HOLDS } from './arms';
-import { alone, aside, type Stage } from './testing';
+import { alone, aside, foeOf, type Stage } from './testing';
 import { idle, type Controls, type Vehicle } from './vehicle';
 
 /** A bomb out of the plane: where it comes down, and for how long it has fallen. */
@@ -307,7 +307,7 @@ describe('a ram', () => {
   const rams = (speed: number): readonly [lost: number, got: number] => {
     const stage = alone('bruiser');
     const { me, game } = stage;
-    const foe = game.vehicles.find((v) => game.foes(me, v))!;
+    const foe = foeOf(game);
     stage.loads(foe, 600);
     stage.put(me, 0, 700, 0, speed);
     for (let i = 0; i < 260; i++) {
@@ -333,7 +333,7 @@ describe('a ram', () => {
   it('is all it takes: whoever only stays close behind somebody has nothing', () => {
     const stage = alone('bruiser');
     const { me, game } = stage;
-    const foe = game.vehicles.find((v) => game.foes(me, v))!;
+    const foe = foeOf(game);
     stage.loads(foe, 500);
     for (let i = 0; i < 240; i++) {
       for (const [k, v] of game.vehicles.entries()) if (v !== me && v !== foe) aside(v, k);
@@ -382,6 +382,26 @@ describe('who has just been struck', () => {
     foe.safe = 0;
     bout.rammed(me, foe, foe.x - 20, foe.y, 10, 500, [500, 0]);
     expect(range.left).toBeLessThan(had * 0.7);
+  });
+
+  it('is so as well who is far behind, and loses less by it', () => {
+    const { stage, foe } = new Range(null, 90);
+    const { game, me } = stage;
+    const bout = game.bout!;
+    /** What part of all they carry a blow costs whoever drives, and whether they are left alone in a while. */
+    const struck = (robs: number): readonly [part: number, safe: boolean] => {
+      vi.spyOn(bout.evens, 'robs').mockReturnValue(robs);
+      stage.loads(me, 600);
+      me.safe = 0;
+      const had = me.load!.n;
+      bout.hits(me, foe, { part: 0.5, least: 0, hard: 200, spoils: 0 }, me.x, me.y, 20);
+      const part = 1 - me.load!.n / had;
+      stage.goes(1, () => ({}));
+      return [part, me.safe > 0];
+    };
+    const [even, behind] = [struck(1), struck(0.35)];
+    expect(behind[0]).toBeLessThan(even[0] * 0.5);
+    expect([even[1], behind[1]]).toEqual([true, true]);
   });
 });
 

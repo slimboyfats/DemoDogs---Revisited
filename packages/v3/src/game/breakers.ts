@@ -67,6 +67,7 @@ const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(
  * down, and some time later the next one comes up through the ice where it lay.
  */
 export class Breakers implements Wonder {
+  readonly deed = 'sail';
   readonly tips = ['Drive into the ship: it is yours to steer'] as const;
   readonly rain = null;
   readonly all: readonly Ship[];

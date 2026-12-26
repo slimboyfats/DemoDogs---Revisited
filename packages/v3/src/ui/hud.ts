@@ -1,10 +1,11 @@
 import type { Button } from '../input/hands';
 import { TEAMS, type Bout } from '../game/bout';
 import { GARAGE } from '../game/garage';
-import { CALLED, HOLDS, LASTS, NEXT } from '../game/arms';
+import { CALLED, finds, HOLDS, LASTS, NEXT } from '../game/arms';
 import type { Coach } from '../game/coach';
 import type { Game, News } from '../game/game';
 import type { Mission } from '../game/mission';
+import type { Vehicle } from '../game/vehicle';
 import type { Spot } from '../game/view';
 import { SIGNS, type Arm } from '../models/pickups';
 import { ROWS, type Kind } from '../tricks/table';
@@ -12,6 +13,7 @@ import { Clear } from './clear';
 import { $, again, blocks, el, HEART, moves, says, shows, sign } from './dom';
 import { Goals } from './goals';
 import type { Ink } from './ink';
+import { Lines } from './lines';
 import { worldOf } from '../world/worlds';
 import { chartOf, NAVY, TrackMap, type Dot } from './map';
 import { Radar } from './radar';
@@ -26,6 +28,10 @@ const UP = 'M12 2 3 11h5v5h8v-5h5zM8 18h8v4H8z';
 const THROW = 'M10 5h12v12H10zM3 6h5v2H3zM1 10h7v2H1zM3 14h5v2H3z';
 /** What it does in an arena, and the sign for that. */
 const DOES = { '': MINE, JUMP: UP, SLAM: UP, FLIP: OVER, THROW, FIRE: MINE, LEAP: UP } as const;
+/** So long the button for them says that there is somebody, once there was: one drives past many. */
+const AIMS = 0.4;
+/** And so near somebody has to be to what goes out all about one. */
+const NEAR = 280;
 /** Of which weapons it is said how many there are left. */
 const COUNTED: ReadonlySet<Arm> = new Set(['saw', 'salvo', 'glove', 'missile', 'hook', 'wave']);
 /** The time to jump over what somebody has let go: so soon it is there, and no sooner than that, where
@@ -44,7 +50,7 @@ const TIPS = [
   'Close behind someone your boost fills fast',
   'Blow someone up: you get a rocket and boost',
   'Hurt? A green crate puts you back together',
-  'A black crate with a gold rim holds a special weapon',
+  'A black crate with a violet rim holds a special weapon',
 ] as const;
 /** And of these on a mission. */
 const HINTS = [
@@ -97,8 +103,11 @@ export class Hud {
   /** Until when big news is to be read, and what is told after it. */
   private loud = -1;
   private waits: News | null = null;
-  /** What the button for rockets has on it. */
+  /** What is told in an arena where rounds are easy to follow. */
+  private readonly lines: Lines;
+  /** What the button for rockets has on it, and what it was called on there in this round. */
   private rocket?: string;
+  private readonly told = new Set<string>();
   /** Whether they have keys and a mouse, and no thumbs on the glass. */
   private readonly keys = matchMedia('(hover: hover) and (pointer: fine)');
 
@@ -113,6 +122,7 @@ export class Hud {
     private readonly raced: () => number = () => 0,
   ) {
     addEventListener('resize', () => (this.size = { w: innerWidth, h: innerHeight }));
+    this.lines = new Lines((v) => game.called(v));
     this.charts();
     this.goals = new Goals(game, this.tops, ink);
     this.round = new Round(game, this.tops, ink);
@@ -205,9 +215,11 @@ export class Hud {
     const { big } = this.buttons;
     big.dataset['arm'] = now;
     const own = ROWS.get(now);
-    // what it is called stands beside it for a moment
+    // what it is called stands beside it for a moment: once a round, where that is easy to follow
     const name = big.querySelector('em')!;
-    name.textContent = now && this.game.bout ? (own?.called ?? CALLED[now as Arm]) : '';
+    const says = now && this.game.bout && !(this.game.calms && this.told.has(now));
+    name.textContent = says ? (own?.called ?? CALLED[now as Arm]) : '';
+    this.told.add(now);
     again(name, 'new');
     const [box, path] = [big.querySelector('svg')!, big.querySelector('path')!];
     this.rocket ??= path.getAttribute('d')!;
@@ -223,6 +235,19 @@ export class Hud {
   private readonly apt = shows<boolean>((is) => {
     this.buttons.big.classList.toggle('now', is);
   });
+  /** Whether what is on it finds somebody, and when it last did: its ring is calm else. */
+  private readonly aims = shows<boolean>((is) => {
+    this.buttons.big.classList.toggle('aims', is);
+  });
+  private aimed = -Infinity;
+
+  /** Whether somebody is where a wave or a ball gets to: those are for all about one. */
+  private near(): boolean {
+    const { bout, me, vehicles } = this.game;
+    return vehicles.some(
+      (v) => v.alive && !!bout?.foes(me, v) && Math.hypot(v.x - me.x, v.y - me.y) < NEAR,
+    );
+  }
   private readonly mines = shows<number>((n) => {
     this.pips('mine', n);
     this.buttons.mine.hidden = !n;
@@ -272,15 +297,26 @@ export class Hud {
 
   /** What was there to say goes on the screen. */
   say(news: News[]): void {
-    const { race, over, bout } = this.game;
+    const { race, over, bout, calms, time } = this.game;
     // who is racing has it at the top of the picture, clear of the road and their own vehicle
     const races = race.clock > 1 && over === null;
+    if (calms && bout && races) {
+      // the last seconds are counted beside all else
+      const counts = news.filter((n) => n.big === true && n.text.length < 3);
+      const now = this.lines.takes(
+        news.splice(0).filter((n) => !counts.includes(n)),
+        time,
+      );
+      for (const one of now ? [...counts, now] : counts) this.tell(one);
+      return;
+    }
     if (this.waits && !this.hush) {
       news.unshift(this.waits);
       this.waits = null;
     }
     for (const one of news.splice(0)) {
-      const { text, tone, big } = one;
+      const { text, tone, big, extra } = one;
+      if (extra && calms && bout) continue;
       if (big && !races) {
         const long = text.length > 8 ? 'long line' : text.length > 3 ? 'long' : '';
         const s = el('span', text, `${tone ?? ''} ${long}`);
@@ -295,37 +331,62 @@ export class Hud {
         this.waits = one;
         continue;
       }
-      // the same thing once more while it still stands there is counted, not said again
-      const same = [...this.tells.children].find((d) => (d as HTMLElement).dataset.says === text);
-      const n = same ? Number((same as HTMLElement).dataset.times) + 1 : 1;
-      same?.remove();
-      const d = el('div', n > 1 ? `${text} \u00d7${n}` : text, `${tone ?? ''} ${big ? 'big' : ''}`);
-      // the last seconds are counted in great figures
-      const counts = big === true && text.length < 3;
-      d.classList.toggle('count', counts);
-      if (big && !counts && bout) this.loud = this.game.time + LOUD;
-      Object.assign(d.dataset, { says: text, times: String(n) });
-      // big news takes the place of the big news before it
-      if (big) for (const old of this.tells.querySelectorAll('.big')) old.remove();
-      d.addEventListener('animationend', () => d.remove());
-      this.tells.append(d);
-      // the oldest go first, big news last of all
-      const most = bout ? TELLS.arena : TELLS.race;
-      while (this.tells.children.length > most)
-        (this.tells.querySelector(':not(.big)') ?? this.tells.firstElementChild!).remove();
+      this.tell(one);
     }
+  }
+
+  /** It stands at the top of the picture for a while. */
+  private tell({ text, tone, big = false, who }: News): void {
+    const { bout, calms, time } = this.game;
+    // the same thing once more while it still stands there is counted, not said again
+    const same = [...this.tells.children].find((d) => (d as HTMLElement).dataset.says === text);
+    const n = same ? Number((same as HTMLElement).dataset.times) + 1 : 1;
+    same?.remove();
+    const d = el('div', n > 1 ? `${text} \u00d7${n}` : text, `${tone ?? ''} ${big ? 'big' : ''}`);
+    if (who && calms) this.names(d, who);
+    // the last seconds are counted in great figures
+    const counts = big && text.length < 3;
+    d.classList.toggle('count', counts);
+    if (big && !counts && bout) this.loud = time + LOUD;
+    Object.assign(d.dataset, { says: text, times: String(n) });
+    // one line at a time, where rounds are easy to follow, beside the count
+    if (calms && bout) this.tells.querySelector(counts ? '.count' : ':not(.count)')?.remove();
+    // big news takes the place of the big news before it
+    else if (big) for (const old of this.tells.querySelectorAll('.big')) old.remove();
+    d.addEventListener('animationend', () => d.remove());
+    this.tells.append(d);
+    // the oldest go first, big news last of all
+    const most = bout ? TELLS.arena : TELLS.race;
+    while (this.tells.children.length > most)
+      (this.tells.querySelector(':not(.big)') ?? this.tells.firstElementChild!).remove();
+  }
+
+  /** Whoever is named in a line stands there in the colour of their side, and the rest of it in white. */
+  private names(line: HTMLElement, who: Vehicle): void {
+    const { game } = this;
+    const name = game.called(who);
+    const [before = '', after] = line.textContent.split(name);
+    if (!game.bout?.teams || after === undefined) return;
+    const b = el('b', name);
+    b.style.color = TEAMS[who.team]!.color;
+    line.className = '';
+    line.replaceChildren(before, b, after);
   }
 
   clear(): void {
     this.shout.replaceChildren();
     this.tells.replaceChildren();
+    this.lines.clear();
+    this.told.clear();
     this.waits = null;
     this.loud = -1;
   }
 
-  /** Whether big news is being read. */
+  /** Whether big news is being read, or anything at all, where there is to be one thing at a time. */
   private get hush(): boolean {
-    const left = this.loud - this.game.time;
+    const { calms, bout, time } = this.game;
+    if (calms && bout) return this.lines.stands(time);
+    const left = this.loud - time;
     return left > 0 && left <= LOUD;
   }
 
@@ -400,11 +461,14 @@ export class Hud {
       const hops = !me.taken && me.hops > 0 && bout.tricks.jumps(me);
       const again = me.flying && hops;
       const slams = game.world.air.slams || me.springs;
+      const leaps = hops && !again && (bout.great?.overhead?.(me) ?? false);
       this.hops(me.alive && (does !== null || hops));
-      this.strong(does !== null || (again && !slams && me.strong));
+      this.strong(does !== null || leaps || (again && !slams && me.strong));
       const over = bout.throws.may(me) ? 'THROW' : 'FLIP';
-      this.wheels(does ?? (!again ? 'JUMP' : slams ? 'SLAM' : over));
-      const comes = me.alive && !me.flying && !bout.over ? game.arms.comes(me) : null;
+      const up = leaps ? 'LEAP' : 'JUMP';
+      this.wheels(does ?? (!again ? up : slams ? 'SLAM' : over));
+      const comes =
+        me.alive && !me.flying && !bout.over ? (game.arms.comes(me) ?? bout.bone?.comes(me)) : null;
       const soon = comes ? comes.in / game.world.air.slow : Infinity;
       this.now(soon < JUMPS.from && soon > JUMPS.to);
     } else {
@@ -430,6 +494,8 @@ export class Hud {
     }
     this.charges(own !== null && !bout!.tricks.ready(me));
     this.apt(own !== null && bout!.tricks.ready(me) && bout!.tricks.apt(me));
+    if (me.prey || (arm && finds(arm) === undefined && this.near())) this.aimed = game.time;
+    this.aims(Math.abs(game.time - this.aimed) < AIMS);
     buttons.fire.classList.toggle('gone', !me.has(me.spec.gun.part));
     const none = !arm && !own;
     buttons.big.classList.toggle('gone', none && (!me.has(me.spec.big.part) || !me.rockets));
@@ -456,9 +522,9 @@ export class Hud {
         const r = 4.6 + 2.6 * Math.min(1, bout.score(k) / PLANETS);
         yield { x, y, r, color: TEAMS[k]!.color, edge: '#fff' };
       }
-    const { gold } = bout;
+    const { gold, bone } = bout;
     // it beats, so that nobody has to look for it
-    if (gold)
+    if (gold && !bone?.calls)
       yield {
         x: gold.x,
         y: gold.y,
@@ -471,19 +537,26 @@ export class Hud {
       if (!v.alive || v === me) continue;
       const color = bout.teams ? TEAMS[v.team]!.color : GARAGE[v.name].color;
       // the more one has, the bigger it is
-      const r = 1.9 + 2 * Math.min(1, (v.load?.n ?? 0) / PILES);
+      const r = 2.5 + 1.7 * Math.min(1, (v.load?.n ?? 0) / PILES);
       if (bout.stakes.price(this.game.who(v)))
         yield { x: v.x, y: v.y, r: r + 2.2 + Math.sin(time * 7), color: GOLD, edge: NAVY };
-      yield { x: v.x, y: v.y, r, color, edge: v.driven ? '#fff' : NAVY };
+      const friend = v.team === me.team;
+      yield { x: v.x, y: v.y, r, color, edge: friend || v.driven ? '#fff' : NAVY, friend };
     }
     yield { x: me.x, y: me.y, r: 3.6, color: '#fff', edge: NAVY, a: me.a };
+    // over whoever has it, or by itself
+    if (bone?.out) {
+      const r = 6.6 + 0.7 * Math.sin(time * 7);
+      yield { x: bone.x, y: bone.y, r, color: GOLD, edge: NAVY, bone: true };
+    }
   }
 
   /** The great thing of an arena, while it stands there, or all there are of it; what goes next; and
    * where it is as it is loose. */
   private *wonders({ great, teams }: Bout): Generator<Dot> {
     const { vehicles, me, time } = this.game;
-    for (const { x, y, r, whose, does } of great?.marks() ?? []) {
+    for (const { x, y, r, whose, does, told } of great?.marks() ?? []) {
+      if (told) continue;
       if (does === 'waits') yield { x, y, r, color: '#fff', edge: NAVY, round: true };
       else if (does === 'stands') yield { x, y, r, color: ROCK, edge: NAVY };
       else if (does === 'gold') yield { x, y, r, color: GOLD, edge: NAVY };

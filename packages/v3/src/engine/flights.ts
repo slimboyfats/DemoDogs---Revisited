@@ -1,3 +1,4 @@
+import { corners, type Program } from './gl';
 import { linear, materialOf, M } from './materials';
 import { CUBE_SUN_VS, CUBE_VS, CUBED } from './shaders';
 import { SEEN } from './swarm';
@@ -174,7 +175,7 @@ export class Flights {
     const { gl } = this;
     const vao = gl.createVertexArray();
     const buffer = gl.createBuffer();
-    gl.bindVertexArray(vao);
+    corners(gl, vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, of.most * FLOWN.SIZE * 4, gl.DYNAMIC_DRAW);
     for (let k = 0; k < 6; k++) {
@@ -192,17 +193,15 @@ export class Flights {
     }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, SEEN, gl.STATIC_DRAW);
-    gl.bindVertexArray(null);
     return { vao, buffer, knows: 0 };
   }
 
-  /** Draw them all; `now`: where the shader wants to be told the time. */
-  draw(now: WebGLUniformLocation | null): void {
+  /** Draw them all with a program that is at work, and that is told what o'clock it is for them. */
+  draw(p: Program): void {
     const { gl, of, n } = this;
     if (!of || !n) return;
-    gl.uniform1f(now, of.now);
-    gl.bindVertexArray(this.on[this.turn]!.vao);
+    p.one('u_now', of.now);
+    corners(gl, this.on[this.turn]!.vao);
     gl.drawElementsInstanced(gl.TRIANGLES, SEEN.length, gl.UNSIGNED_BYTE, 0, n);
-    gl.bindVertexArray(null);
   }
 }

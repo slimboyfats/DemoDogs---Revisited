@@ -1,8 +1,8 @@
 import type { Area } from './area';
 import { facing, lit, stretches, TOPS } from './facing';
-import { bind, shows, texture, type Program } from './gl';
+import { bind, corners, shows, texture, type Program } from './gl';
 import type { Mat4, Vec3 } from './math';
-import { PASS, type Handle, type Store } from './store';
+import { PASS, RUN, type Handle, type Page, type Store } from './store';
 
 /** Whoever takes a mesh to draw, where `m` puts it. One that stands upright may lean over by `lx`,
  * `ly` for each block it is high, its foot staying where it is. */
@@ -10,45 +10,26 @@ export interface Brush {
   draw(h: Handle, m: Mat4, lx?: number, ly?: number): void;
 }
 
-/** The browser's way to take many draws in one call, where it has one. */
-export interface Many {
-  multiDrawElementsInstancedWEBGL(
-    mode: number,
-    counts: Int32Array,
-    countsAt: number,
-    type: number,
-    offsets: Int32Array,
-    offsetsAt: number,
-    instances: Int32Array,
-    instancesAt: number,
-    draws: number,
-  ): void;
-}
-
 /** Numbers to a thing that is drawn: three rows of its matrix, and one of its own. */
 const FLOATS = 16;
-/** Points across the table of things, rows at its head for where each draw's things begin. The
- * shaders count on both. */
-const WIDE = 1024;
-const HEAD = 2;
-const DRAWS = WIDE * HEAD;
+/** Points across the table that goes to the chip, how many things there are to a row of it, and in the
+ * rows after those how many runs of rectangles, whose thing's number is times so much in what is told
+ * of them. The shaders (`TAKEN` in shaders.ts) count on all of it. It goes over by whole rows, so short
+ * ones have less in them that is nothing. */
+export const WIDE = 256;
+export const THINGS = WIDE / 4;
+const RUNS = WIDE * 2;
+export const WHOSE = 64;
+/** So many things or runs are plenty for one table. */
+const PLENTY = 4096;
 
 /** The mark of what has a hole cut into it, beside the passes it is seen in. */
 export const CUT = 128;
 /** And of one that is under the ice, or a part of it: that is seen through it, and never in it. */
 export const SUNK = 1024;
-/** And of one far off that moves by itself: that cannot be put together out of the last pictures. */
-export const ROAMS = 2048;
-/** And of one near by that moves at times, but not now: that can. */
-export const SITS = 4096;
 /** All six sides of a block, and the top alone, as `facing` has them. */
 export const SIDES = { all: 63, top: TOPS, rest: 63 - TOPS } as const;
 
-/** One more call costs as much as so many rectangles that need not have been drawn. */
-const WORTH = 120;
-/** Things of one mesh with fewer rectangles than this in all are drawn together, whichever way each
- * of them is turned. */
-const SPLIT = 400;
 /** So many things of one mesh are put in order one by one, more of them all at once. */
 const FEW = 12;
 /** More things than there ever are. */
@@ -56,18 +37,16 @@ const ROOMY = 1 << 20;
 /** And more steps than there are between the nearest of them and the furthest, a page of its own to
  * each lot of so many. */
 const PAGED = 1 << 23;
-/** The mark of one that is laid down already. */
-const DONE = 255;
 
 /** What is told of a thing of which nothing is told. */
 export const PLAIN = [1, 1, 1, 0] as const;
 
-/** A run of draws out of one page. */
-export interface Run {
-  readonly quadTex: WebGLTexture;
-  readonly faceTex: WebGLTexture;
+/** One call: so many runs of rectangles out of one page, none of them longer than the longest. */
+export interface Call {
+  readonly page: Page;
   readonly first: number;
   n: number;
+  long: number;
 }
 
 /** Where a pass is looked at from: the eye's place, or, `far`, only which way it is; `both`: from
@@ -120,6 +99,11 @@ const nearer = (a: Handle, b: Handle): number => a.order - b.order || a.near - b
 /**
  * Things put together to be drawn: handed over one by one, then picked for each pass, each mesh's
  * one after another, and sent to the graphics chip as one table with a few calls to go with it.
+ *
+ * What a pass draws is cut up into runs of at most `RUN` rectangles, each out of one thing, and all of
+ * them that lie on a page are drawn by one plain call. What takes a phone long is to be told of one
+ * thing after another, not what there is to draw of them; and `WEBGL_multi_draw` does tell it so, as that
+ * is nothing but a loop in the browser.
  */
 export class Batch implements Brush {
   /** Which passes what is handed over now may be seen in. */
@@ -128,8 +112,11 @@ export class Batch implements Brush {
   readonly own = new Float32Array([1, 1, 1, 0]);
   readonly tally: Tally = { rectangles: 0, calls: 0 };
 
-  count = 0;
+  /** All that are in the table by now, and the first of those handed over since the last `clear`. */
+  private count = 0;
+  private begin = 0;
   private room = 512;
+  /** The table as it goes to the chip: a thing's own number is its place in there. */
   private things = new Float32Array(this.room * FLOATS);
   /** Its middle and how far it reaches from there. */
   private middles = new Float32Array(this.room * 4);
@@ -139,21 +126,16 @@ export class Batch implements Brush {
   private near = new Float32Array(this.room);
   private mays = new Uint16Array(this.room);
   private seen = new Uint16Array(this.room);
-  /** Of one mesh, those that a pass takes in, and which sides each of them shows. */
-  private taken = new Int32Array(this.room);
-  private shows = new Uint8Array(this.room);
   private keys = new Float64Array(this.room);
   private readonly used: Handle[] = [];
   private readonly other: Handle[] = [];
-  // the table as it goes to the chip, and the draws of all the passes
-  private table = new Float32Array(WIDE * 4 * (HEAD + 4));
+  /** The runs of all the passes: the first rectangle of each, and how many there are and whose. */
+  private runs = new Float32Array(RUNS * 2);
+  private picked = 0;
+  /** Where in the table they begin. */
+  private base = 0;
   private readonly tables: { tex: WebGLTexture; rows: number }[] = [];
   private turn = 0;
-  private laid = 0;
-  private draws = 0;
-  private readonly counts = new Int32Array(DRAWS);
-  private readonly offsets = new Int32Array(DRAWS);
-  private readonly instances = new Int32Array(DRAWS);
   private readonly stretch = new Int32Array(8);
   /** Level ground, all of it the same mesh: the rows of the table for so many squares of it, as they
    * go there. */
@@ -164,7 +146,6 @@ export class Batch implements Brush {
   constructor(
     private readonly gl: WebGL2RenderingContext,
     private readonly store: Store,
-    private readonly many: Many | null,
     /** Which of the batches that are put together at a time it is. */
     private readonly id: 0 | 1,
   ) {
@@ -176,9 +157,9 @@ export class Batch implements Brush {
     return this.tables[this.turn]!.tex;
   }
 
-  /** Whether there is hardly any room left for more draws: time to send what there is. */
+  /** Whether there is enough in it by now: time to send what there is. */
   get full(): boolean {
-    return this.draws > DRAWS / 2;
+    return this.count > PLENTY || this.picked > PLENTY;
   }
 
   draw(h: Handle, m: Mat4, lx = 0, ly = 0): void {
@@ -257,17 +238,15 @@ export class Batch implements Brush {
     return true;
   }
 
-  /** The draw of all of those, with others. */
-  levels(runs: Run[]): void {
+  /** The call for all of those, after others: a run of theirs is one rectangle. */
+  levels(calls: Call[]): void {
     const { floor, flat } = this;
     if (!floor) return;
-    const on = (HEAD * WIDE + this.laid * (FLOATS / 4)) * 4;
-    const much = flat * FLOATS;
-    while (on + much > this.table.length) this.lengthen(this.table.length * 2);
-    this.table.set(this.floors.subarray(0, much), on);
-    const first = this.laid;
-    this.laid += flat;
-    this.call(runs, floor, TOPS, first, false);
+    while (this.count + flat > this.room) this.grow();
+    this.things.set(this.floors.subarray(0, flat * FLOATS), this.count * FLOATS);
+    calls.push({ page: floor.page, first: this.picked, n: flat, long: 1 });
+    for (let i = 0; i < flat; i++) this.run(floor.first, 1, this.count++);
+    this.tally.rectangles += flat;
   }
 
   private grow(): void {
@@ -287,8 +266,6 @@ export class Batch implements Brush {
     this.near = more(this.near, 1);
     this.mays = more(this.mays, 1);
     this.seen = more(this.seen, 1);
-    this.taken = more(this.taken, 1);
-    this.shows = more(this.shows, 1);
     this.keys = new Float64Array(this.room);
   }
 
@@ -303,11 +280,12 @@ export class Batch implements Brush {
     this.used.splice(this.used.indexOf(h), 1);
   }
 
-  /** Forget all that was handed over: more may come, for another pass. */
+  /** Forget all that was handed over: more may come, for another pass. What was picked of it stays. */
   clear(): void {
     for (const h of this.used) h.heads[this.id] = -1;
-    this.used.length = this.count = this.flat = 0;
+    this.used.length = this.flat = 0;
     this.floor = null;
+    this.begin = this.count;
   }
 
   /**
@@ -315,9 +293,9 @@ export class Batch implements Brush {
    * map, by where its shadow falls. What only throws its shadow outside the picture is left out.
    */
   look(planes: Float64Array, sun: Vec3, below: number): void {
-    const { middles: l, mays, seen, count } = this;
+    const { middles: l, mays, seen, begin, count } = this;
     const [ux, uy, uz] = sun;
-    for (let i = 0, k = 0; i < count; i++, k += 4) {
+    for (let i = begin, k = i * 4; i < count; i++, k += 4) {
       const x = l[k]!;
       const y = l[k + 1]!;
       const z = l[k + 2]!;
@@ -361,7 +339,7 @@ export class Batch implements Brush {
 
   /** All of them are seen in some passes, wherever they are. */
   all(passes: number): void {
-    this.seen.fill(passes, 0, this.count);
+    this.seen.fill(passes, this.begin, this.count);
   }
 
   /**
@@ -487,13 +465,13 @@ export class Batch implements Brush {
   }
 
   /**
-   * The draws of one pass: what of the things it takes in, those with a hole in them (`CUT`) or the
-   * others, each mesh's one after another in the table, those out of one page together. Only those
-   * `sides` of them, and only what is no nearer to the eye than `from` and nearer than `to`; `but`:
-   * those that bear this mark are left out; `plain`: what each was told of itself is.
+   * The calls of one pass: what of the things it takes in, those with a hole in them (`CUT`) or the
+   * others, each mesh's one after another, those out of one page together. Only those `sides` of them,
+   * and only what is no nearer to the eye than `from` and nearer than `to`; `but`: those that bear this
+   * mark are left out; `plain`: what each was told of itself is.
    */
-  pick(pass: number, from: From, how: Which = ALL): Run[] {
-    const { used, middles: l, things: t, leans, next, near, seen, taken, shows, id } = this;
+  pick(pass: number, from: From, how: Which = ALL): Call[] {
+    const { used, middles: l, things: t, leans, next, near, seen, id } = this;
     const { far = false, both = false, all = false } = from;
     const [ex, ey, ez] = from.at;
     const {
@@ -504,7 +482,7 @@ export class Batch implements Brush {
       to = Infinity,
       plain = false,
     } = how;
-    const runs: Run[] = [];
+    const calls: Call[] = [];
     const every = least === -Infinity && to === Infinity;
     const mask = pass | CUT | but;
     const is = pass | cut;
@@ -512,8 +490,6 @@ export class Batch implements Brush {
       if (!(h.passes & h.seen & pass) || (cut && !(h.seen & cut))) continue;
       if (!every && (h.most < least || h.near >= to)) continue;
       const { middle } = h;
-      let n = 0;
-      let any = 0;
       for (let i = h.heads[id]!; i >= 0; i = next[i]!) {
         if ((seen[i]! & mask) !== is) continue;
         if (!every) {
@@ -536,124 +512,105 @@ export class Batch implements Brush {
             bits = facing(t, o, middle, ex - l[k]! - lx * z, ey - l[k + 1]! - ly * z, z);
           }
         }
-        taken[n] = i;
-        shows[n++] = bits &= sides;
-        any |= bits;
-      }
-      if (!n) continue;
-      // those turned another way show other sides: each lot by itself, if that saves anything
-      if (n === 1 || n * h.count < SPLIT) {
-        const first = this.laid;
-        for (let j = 0; j < n; j++) this.lay(taken[j]! * FLOATS, plain);
-        this.call(runs, h, any, first, sides === SIDES.all);
-        continue;
-      }
-      for (let i = 0; i < n; i++) {
-        const bits = shows[i]!;
-        if (bits === DONE) continue;
-        const first = this.laid;
-        for (let j = i; j < n; j++) {
-          if (shows[j] !== bits) continue;
-          shows[j] = DONE;
-          this.lay(taken[j]! * FLOATS, plain);
-        }
-        this.call(runs, h, bits, first, sides === SIDES.all);
+        this.cut(calls, h, bits & sides, plain ? this.again(i) : i, sides === SIDES.all ? RUN : 1);
       }
     }
-    return runs;
+    return calls;
   }
 
-  /** One more thing at the end of the table. */
-  private lay(o: number, plain: boolean): void {
-    const on = (HEAD * WIDE + this.laid++ * (FLOATS / 4)) * 4;
-    if (on + FLOATS > this.table.length) this.lengthen(this.table.length * 2);
-    const { table, things: t } = this;
-    for (let j = 0; j < FLOATS; j++) table[on + j] = t[o + j]!;
-    if (!plain) return;
-    table[on + 12] = table[on + 13] = table[on + 14] = 1;
-    table[on + 15] = 0;
+  /** A call for so many runs out of one page that somebody else has put together (engine/sites.ts), none of
+   * them longer than `long`: `fills` has them follow, from its first one on. */
+  reserves(page: Page, n: number, long: number): Call {
+    const first = this.picked;
+    this.picked += n;
+    this.fits();
+    return { page, first, n, long };
   }
 
-  /** The draws of a mesh for all that was laid down since `first`: some of its sides. */
-  private call(runs: Run[], h: Handle, bits: number, first: number, loose: boolean): void {
+  /** `n` of those, the ones from `from` on in a list like the one here, to be the `at`th and those after it. */
+  fills(at: number, runs: Float32Array, from: number, n: number): void {
+    const { runs: all } = this;
+    for (let i = from * 2, o = at * 2, to = i + n * 2; i < to; i++) all[o++] = runs[i]!;
+  }
+
+  /** Have room for all runs there are. */
+  private fits(): void {
+    let { length } = this.runs;
+    if (this.picked * 2 <= length) return;
+    while (this.picked * 2 > length) length *= 2;
+    const more = new Float32Array(length);
+    more.set(this.runs);
+    this.runs = more;
+  }
+
+  /** The same thing once more in the table, as one of which nothing is told: where. */
+  private again(i: number): number {
+    const at = this.count++;
+    if (at === this.room) this.grow();
+    const { things: t } = this;
+    t.copyWithin(at * FLOATS, i * FLOATS, i * FLOATS + 12);
+    t.set(PLAIN, at * FLOATS + 12);
+    return at;
+  }
+
+  /** Some of the sides of the `i`th thing, cut up into runs: `long` as in `stretches`. */
+  private cut(calls: Call[], h: Handle, bits: number, i: number, long: number): void {
     const { stretch, tally } = this;
-    const n = this.laid - first;
-    const parts = stretches(h.sides, bits, stretch, loose ? WORTH / n : 0);
-    const { quadTex, faceTex } = h.page;
-    let run = runs[runs.length - 1];
-    if (run?.quadTex !== quadTex) runs.push((run = { quadTex, faceTex, first: this.draws, n: 0 }));
-    for (let i = 0; i < parts && this.draws < DRAWS; i++) {
-      const d = this.draws++;
-      const much = stretch[i * 2 + 1]!;
-      this.table[d * 4] = first;
-      this.offsets[d] = (h.first + stretch[i * 2]!) * 24;
-      this.counts[d] = much * 6;
-      this.instances[d] = n;
-      tally.rectangles += much * n;
-      run!.n++;
+    const parts = stretches(h.sides, bits, stretch, long);
+    if (!parts) return;
+    let call = calls[calls.length - 1];
+    if (call?.page !== h.page)
+      calls.push((call = { page: h.page, first: this.picked, n: 0, long: 0 }));
+    for (let p = 0; p < parts; p++) {
+      let from = h.first + stretch[p * 2]!;
+      const to = from + stretch[p * 2 + 1]!;
+      tally.rectangles += to - from;
+      call!.long = Math.max(call!.long, Math.min(to - from, RUN));
+      for (; from < to; from += RUN) this.run(from, Math.min(to - from, RUN), i);
     }
+    call!.n = this.picked - call!.first;
   }
 
-  private lengthen(to: number): void {
-    const more = new Float32Array(to);
-    more.set(this.table);
-    this.table = more;
+  /** So many rectangles from there on, out of the `i`th thing. */
+  private run(from: number, n: number, i: number): void {
+    const o = this.picked++ * 2;
+    if (o >= this.runs.length) this.fits();
+    this.runs[o] = from;
+    this.runs[o + 1] = i * WHOSE + n;
   }
 
   /** The table of what was picked to the chip, on a unit: three by turns, as it may still read the
-   * last. The next that is picked goes into another. */
+   * last. Nothing more can be picked of what was handed over before: what is next goes into another. */
   send(unit: number): void {
-    const { gl } = this;
+    const { gl, count, picked } = this;
     this.turn = (this.turn + 1) % 3;
     const t = this.tables[this.turn]!;
     bind(gl, unit, t.tex);
-    const rows = HEAD + Math.ceil(this.laid / (WIDE / 4));
+    const of = Math.ceil(count / THINGS);
+    const rows = of + Math.ceil(picked / RUNS);
+    this.base = of * RUNS;
+    this.count = this.begin = this.picked = 0;
+    if (!picked) return;
     if (t.rows < rows) {
-      t.rows = Math.max(rows + 4, t.rows * 2);
+      t.rows = Math.max(rows + 16, t.rows * 2);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, WIDE, t.rows, 0, gl.RGBA, gl.FLOAT, null);
     }
-    if (this.table.length < rows * WIDE * 4) this.lengthen(rows * WIDE * 4);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDE, rows, gl.RGBA, gl.FLOAT, this.table);
-    this.laid = this.draws = 0;
+    while (this.room < rows * THINGS) this.grow();
+    this.things.set(this.runs.subarray(0, picked * 2), of * WIDE * 4);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDE, rows, gl.RGBA, gl.FLOAT, this.things);
   }
 
   /** Draw what was picked, with a program that is at work already. */
-  run(p: Program, runs: readonly Run[], quads: number, faces: number): void {
-    if (!runs.length) return;
-    const { gl, many, tally } = this;
-    gl.bindVertexArray(this.store.corners());
-    for (const { quadTex, faceTex, first, n } of runs) {
-      shows(gl, quads, quadTex);
-      shows(gl, faces, faceTex);
-      if (many) {
-        gl.uniform1i(p.u('u_draws'), first);
-        many.multiDrawElementsInstancedWEBGL(
-          gl.TRIANGLES,
-          this.counts,
-          first,
-          gl.UNSIGNED_INT,
-          this.offsets,
-          first,
-          this.instances,
-          first,
-          n,
-        );
-        tally.calls++;
-        continue;
-      }
-      gl.uniform1i(p.u('u_draws'), 0);
-      for (let d = first; d < first + n; d++) {
-        gl.uniform1i(p.u('u_draw'), d);
-        gl.drawElementsInstanced(
-          gl.TRIANGLES,
-          this.counts[d]!,
-          gl.UNSIGNED_INT,
-          this.offsets[d]!,
-          this.instances[d]!,
-        );
-        tally.calls++;
-      }
+  show(p: Program, calls: readonly Call[], quads: number, faces: number): void {
+    if (!calls.length) return;
+    const { gl, tally } = this;
+    corners(gl, this.store.corners);
+    for (const { page, first, n, long } of calls) {
+      shows(gl, quads, page.quadTex);
+      shows(gl, faces, page.faceTex);
+      gl.uniform1i(p.u('u_runs'), this.base + first);
+      gl.drawElementsInstanced(gl.TRIANGLES, long * 6, gl.UNSIGNED_SHORT, 0, n);
+      tally.calls++;
     }
-    gl.bindVertexArray(null);
   }
 }

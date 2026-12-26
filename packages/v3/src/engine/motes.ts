@@ -1,7 +1,8 @@
-import { Program } from './gl';
+import { ROUGHLY } from './digits';
+import { corners, Program } from './gl';
 import { linear, materialOf } from './materials';
 import type { Vec3 } from './math';
-import { CUBED, HEAD, LIGHTS, SHOWN } from './shaders';
+import { CUBE_EDGED, CUBED, HEAD, LIGHTS, SHOWN } from './shaders';
 import { SEEN } from './swarm';
 
 /** What floats in the air of a world: flakes of snow. In the colours of what lies about on the ground
@@ -62,27 +63,26 @@ export class Floating {
 
   /** Draw them; `tells`: what every program is told, `ahead`: which way the eye looks, `point`: how
    * broad a point of the screen is one block off. */
-  draw(tells: (p: Program) => void, ahead: Vec3, point: number, time: number): void {
+  draw(tells: (p: Program) => void, ahead: Vec3, point: number): void {
     const { of, gl } = this;
     if (!of) return;
     const p = this.p.use();
     tells(p);
     const on = (of.reach * BOX.ahead) / (Math.hypot(ahead[0], ahead[1]) || 1);
-    gl.uniform4f(p.u('u_box'), ahead[0] * on, ahead[1] * on, of.from, of.to - of.from);
-    gl.uniform4f(p.u('u_goes'), ...of.goes, time);
-    gl.uniform3f(p.u('u_like'), of.size, of.sways, of.turns / 10);
-    gl.uniform2f(p.u('u_more'), point * LEAST, of.reach * 2);
-    gl.uniform3f(p.u('u_of'), ...linear(materialOf(of.of).color));
+    p.four('u_box', ahead[0] * on, ahead[1] * on, of.from, of.to - of.from);
+    p.three('u_goes', ...of.goes);
+    p.three('u_like', of.size, of.sways, of.turns / 10);
+    p.two('u_more', point * LEAST, of.reach * 2);
+    p.three('u_of', ...linear(materialOf(of.of).color));
     this.vao ??= this.lay();
-    gl.bindVertexArray(this.vao);
+    corners(gl, this.vao);
     gl.drawElementsInstanced(gl.TRIANGLES, SEEN.length, gl.UNSIGNED_BYTE, 0, of.many);
-    gl.bindVertexArray(null);
   }
 
   private lay(): WebGLVertexArrayObject {
     const { gl } = this;
     const vao = gl.createVertexArray();
-    gl.bindVertexArray(vao);
+    corners(gl, vao);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, SEEN, gl.STATIC_DRAW);
     return vao;
@@ -93,13 +93,14 @@ const MOTES_VS = `${HEAD}
 ${LIGHTS}
 ${SHOWN}
 ${CUBED}
-uniform vec3 u_sun;
 uniform vec4 u_box;            // where its middle is from the eye, how low it begins, how high it is
-uniform vec4 u_goes;           // how far one goes in a second; the clock
+uniform vec3 u_goes;           // how far one goes in a second
 uniform vec3 u_like;           // how broad one is, how far it swings, how it turns
 uniform vec2 u_more;           // how broad the least is one off, how broad the box is
 uniform vec3 u_of;
 flat out mediump vec3 v_color;
+flat out vec3 v_side;          // which way that side of it looks
+out vec3 v_on;                 // where on it, -1 to 1
 // what is random about one, 0 to 1 each
 vec4 dice(inout uint n) {
   n = n * 747796405u + 2891336453u;
@@ -110,11 +111,11 @@ vec4 dice(inout uint n) {
 void main() {
   uint n = uint(gl_InstanceID) * 7919u + 13u;
   vec4 a = dice(n), b = dice(n), c = dice(n);
-  float time = u_goes.w;
+  float time = u_time;
   // where it is by now: the box is the same one over and over, wherever one goes
   float wide = u_more.y;
   vec3 size = vec3(wide, wide, u_box.w);
-  vec3 p = (a.xyz + vec3(b.xy, 0.0) / 256.0) * size + u_goes.xyz * time * (0.7 + 0.6 * a.w);
+  vec3 p = (a.xyz + vec3(b.xy, 0.0) / 256.0) * size + u_goes * time * (0.7 + 0.6 * a.w);
   float at = 6.2832 * c.x + time * (0.7 + 0.5 * c.y);
   p.xy += u_like.y * vec2(sin(at), cos(at * 0.83 + c.z * 6.0));
   vec3 corner = vec3(u_eye.xy + u_box.xy - wide * 0.5, 0.0);
@@ -130,11 +131,19 @@ void main() {
   vec3 face;
   vec3 seen = cubed(p, side, 0.0, 6.2832 * b.yw + turn * vec2(0.37, 1.0), gl_VertexID, face);
   gl_Position = much > 0.0 ? u_vp * vec4(seen, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
-  vec3 light = SUN * (0.12 + 0.88 * max(dot(face, u_sun), 0.0)) + SKY * (0.8 + 0.2 * face.z);
+  v_on = CORNERS[gl_VertexID];
+  v_side = vec3(0.0);
+  if (gl_VertexID >= OWN) v_side[gl_VertexID - OWN] = 1.0;
+  // the light goes right through one: it is white from all sides, and no dark speck against the sky
+  vec3 light = SUN * (0.55 + 0.45 * max(dot(face, u_sun), 0.0)) + SKY * (0.8 + 0.2 * face.z);
   v_color = shown(u_of * light);
 }`;
 
-const MOTES_FS = `${HEAD}
+export const MOTES_FS = `${HEAD}
+${CUBE_EDGED}
 flat in mediump vec3 v_color;
+flat in mediump vec3 v_side;
+in vec3 v_on;
 out vec4 o_color;
-void main() { o_color = vec4(v_color, 0.0); }`;
+${ROUGHLY}
+void main() { o_color = vec4(v_color, says(0.0, edged(v_on, v_side), gl_FragCoord.xy)); }`;

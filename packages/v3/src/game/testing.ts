@@ -3,6 +3,7 @@ import { Lamps } from '../engine/lamps';
 import { Marks } from '../engine/marks';
 import type { Area, Camera, Handle, Renderer } from '../engine/renderer';
 import type { Mesh } from '../engine/mesher';
+import type { List } from '../engine/swarm';
 import { Trodden } from '../engine/trodden';
 import { work, type Done, type Job } from '../work/jobs';
 import { Pool } from '../work/pool';
@@ -23,7 +24,7 @@ export class Blank {
   held = 0;
   drawn = 0;
   private readonly list = { add: (): number => this.drawn++, put: (): number => this.drawn++ };
-  readonly cubes = this.list;
+  readonly cubes = { ...this.list, takes: ({ n }: List): number => (this.drawn += n) };
   readonly puffs = this.list;
   readonly halos = this.list;
   readonly flights = { of: null };
@@ -36,6 +37,7 @@ export class Blank {
   readonly cheers = new Cheers();
   readonly screens = new Lamps();
   readonly from = [0, 0, 0];
+  readonly sites = { of: () => null };
   readonly blades = {
     trodden: new Trodden(),
     blown: new Float32Array(16),
@@ -132,6 +134,11 @@ export class Blank {
 
   close(): boolean {
     return true;
+  }
+
+  among(_: Float64Array, n: number, _room: number, out: Int32Array): number {
+    for (let i = 0; i < n; i++) out[i] = i;
+    return n;
   }
 
   prepare(): void {
@@ -287,6 +294,11 @@ export function onward(game: Game, tag: string): void {
 export function aside(v: Vehicle, k: number, y = 2230): void {
   Object.assign(v, { x: -300 + k * 80, y, vx: 0, vy: 0, safe: 1, special: null });
 }
+
+/** One of those who are against whoever drives here, to try something on: not one that floats on air
+ * and may have a bubble about it. */
+export const foeOf = (game: Game): Vehicle =>
+  game.vehicles.find((v) => game.foes(game.me, v) && v.name !== 'puffer')!;
 
 /** An arena at the moment the lights go green, with nobody in it who does anything but the driver:
  * the others are far off where nobody goes. */

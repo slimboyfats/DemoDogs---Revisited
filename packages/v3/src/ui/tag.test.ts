@@ -1,73 +1,67 @@
 import { expect, test } from 'vitest';
 import { GARAGE, MAKES } from '../game/garage';
-import { Rows, tint, type Print } from './ink';
+import { PINK, Rows, tint, WHITE, YELLOW, type Print } from './ink';
 import { NAVY } from './map';
 import { light, Tag } from './tag';
-import { inkOf, line } from './testing';
+import { hex, inkOf, line } from './testing';
 
-const [BLUE, SAND] = ['#2f7df0', '#d9d3c4'];
-const navy = tint(NAVY).toString(16);
+const [BLUE, ORANGE, SAND] = ['#2f7df0', '#ff8a1c', '#d9d3c4'];
+const [navy, white, gold, pink] = [NAVY, WHITE, YELLOW, PINK].map((c) => hex(tint(c)));
 
-test('one of whom there is nothing to tell has only a point of its colour over it', () => {
+test('a friend is round with a light edge, and all others come to a point with a dark one', () => {
   const { ink: i, said } = inkOf();
-  const tag = new Tag(i, '', BLUE, false, false, false);
-  tag.put(100, 50, 0.8, 0);
-  expect(said()).toEqual(['at 100 50 0.8', 'point 0 0 fff07d2f']);
+  new Tag(i, '', BLUE, true, false).knows(0.8, 0).put(100, 50);
+  expect(said()).toEqual(['at 100 50 0.8', `box -7.5 -17.6 15 15 fff07d2f 2.6 ${white}`]);
+  new Tag(i, '', ORANGE, false, false).knows(0.8, 0).put(100, 50);
+  expect(said()).toEqual(['at 100 50 0.8', `about-fang 0 0 ${navy}`, 'fang 0 0 ff1c8aff']);
 });
 
-test('what they carry stands in a box of their colour, with an edge once it is worth a trip home', () => {
+test('what there is to be had of a rival stands in a box over the point', () => {
   const { ink: i, said } = inkOf();
-  const tag = new Tag(i, '', BLUE, false, false, false);
-  tag.put(100, 50, 1, 37);
-  // six points of room to both sides of two figures, two over and three under them
+  new Tag(i, '', BLUE, false, false).knows(1, 370).put(100, 50);
+  // six points of room to both sides of three figures, two over and three under them
   expect(said().slice(1)).toEqual([
-    'box -16 -20 32 20 dbf07d2f 0 00000000',
-    `37 -10 ${line(-18, 15)} ffffffff`,
+    `box -23.2 -30.2 46.4 24.4 ${navy} 0 00000000`,
+    `about-fang 0 0 ${navy}`,
+    'box -21 -28 42 20 fff07d2f 0 00000000',
+    'fang 0 0 fff07d2f',
+    `370 -15 ${line(-26, 15)} ${white}`,
   ]);
-  tag.put(100, 50, 1, 400);
-  expect(said()[1]).toBe('box -21 -20 42 20 fff07d2f 2 ff1fd2ff');
-  // not worth it for their own side
-  new Tag(i, '', BLUE, true, false, false).put(100, 50, 1, 400);
-  expect(said()[1]).toBe('box -21 -20 42 20 dbf07d2f 0 00000000');
 });
 
 test('letters can be read on every colour', () => {
   const { ink: i, said } = inkOf();
   expect(MAKES.filter((m) => light(GARAGE[m].color)).length).toBeGreaterThan(0);
-  expect([light(SAND), light(BLUE)]).toEqual([true, false]);
-  new Tag(i, 'Anna', SAND, false, false, false).put(0, 0, 1, 37);
+  expect([light(SAND), light(ORANGE), light(BLUE)]).toEqual([true, true, false]);
+  new Tag(i, 'Anna', SAND, false, false).knows(1, 37).put(0, 0);
   // four letters and two figures with five points between them, about the middle
-  const y = line(-18, 15);
-  expect(said().slice(2)).toEqual([`ANNA in ${NAVY} -28.5 ${y} ffffffff`, `37 8.5 ${y} ${navy}`]);
+  const y = line(-26, 15);
+  expect(said().slice(-2)).toEqual([`ANNA in ${NAVY} -28.5 ${y} ${white}`, `37 8.5 ${y} ${navy}`]);
 });
 
-test('a price on their head comes before all else they are', () => {
+test('whoever has the golden bone has that in it, bigger and with a golden edge, on either side', () => {
   const { ink: i, said } = inkOf();
-  for (const [leads, foe] of [
-    [false, false],
-    [true, false],
-    [false, true],
-  ] as const) {
-    const tag = new Tag(i, foe ? 'Rex' : '', BLUE, false, leads, foe);
-    tag.wanted(170);
-    tag.put(0, 0, 1, 999);
-    const [, box, ...rest] = said();
-    expect(box).toMatch(new RegExp(`ff1fd2ff 2 ${navy}$`));
-    // nothing on the yellow is yellow or white itself, but for words that are written in navy
-    for (const l of rest) if (!l.includes(NAVY)) expect(l).not.toMatch(/(ffffffff|ff1fd2ff)$/);
-    expect(rest.some((l) => l.startsWith('star'))).toBe(true);
-    expect(rest.at(-1)).toMatch(new RegExp(`^\\+170 .* ${navy}$`));
-    tag.wanted(0);
-    tag.put(0, 0, 1, 0);
-    const [first, ...others] = said().slice(1);
-    if (leads)
-      expect([first, others]).toEqual([
-        expect.stringMatching(/ff1fd2ff$/),
-        [expect.stringMatching(/^crown/)],
-      ]);
-    else if (foe) expect(first).toMatch(/ff1b25e0 2 ffffffff$/);
-    else expect(first).toMatch(/^point/);
+  for (const friend of [true, false]) {
+    new Tag(i, '', friend ? BLUE : ORANGE, friend, false).knows(1, 0, 'bone').put(0, 0);
+    const [at, ...rest] = said();
+    expect(at).toBe('at 0 0 1.35');
+    expect(rest.some((l) => l.includes(`${gold}`))).toBe(true);
+    // it is still round or comes to a point
+    expect(rest.some((l) => l.startsWith('fang'))).toBe(!friend);
+    expect(rest.at(-2)).toMatch(new RegExp(`^about-bone .* ${navy}$`));
+    expect(rest.at(-1)).toMatch(new RegExp(`^bone .* ${gold}$`));
   }
+});
+
+test('whoever has just had what was one\u2019s own is pink, and nobody else is', () => {
+  const { ink: i, said } = inkOf();
+  const tag = new Tag(i, '', ORANGE, false, true);
+  tag.knows(1, 370, 'mine').put(0, 0);
+  const robbed = said();
+  expect(robbed.filter((l) => l.includes(pink!))).toHaveLength(2);
+  expect(robbed.some((l) => l.includes('ff1c8aff'))).toBe(false);
+  tag.knows(1, 370).put(0, 0);
+  expect(said().join()).not.toContain(pink);
 });
 
 test('all that is on the sheet has a place of its own there', () => {
@@ -88,4 +82,22 @@ test('all that is on the sheet has a place of its own there', () => {
   const late = { x: 0, y: 0, w: 190, h: 20 } as Print;
   expect(rows.takes(late, rows.high + 5)).toBe(false);
   expect(rows.takes(late, rows.high + 20)).toBe(true);
+});
+
+test('whoever has the most of all has a golden crown on top of all else', () => {
+  const { ink: i, said } = inkOf();
+  const tag = new Tag(i, '', SAND, false, true);
+  const high = (leads: boolean): number => {
+    tag.knows(1, 370, null, leads).put(0, 0);
+    return tag.high;
+  };
+  const without = high(false);
+  const usual = said();
+  // it takes that much more room, and so whatever keeps off a mark keeps off the crown
+  expect(high(true)).toBeGreaterThan(without + 15);
+  const all = said();
+  expect(all.slice(0, usual.length - 1)).toEqual(usual.slice(0, -1));
+  expect(all.at(-3)).toMatch(new RegExp(`^about-crown .* ${navy}$`));
+  expect(all.at(-2)).toMatch(new RegExp(`^crown .* ${gold}$`));
+  expect(all.at(-1)).toMatch(/^370 /);
 });

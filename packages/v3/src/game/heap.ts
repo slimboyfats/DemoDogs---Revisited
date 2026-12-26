@@ -2,6 +2,7 @@ import { sq } from '../engine/exact';
 import { identity, type Mat4 } from '../engine/math';
 import { Swarm } from '../engine/swarm';
 import { sizeOf } from './scrap';
+import { tinted, type Dye } from './sides';
 import type { Vehicle } from './vehicle';
 
 /**
@@ -27,8 +28,10 @@ const FLASH = { lasts: 0.13, rests: 0.7 } as const;
  * once it is there. */
 export const SNAPS = { takes: 0.15, lands: 0.13, size: 0.6, glow: 0.4 } as const;
 export const SNAPPED = SNAPS.takes + SNAPS.lands;
-/** How much of the light there is gets to one, from its foot to its top: one sees that it is a heap. */
+/** How much of the light there is gets to one, from its foot to its top: one sees that it is a heap. Of
+ * one that is all in one colour it is more, or that would be another one down there. */
 const LIT = [0.5, 0.64, 0.77, 0.88, 0.96, 1.03, 1.09, 1.14].map((k) => Swarm.shades(k));
+const DYED = [0.78, 0.88, 0.97, 1.05, 1.12, 1.18, 1.24, 1.3].map((k) => Swarm.shades(k));
 /** From so far apart on one sees in between them. */
 const GAPS = 0.09;
 
@@ -66,6 +69,10 @@ export interface Piled {
   /** Where each was, beside its place, when it came, and how many seconds ago that is. */
   readonly was?: ArrayLike<number>;
   readonly age?: ArrayLike<number>;
+  /** What each is made of from when it is there on, as it is somebody's by then, and which of them are
+   * of the trim of that. */
+  readonly dye?: Dye | null;
+  readonly trims?: ArrayLike<number>;
 }
 
 /**
@@ -76,6 +83,8 @@ export interface Piled {
 export class Heap {
   /** How white whoever was struck is, 0 to 1. */
   flash = 0;
+  /** How much all of it lights up for as long as nothing can be done to whoever has the golden bone (`Bone.shines`). */
+  shine = 0;
   /** It goes every other step: for a picture that comes later than its last one it is shown so many
    * seconds further on (game/between.ts), or it goes by fits and starts beside the vehicle. */
   on = 0;
@@ -157,13 +166,14 @@ export class Heap {
   /** Any cubes, moved as this is, where `m` puts them: each turned and tipped so, those higher than
    * `foot` going up as it comes apart. */
   puts(cubes: Swarm, c: Piled, m: Mat4, turn: number, tip: number, foot: number): void {
-    const { n, at, hides, was, age } = c;
+    const { n, at, hides, was, age, dye, trims } = c;
     if (!n) return;
-    const { up, out, flash, on } = this;
+    const { up, out, flash, shine, on } = this;
     const wide = 1 + this.puff.after(on);
     const [lx, ly] = [this.ahead.after(on) * 14, this.aside.after(on) * 14];
     const round = this.twist.after(on) / 40;
     const open = up > GAPS || out > GAPS;
+    const lit = dye ? DYED : LIT;
     const level = (LIT.length - 0.01) / Math.max(c.top, 1);
     const [m0, m1, m2, m4, m5, m6] = [m[0]!, m[1]!, m[2]!, m[4]!, m[5]!, m[6]!];
     const [m8, m9, m10, m12, m13, m14] = [m[8]!, m[9]!, m[10]!, m[12]!, m[13]!, m[14]!];
@@ -185,7 +195,8 @@ export class Heap {
       if (z > foot) z += (z - foot) * (up > 0 ? up * loose : up);
       let size = sizeOf(own) * wide;
       let spin = (own - 128) * (0.0016 + (out > 0 ? out * 0.02 : 0));
-      let paint = LIT[(at[o + 2]! * level) | 0]![c.m[k]! * 4 + (own & 3)]!;
+      const m = since >= SNAPS.takes ? tinted(dye, c.m[k]!, trims?.[k]) : c.m[k]!;
+      let paint = lit[(at[o + 2]! * level) | 0]![m * 4 + (own & 3)]!;
       let shines = 0;
       if (since < SNAPS.takes) {
         const q = since / SNAPS.takes;
@@ -199,9 +210,9 @@ export class Heap {
         size *= 1 + SNAPS.size * left;
         shines = (SNAPS.glow * 255 * left) | 0;
       }
-      if (flash) {
-        paint = Swarm.whiter(paint, flash * 0.85);
-        shines = Math.max(shines, (flash * 48) | 0);
+      if (flash || shine) {
+        paint = Swarm.whiter(paint, Math.max(flash * 0.85, shine * 0.5));
+        shines = Math.max(shines, (flash * 48) | 0, (shine * 90) | 0);
       }
       cubes.put(
         m0 * x + m4 * y + m8 * z + m12,
@@ -211,7 +222,7 @@ export class Heap {
         turn + spin,
         tip,
         0,
-        paint | (shines << 24),
+        Swarm.lit(paint, shines),
       );
     }
   }

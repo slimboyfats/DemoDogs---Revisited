@@ -1,10 +1,9 @@
 import type { Bout } from '../game/bout';
 import { GARAGE } from '../game/garage';
 import { nth, type Game } from '../game/game';
-import type { Vehicle } from '../game/vehicle';
 import type { Clear } from './clear';
 import { $, shows } from './dom';
-import { highOf, MARKS, tint, WHITE, YELLOW, type Ink, type Print } from './ink';
+import { highOf, tint, WHITE, YELLOW, type Ink, type Print } from './ink';
 import { NAVY } from './map';
 import { atStake, toNext, type AtStake } from './stakes';
 
@@ -27,13 +26,11 @@ const SWELLS = {
  * is; and as it comes it is there after so long. */
 const CHIP = { side: 7, high: 20, round: 8, comes: 0.12 } as const;
 /** The first few where everyone is for themselves: how many of them, how wide and high each one's line is
- * and how far from one another they are; where in it the place, the name and (from the right) the number
- * stand; and the crown behind a name. */
+ * and how far from one another they are; and where in it the place, the name and (from the right) the
+ * number stand. */
 const LIST = {
   ...{ best: 3, wide: 138, high: 16.65, gap: 2, round: 4, edge: 4 },
   ...{ place: 9, name: 24, right: 7 },
-  /** How wide and high that is, and how far behind it. */
-  crown: { wide: 14, high: 9, after: 4 },
 } as const;
 
 const PINK = '#ff2f7e';
@@ -59,7 +56,6 @@ interface Row {
   readonly n: number;
   readonly color: number;
   readonly mine: boolean;
-  readonly leads: boolean;
 }
 
 /**
@@ -130,15 +126,8 @@ export class Haul {
           n: bout.score(k),
           color: tint(GARAGE[v.name].color),
           mine,
-          leads: this.leads(v),
         };
       });
-  }
-
-  /** Whether somebody has more points in the cup than all the others: that is whom to rob. */
-  leads(v: Vehicle): boolean {
-    const { bout, heat } = this.game;
-    return bout?.teams === false && heat?.field[0] === v.name;
   }
 
   /** Once a picture. */
@@ -172,6 +161,8 @@ export class Haul {
     signs.at(at.left + (x + broad / 2) * big, at.top + (tall / 2) * big, size * big);
     const color = on && k >= SWELLS.green[0] && k < SWELLS.green[1] ? green : white;
     ink.number(n, 'pile', -broad / 2, DOWN * highOf('pile', low), color);
+    // where rounds are easy to follow no lot pays more than another, so there is nothing to fill up to
+    if (this.game.calms) return at.left + (x + broad) * big;
     // its ends are round, and so is that of what there is of it
     const [wide, thick] = [(line.right - line.left) / big, (line.bottom - line.top) / big];
     const { has, rest: left } = STAKES[this.stake.is];
@@ -201,22 +192,17 @@ export class Haul {
     const { ink, tops, rows } = this;
     const at = tops.of('#ladder');
     if (!at) return 0;
-    const { signs, big, crown } = ink;
+    const { signs, big } = ink;
     const { wide, high, gap, round, edge } = LIST;
     signs.at(at.left, at.top, big);
     const base = high / 2 + DOWN * highOf('name');
-    rows.forEach(({ place, name, n, color, mine, leads }, i) => {
+    rows.forEach(({ place, name, n, color, mine }, i) => {
       const y = i * (high + gap);
       const tone = mine ? tint(NAVY) : white;
       signs.box(0, y, wide, high, round, mine ? yellow : dark);
       signs.box(0, y, edge, high, edge / 2, color);
       ink.number(place, 'name', LIST.place, y + base, tone);
       signs.stamp(name, LIST.name, y + base);
-      if (leads) {
-        const { wide: w, high: h, after } = LIST.crown;
-        const x = LIST.name + name.on + after + w / 2;
-        signs.stamp(crown, x, y + base - h / 2, mine ? tone : yellow, w / MARKS.crown);
-      }
       ink.number(n, 'name', wide - LIST.right - ink.broad(n, 'name'), y + base, tone);
     });
     return at.right;

@@ -1,5 +1,5 @@
 import { sidesOf, type Sides } from './facing';
-import { bind, texture } from './gl';
+import { bind, corners, texture } from './gl';
 import type { Vec3 } from './math';
 import type { Mesh } from './mesher';
 import { Room } from './room';
@@ -15,6 +15,8 @@ export interface Page {
   readonly faceTex: WebGLTexture;
   readonly quads: Room;
   readonly faces: Room;
+  /** What lies there is seen from afar alone: so all of that is in one call, or two. */
+  readonly far: boolean;
 }
 
 /** What a mesh is drawn into: the picture, lit there and then or with a coat of its own
@@ -64,6 +66,11 @@ export interface Handle {
 /** How many batches (engine/batch.ts) may be put together at a time. */
 export const BATCHES = 2;
 
+/** All that is drawn is drawn in runs of so many rectangles at the most, each out of one thing. A chip
+ * goes through the corners of all of a run whether it is as long as that or not: with longer ones it
+ * does more of them for nothing, with shorter ones there are more runs. */
+export const RUN = 32;
+
 export const ROW = 2048;
 /** Rows of a page's two tables. It is the faces that fill it: a square of ground is one rectangle and
  * four thousand of them. Each page more is one call more in every pass. */
@@ -75,45 +82,26 @@ const WHOLE = 7;
 
 export class Store {
   readonly pages: Page[] = [];
-  /** The most rectangles there are on one page. */
-  private most = 0;
-  private readonly vao: WebGLVertexArrayObject;
-  private indexed = 0;
+  /** The corners of a run of rectangles, two triangles each: which of them it is the shaders look up. */
+  readonly corners: WebGLVertexArrayObject;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
-    this.vao = gl.createVertexArray();
-    gl.bindVertexArray(this.vao);
+    const two = [0, 1, 2, 0, 2, 3];
+    const l = Uint16Array.from({ length: RUN * 6 }, (_, i) => ((i / 6) | 0) * 4 + two[i % 6]!);
+    this.corners = gl.createVertexArray();
+    corners(gl, this.corners);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bindVertexArray(null);
-  }
-
-  /** The corners of every rectangle a page has room for, so that a draw can begin at any of them. */
-  corners(): WebGLVertexArrayObject {
-    const { gl, vao, most } = this;
-    if (this.indexed >= most) return vao;
-    const l = new Uint32Array(most * 6);
-    for (let q = 0, o = 0, c = 0; q < most; q++, c += 4) {
-      l[o++] = c;
-      l[o++] = c + 1;
-      l[o++] = c + 2;
-      l[o++] = c;
-      l[o++] = c + 2;
-      l[o++] = c + 3;
-    }
-    gl.bindVertexArray(vao);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, l, gl.STATIC_DRAW);
-    gl.bindVertexArray(null);
-    this.indexed = most;
-    return vao;
   }
 
   /** Put a mesh on the graphics chip. Its list of rectangles is made to fit, so it goes there once. */
-  upload(mesh: Mesh, passes: number): Handle {
+  upload(mesh: Mesh, passes: number, far = passes === PASS.far): Handle {
     const { quadCount: count, faceCount: faces, quads } = mesh;
     let page: Page | null = null;
     let first = 0;
     let base = 0;
     for (const p of this.pages) {
+      if (p.far !== far) continue;
       first = p.quads.take(count || 1);
       if (first < 0) continue;
       base = p.faces.take(faces || 1);
@@ -124,7 +112,7 @@ export class Store {
       p.quads.give(first, count || 1);
     }
     if (!page) {
-      page = this.page(count, faces);
+      page = this.page(count, faces, far);
       first = page.quads.take(count || 1);
       base = page.faces.take(faces || 1);
     }
@@ -149,7 +137,7 @@ export class Store {
       passes: passes & PASS.picture ? passes | PASS.coat | PASS.far : passes,
       order: page.id,
       glass: mesh.glass
-        ? this.upload(mesh.glass, passes & PASS.back ? PASS.water : PASS.glass | PASS.far)
+        ? this.upload(mesh.glass, passes & PASS.back ? PASS.water : PASS.glass | PASS.far, far)
         : null,
       heads: new Int32Array(BATCHES).fill(-1),
       near: -Infinity,
@@ -183,7 +171,7 @@ export class Store {
   }
 
   /** Another page, with room for a mesh that is bigger than most if there is one. */
-  private page(count: number, faces: number): Page {
+  private page(count: number, faces: number, far = false): Page {
     const { gl } = this;
     const quadRows = Math.max(PAGE.quads, Math.ceil(count / ROW));
     const faceRows = Math.max(PAGE.faces, Math.ceil(faces / ROW));
@@ -197,9 +185,9 @@ export class Store {
       faceTex,
       quads: new Room(quadRows * ROW),
       faces: new Room(faceRows * ROW),
+      far,
     };
     this.pages.push(p);
-    this.most = Math.max(this.most, quadRows * ROW);
     return p;
   }
 

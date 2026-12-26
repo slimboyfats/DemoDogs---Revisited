@@ -1,4 +1,6 @@
-import { Program } from './gl';
+import { ROUGHLY } from './digits';
+import { EDGED } from './edges';
+import { corners, Program, shows } from './gl';
 import { NEARER, type Tufts } from './kept';
 import { linear, materialOf } from './materials';
 import type { Vec3 } from './math';
@@ -102,8 +104,11 @@ export class Blades {
   private many = 0;
   private order = new Float64Array(64);
   private told = new Float32Array(EACH * 256);
-  /** How many squares, or tufts, go by each of the lists. */
+  /** How many squares, or tufts, go by each of the lists, and how many that is; and how many of all the
+   * blades there can be there are, 0 to 1. */
   private readonly goes = new Int32Array(LISTS + 1);
+  private n = 0;
+  private share = 1;
   /** Which tufts each square has, those of them that were asked for, by where it is (`many` is one
    * number for all of a world); and what those of that world are, and the colours of that. */
   private readonly tufts = new Map<number, readonly number[]>();
@@ -130,7 +135,7 @@ export class Blades {
     this.many = 0;
   }
 
-  /** There is a square of the ground, `far` off, painted on that page. */
+  /** There is a square of the ground, `far` off, painted on that page (`NEARER`: and on a fine one). */
   square(x: number, y: number, page: number, far: number): void {
     if (far >= this.reach + HALF) return;
     const o = this.many++ * EACH;
@@ -142,7 +147,7 @@ export class Blades {
     const { squares } = this;
     squares[o] = x;
     squares[o + 1] = y;
-    squares[o + 2] = page % NEARER;
+    squares[o + 2] = page;
     squares[o + 3] = far;
   }
 
@@ -151,42 +156,19 @@ export class Blades {
     this.under.set([x, y, Math.cos(a), Math.sin(a), long / 2, wide / 2]);
   }
 
-  /** Draw them all. `ahead`: which way the eye looks; `point`: how broad a point of the screen is one
-   * block off, `high`: how many of them high the picture is. */
-  draw(
-    lit: (p: Program) => void,
-    ahead: Vec3,
-    point: number,
-    high: number,
-    now: number,
-    all: boolean,
-    tufts?: Tufts,
-  ): void {
+  /** Tell the chip where there are to be any, and what lies flat: before anything of the picture is drawn.
+   * `high`: how many points high that is. */
+  send(high: number, now: number, all: boolean, tufts?: Tufts): void {
     const { gl, squares, units, many: count } = this;
+    this.n = 0;
     if (!count) return;
     this.trodden.send(gl, units['u_trodden']!, now, all);
-    const p = this.p.use();
-    lit(p);
-    const flat = Math.hypot(ahead[0], ahead[1]) || 1;
-    const [x, y] = [ahead[0] / flat, ahead[1] / flat];
-    gl.uniform4f(p.u('u_blades'), y, -x, point, this.reach);
-    const many = Math.min(1, Math.max(0.35, high / FINE));
-    gl.uniform1f(p.u('u_many'), many);
-    gl.uniform1f(p.u('u_tufts'), tufts?.many ?? 0);
-    if (tufts) {
-      if (this.known !== tufts) {
-        this.known = tufts;
-        this.tufts.clear();
-        const all = [...tufts.on, ...tufts.of];
-        this.of = Float32Array.from(all.flatMap((m) => linear(materialOf(m).color)));
-      }
-      gl.uniform3fv(p.u('u_of'), this.of);
-    }
-    gl.uniform4fv(p.u('u_under'), this.under);
-    gl.uniform1i(p.u('u_blows'), this.blows);
-    if (this.blows) {
-      gl.uniform4fv(p.u('u_blown'), this.blown);
-      gl.uniform1fv(p.u('u_far'), this.far);
+    const many = (this.share = Math.min(1, Math.max(0.35, high / FINE)));
+    if (tufts && this.known !== tufts) {
+      this.known = tufts;
+      this.tufts.clear();
+      const all = [...tufts.on, ...tufts.of];
+      this.of = Float32Array.from(all.flatMap((m) => linear(materialOf(m).color)));
     }
     // those far off first, and of those there are fewer blades: how many squares go by each list
     if (this.order.length < count) this.order = new Float64Array(count * 2);
@@ -220,13 +202,36 @@ export class Blades {
         told[n + 3] = l[k]!;
       }
     }
-    n /= EACH;
+    this.n = n / EACH;
     if (!n) return;
-    if (tufts) goes[LISTS] = n;
+    if (tufts) goes[LISTS] = this.n;
     this.vao ??= this.lay();
-    gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.list);
-    gl.bufferData(gl.ARRAY_BUFFER, this.told, gl.STREAM_DRAW, 0, n * EACH);
+    gl.bufferData(gl.ARRAY_BUFFER, this.told, gl.STREAM_DRAW, 0, n);
+  }
+
+  /** Draw them all. `ahead`: which way the eye looks; `point`: how broad a point of the screen is one
+   * block off. */
+  draw(lit: (p: Program) => void, ahead: Vec3, point: number, tufts?: Tufts): void {
+    const { gl, goes, n, vao } = this;
+    if (!n || !vao) return;
+    shows(gl, this.units['u_trodden']!, this.trodden.tex!);
+    const p = this.p.use();
+    lit(p);
+    const flat = Math.hypot(ahead[0], ahead[1]) || 1;
+    const [x, y] = [ahead[0] / flat, ahead[1] / flat];
+    p.four('u_blades', y, -x, point, this.reach);
+    p.one('u_many', this.share);
+    p.one('u_tufts', tufts?.many ?? 0);
+    if (tufts) gl.uniform3fv(p.u('u_of'), this.of);
+    gl.uniform4fv(p.u('u_under'), this.under);
+    p.many('u_blows', this.blows);
+    if (this.blows) {
+      gl.uniform4fv(p.u('u_blown'), this.blown);
+      gl.uniform1fv(p.u('u_far'), this.far);
+    }
+    corners(gl, vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.list);
     const way = Math.round((Math.atan2(y, x) * WAYS) / (2 * Math.PI) + WAYS) % WAYS;
     gl.depthMask(false);
     let first = 0;
@@ -239,7 +244,6 @@ export class Blades {
       first += many;
     }
     gl.depthMask(true);
-    gl.bindVertexArray(null);
   }
 
   /** Which tufts a square has: asked for each of them in every picture, so by a number. */
@@ -256,7 +260,7 @@ export class Blades {
     const { gl, lists } = this;
     const vao = gl.createVertexArray();
     this.list = gl.createBuffer();
-    gl.bindVertexArray(vao);
+    corners(gl, vao);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribDivisor(0, 1);
     const index: number[] = [];
@@ -294,10 +298,6 @@ export class Blades {
 const BLADES_VS = `${HEAD}
 ${LIGHTS}
 layout(location=0) in vec4 a_square;    // its corner, its picture, which of its tufts this is
-uniform mat4 u_vp;
-uniform vec3 u_eye;
-uniform vec3 u_sun;
-uniform vec3 u_dusk;
 uniform vec4 u_blades;         // which way is across the picture; how broad a point is one off; how far off there are any
 uniform float u_many;          // how many of them there are
 uniform vec4 u_under[2];       // what lies there: its middle and the way it goes, half its length and width
@@ -307,6 +307,7 @@ uniform float u_far[${BLOWN}];
 uniform float u_tufts;         // how many tufts there are; none: it is grass
 uniform vec3 u_of[4];          // the colours of the ground they stand on, and their own
 uniform sampler2DArray u_paint;
+uniform sampler2DArray u_near;
 uniform sampler2D u_trodden;
 ${SHADE}
 ${HAZE}
@@ -314,8 +315,8 @@ ${LIVING}
 ${CLOUDED}
 ${SHOWN}
 flat out mediump vec3 v_color;
-out mediump vec4 v_tone;
-flat out mediump float v_shade;
+out mediump vec3 v_tone;
+out mediump vec2 v_on;         // where on it: from its one side to the other, and up it
 // some of what is random about a blade, 0 to 1 each
 vec4 dice(inout uint n) {
   n = n * 747796405u + 2891336453u;
@@ -323,9 +324,11 @@ vec4 dice(inout uint n) {
   w = (w >> 22u) ^ w;
   return vec4(uvec4(w, w >> 8, w >> 16, w >> 24) & 255u) / 255.0;
 }
-// the ground at a place of the square, a little blurred
+// the ground at a place of the square, a little blurred, out of its fine picture if it has one
 vec4 painted(vec2 l) {
-  return textureLod(u_paint, vec3((l + ${RIMS.paint.toFixed(1)}) / ${(SQUARE + RIMS.paint * 2).toFixed(1)}, a_square.z), 1.0);
+  vec2 at = (l + ${RIMS.paint.toFixed(1)}) / ${(SQUARE + RIMS.paint * 2).toFixed(1)};
+  float near = floor(a_square.z / ${NEARER.toFixed(1)});
+  return near > 0.0 ? textureLod(u_near, vec3(at, near - 1.0), 2.0) : textureLod(u_paint, vec3(at, a_square.z), 1.0);
 }
 // how something level looks out in the sun, as the ground is painted (painter.ts)
 vec3 sunny(vec3 c) { return shown((c + 0.022) * SUN * u_sun.z + (c + 0.035) * SKY); }
@@ -334,8 +337,8 @@ float unlike(vec3 a, vec3 b) { return distance(a / dot(a, vec3(1.0)), b / dot(b,
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   v_color = vec3(0.0);
-  v_tone = vec4(1.0);
-  v_shade = 0.0;
+  v_tone = vec3(1.0);
+  v_on = vec2(0.0);
   int cell = gl_VertexID >> 2, corner = gl_VertexID & 3, which = int(a_square.w);
   bool tufts = u_tufts > 0.0;
   ivec2 q = tufts ? ivec2(which % ${TUFTS}, which / ${TUFTS}) * ${TUFT} + ivec2(cell % ${TUFT}, cell / ${TUFT}) : ivec2(cell % ${SIDE}, cell / ${SIDE});
@@ -357,7 +360,7 @@ void main() {
   float far = distance(vec3(foot, 0.0), u_eye);
   // of those beside the picture nothing more is worked out: it is a square that is in it, and not all of that
   vec4 on_ = u_vp * vec4(foot, 0.0, 1.0);
-  float room = on_.w + 24.0 + 24.0 * max(length(vec3(u_vp[0].x, u_vp[1].x, u_vp[2].x)), length(vec3(u_vp[0].y, u_vp[1].y, u_vp[2].y)));
+  float room = on_.w + 24.0 + 24.0 * max(length(vec3(u_facts[0].x, u_facts[1].x, u_facts[2].x)), length(vec3(u_facts[0].y, u_facts[1].y, u_facts[2].y)));
   if (max(abs(on_.x), abs(on_.y)) > room) return;
   float stays = (1.0 - smoothstep(0.5, 1.0, far / u_blades.w)) * 1.25 * (tufts ? 1.0 : u_many)
     - fract(dot(vec2(q), vec2(${RANK[0]}, ${RANK[1]})));
@@ -397,7 +400,8 @@ void main() {
   lean *= stands / sqrt(1.0 + 0.6 * dot(lean, lean));
   float tip = stands / sqrt(1.0 + 0.6 * dot(lean, lean) / (stands * stands + 0.01));
   float wide = max(1.25, far * u_blades.z * 1.5);
-  float side = (corner == 1 || corner == 2 ? 0.5 : -0.5) * wide * (1.0 - 0.3 * up);
+  v_on = vec2(corner == 1 || corner == 2 ? 1.0 : 0.0, up);
+  float side = (v_on.x - 0.5) * wide * (1.0 - 0.3 * up);
   vec3 p = vec3(foot + lean * up + u_blades.xy * side, tip * up);
   float sun = textureLod(u_shadow, moving(throws(vec3(foot, 1.5) + u_sun * 0.4)), 0.0);
   vec3 color = living(t.rgb * mix(t.a * u_dusk, vec3(1.0), sun), foot, vec3(foot, 0.0) - u_eye, 9.0);
@@ -409,15 +413,18 @@ void main() {
   v_color = hazed(color * clouded(foot), far) * (0.95 + 0.12 * more.w);
   // darker at the foot, where little light gets to, and paler at the tip: not what lies flat
   vec3 tone = mix(vec3(tufts ? 0.62 : 0.83), vec3(1.18, 1.15, 1.04), up);
-  v_tone = vec4(mix(vec3(1.0), tone, smoothstep(0.5, 3.5, stands)), tip * up);
-  v_shade = sun < 0.5 ? 1.0 : 0.0;
+  v_tone = mix(vec3(1.0), tone, smoothstep(0.5, 3.5, stands));
   gl_Position = u_vp * vec4(p, 1.0);
 }`;
 const BLADES_FS = `${HEAD}
+${EDGED}
 flat in mediump vec3 v_color;
-in mediump vec4 v_tone;
-flat in mediump float v_shade;
+in mediump vec3 v_tone;
+in mediump vec2 v_on;
 out vec4 o_color;
+${ROUGHLY}
 void main() {
-  o_color = vec4(v_color * v_tone.rgb, says(0.0, v_tone.a, v_shade > 0.5));
+  // (it ends to both sides and at its tip; its foot goes over into the ground)
+  float edge = u_tells ? edged(0x45u, clamp(v_on, 0.0, 1.0), dFdx(v_on), dFdy(v_on)) : 0.0;
+  o_color = vec4(v_color * v_tone, says(0.0, edge, gl_FragCoord.xy));
 }`;

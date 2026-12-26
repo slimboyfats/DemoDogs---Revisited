@@ -16,6 +16,8 @@ describe('the catfish under the ice', () => {
   let mate: Vehicle;
   beforeAll(() => {
     stage = alone('bruiser', 'lake');
+    // with a bait of its own; how it is after whoever has the golden bone is in bone.test.ts
+    stage.game.bones = false;
   });
   beforeEach(() => {
     stage.again('bruiser');
@@ -79,7 +81,9 @@ describe('the catfish under the ice', () => {
     const bits = (): number => game.pieces.all.filter((p) => p.model.name === 'bait-pole').length;
     expect([poles(), bits()]).toEqual([1, 0]);
     grabs();
-    expect([poles(), bits()]).toEqual([0, 3]);
+    // three of them, or two and the splinters of the one that was in the way
+    expect(poles()).toBe(0);
+    expect(bits()).toBeGreaterThan(1);
     // off to both sides, and none of them stays: what they are made of is for whoever did it
     stage.goes(0.35, on);
     const { x, y, a } = me;

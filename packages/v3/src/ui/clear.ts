@@ -30,6 +30,11 @@ export class Clear {
   private readonly drawn = new Map<Placed, { left: number; right: number }>();
   /** How far down the page there are words now. */
   low = 0;
+  /** The sign that says what something great is worth, if it is told now: its middle and its foot, and
+   * how much room it takes to both sides and up. */
+  readonly sign = { told: false, x: 0, y: 0, wide: 0, high: 0 };
+  /** The same of all marks over somebody that are there now, one after another. */
+  readonly marks: number[] = [];
   private asked = false;
 
   constructor() {
@@ -71,6 +76,34 @@ export class Clear {
     const it = this.drawn.get(what);
     if (it) [it.left, it.right] = [left, right];
     else this.drawn.set(what, { left, right });
+  }
+
+  /** Whether something that is so wide to both sides of a place, and so high over it, would lie over
+   * that sign. */
+  signed(x: number, y: number, wide: number, high: number): boolean {
+    const { sign } = this;
+    if (!sign.told || Math.abs(x - sign.x) >= sign.wide + wide) return false;
+    return y > sign.y - sign.high && y - high < sign.y;
+  }
+
+  /** How far down the page something that is so wide to both sides, and so high, has its foot if it is not
+   * to lie over any of the marks. */
+  lifts(x: number, y: number, wide: number, high: number): number {
+    const { marks } = this;
+    let up = y;
+    // over the one it may lie over another
+    for (let lies = true; lies;) {
+      lies = false;
+      for (let i = 0; i < marks.length; i += 4) {
+        const foot = marks[i + 1]!;
+        const top = foot - marks[i + 3]!;
+        if (Math.abs(x - marks[i]!) >= marks[i + 2]! + wide || up <= top || up - high >= foot)
+          continue;
+        up = top;
+        lies = true;
+      }
+    }
+    return up;
   }
 
   /** Which of those at the top something would lie over that is so wide to both sides of a place, and so

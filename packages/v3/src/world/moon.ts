@@ -57,25 +57,26 @@ const GLASS = { x: 1080, y: -820 } as const;
 const SOLAR = { x: 1900, y: -1230, gap: 112, row: 92 } as const;
 /** Tanks and barrels: whoever drives into one sets them all off. */
 const FUEL = { x: 1900, y: 1250 } as const;
-const ROVERS = { x: 620, y: 1730, gap: 84, row: 46 } as const;
+/** The rovers, two in a lot, back to back: three lots along the way from the dome to the middle, by turns
+ * on either side of it. With all six in one place whoever came first had all of them, and there was
+ * nothing on that way for the rest: one got no block for up to ten seconds. */
+const ROVERS = {
+  lots: [
+    [620, -150],
+    [1000, 90],
+    [1380, -150],
+  ],
+  ...{ long: 54, wide: 92, row: 46 },
+} as const;
 /** What they came in, and the crates that came along. */
 const LANDER = { x: 985, y: 1690, r: 112 } as const;
 /** The dish they listen with. */
 const DISH = { x: 900, y: -1720, r: 96 } as const;
-const STACKS = [
-  [500, 340],
-  [500, -340],
-  [1610, 470],
-  [1610, -470],
-] as const;
-/** Boulders, a few together. */
+/** Boulders, a few together, but none in the middle: that is where all go for the golden bone
+ * (game/bone.ts). */
 const ROCKS = [
-  [420, 1120],
-  [430, -1250],
   [1360, 1290],
   [1500, -1330],
-  [2260, 640],
-  [2260, -640],
 ] as const;
 
 const BIG_PADS = [
@@ -85,22 +86,13 @@ const BIG_PADS = [
 ] as const;
 const SMALL_PADS = [
   [420, 0],
-  [840, 0],
-  [1260, 0],
+  [1420, 0],
   [BASE.x - 380, BASE.y],
-  [BASE.x + 380, BASE.y],
-  [GLASS.x - 320, GLASS.y],
   [GLASS.x + 320, GLASS.y],
   [DISH.x - 420, DISH.y],
-  [DISH.x + 420, DISH.y + 60],
   [FUEL.x - 330, FUEL.y + 140],
   [2360, 420],
-  [2360, -420],
-  [2590, 620],
   [2590, -620],
-  [1180, 2000],
-  [1180, -2000],
-  [0, 850],
   [0, 1500],
 ] as const;
 
@@ -114,15 +106,16 @@ export const MOON_BASE: Arena = {
   // a strip of the black sky stands over the rim, and whoever jumps goes up into it
   looks: { tilt: 23, lens: 59.5, climbs: 0.6 },
   crates: spots(true, [
-    [0, 420, 3],
-    [1560, 0, 3],
+    [0, 420],
+    [1560, 0],
     [BASE.x, BASE.y - 130],
     [GLASS.x, GLASS.y - 260],
-    [2443, 850, 2],
-    [2443, -850, 2],
+    [2443, 850],
+    [2443, -850],
     [FUEL.x - 560, FUEL.y + 330],
   ]),
   pads: [...spots(true, BIG_PADS), ...spots(false, SMALL_PADS)],
+  burgled: true,
 };
 
 /** The sun as it is where there is no air: white, and shadows with the blue of the earth in them. */
@@ -144,11 +137,11 @@ export const MOON_DAY: Light = {
 function floors(x: number, y: number, roll: number): number {
   const mid = x * x + y * y;
   if (mid < sq(PAD.r)) return pad(x, y, Math.sqrt(mid), roll);
-  // about the domes: plates of steel, an edge in orange
+  // about the domes: plates of steel, a white edge
   for (let k = 0; k < UNDER.length; k += 3) {
     const far = sq(x - UNDER[k]!) + sq(y - UNDER[k + 1]!);
     const r = UNDER[k + 2]!;
-    if (far < r * r) return far > sq(r - 7) ? of(M.orange, 0.35 + roll * 0.3) : plated(x, y, roll);
+    if (far < r * r) return far > sq(r - 7) ? of(M.white, 0.35 + roll * 0.3) : plated(x, y, roll);
   }
   // about what grows under glass
   let deep = oblong(x - GLASS.x, y - GLASS.y, 216, 124);
@@ -157,17 +150,15 @@ function floors(x: number, y: number, roll: number): number {
   deep = oblong(x - FUEL.x, y - FUEL.y, 246, 142);
   if (deep > 0) return deep < 13 ? striped(x, y, roll) : poured(x, y, roll);
   // where the rovers stand: a bay for each
-  let u = x - ROVERS.x;
-  let v = y - ROVERS.y;
-  deep = oblong(u, v, 136, 92);
-  if (deep > 0) {
-    if (deep < 6) return of(M.line, 0.4 + roll * 0.3);
-    const bay = Math.abs(((u + ROVERS.gap * 8.5) % ROVERS.gap) - 0) < 3 && Math.abs(v) > 14;
-    return bay ? of(M.line, 0.4 + roll * 0.3) : poured(x, y, roll);
+  for (let k = 0; k < LOTS.length; k += 2) {
+    const v = y - LOTS[k + 1]!;
+    deep = oblong(x - LOTS[k]!, v, ROVERS.long, ROVERS.wide);
+    if (deep > 0)
+      return deep < 6 || Math.abs(v) < 3 ? of(M.line, 0.4 + roll * 0.3) : poured(x, y, roll);
   }
   // the panels: each row on a strip of its own
-  u = x - SOLAR.x;
-  v = y - SOLAR.y;
+  const u = x - SOLAR.x;
+  const v = y - SOLAR.y;
   if (Math.abs(u) < 214 && Math.abs(v) < 122 && Math.abs(((v + 460) % SOLAR.row) - 46) > 26)
     return 0;
   if (oblong(u, v, 214, 122) > 0) return plated(x, y, roll);
@@ -218,6 +209,8 @@ const DOMES_AT = [
   { i: 2, x: BASE.x + BASE.apart, y: BASE.y },
   { i: 1, x: BASE.x, y: BASE.y + BASE.apart },
 ] as const;
+/** The middle of each lot of the rovers, two numbers for each: every block asks. */
+const LOTS = new Float64Array(ROVERS.lots.flat());
 /** Where the floor of each is and how far it goes, three numbers for each: every block asks. */
 const UNDER = new Float64Array(
   DOMES_AT.flatMap(({ i, x, y }) => [x, y, DOMES[i].r * LUNAR.dome + 20]),
@@ -229,16 +222,19 @@ const HIGHS = toned([M.moonDeep, M.moonDark, M.moonSea, M.moon, M.moonLight, M.m
 const SEAS = toned([M.mareDeep, M.mareDark, M.mare, M.mareLight, M.moonPale]);
 /** How broad the seas are, about, how much of it all they take up, and how much light either throws
  * back. */
-const LANDS = { broad: 830, seas: 0.5, high: 0.52, low: 0.235 } as const;
+const LANDS = { broad: 830, seas: 0.5, high: 0.52, low: 0.29 } as const;
 const SUN = new Leans(MOON_DAY);
 
+const [L1, L2, L3] = ROVERS.lots;
 /** Where the dogs went to and fro with their rovers: two ruts, from one thing to the next. */
 const ruts = new Ways(
   (
     [
       [[PAD.r, 0], [BASE.x - 180, BASE.y - 60], -120],
       [[PAD.r, 0], [GLASS.x - 230, GLASS.y], 130],
-      [[BASE.x, BASE.y + 180], [ROVERS.x + 140, ROVERS.y - 40], 90],
+      [[PAD.r, 0], [L1[0] - ROVERS.long, L1[1]], 30],
+      [[L1[0] + ROVERS.long, L1[1]], [L2[0] - ROVERS.long, L2[1]], -40],
+      [[L2[0] + ROVERS.long, L2[1]], [L3[0] - ROVERS.long, L3[1]], 40],
       [[BASE.x + 180, BASE.y + 180], [LANDER.x + 60, LANDER.y - 130], -60],
       [[BASE.x + 240, BASE.y], [FUEL.x - 250, FUEL.y - 30], 90],
       [[GLASS.x + 230, GLASS.y], [SOLAR.x - 220, SOLAR.y], -70],
@@ -360,7 +356,7 @@ const lies = { up: 0, steep: 0, dark: 0, pale: 0, streak: 0 };
 
 /** What flew out of a crater that is new lies in streaks, each as long and as broad as it likes, and
  * narrower the further out it is. How much of one there is `far` from its rim that way. */
-const STREAKS = { n: 34, broad: 17 } as const;
+const STREAKS = { n: 20, broad: 22 } as const;
 function streaked(c: Crater, u: number, v: number, far: number, rough: number): number {
   const { n, broad } = STREAKS;
   const at = (Math.atan2(v, u) / (Math.PI * 2) + 0.5) * n;
@@ -429,7 +425,7 @@ function dust(x: number, y: number, roll: number, edge: number): number {
   const { each, least, more } = TINY;
   const [i, j] = [Math.floor(x / each), Math.floor(y / each)];
   const own = dice(i, j, 41);
-  if (own < 0.62) {
+  if (own < 0.45) {
     const r = least + own * own * own * 4 * more;
     const [cx, cy] = [
       i * each + r * 1.3 + dice(i, j, 42) * (each - r * 2.6),
@@ -454,7 +450,7 @@ function dust(x: number, y: number, roll: number, edge: number): number {
   const shore = Math.max(0, 1 - Math.abs(deep) / 0.011);
   let back = (sea ? low + Math.max(0, 0.05 - deep) * 0.5 : high) + shore * (sea ? 0.02 : 0.1);
   back += lies.pale * (sea ? 0.6 : 1) + (roll - 0.5) * 0.03;
-  back += lies.streak * (0.74 - back);
+  back += lies.streak * (sea ? 0.7 : 1) * (0.74 - back);
   if (x < 0 ? ruts.on(-x, -y) : ruts.on(x, y)) {
     const off = Math.abs(Math.abs(ruts.off) - 10);
     if (off < 4) lies.up += Math.floor(ruts.along / 5) & 1 ? 0.3 : -0.34;
@@ -520,12 +516,12 @@ class MoonBase extends Pitch {
   constructor(course: Course, land: Lie, rules: Rules) {
     super(course, land);
     this.screens(EDGE, 'moon', 593, 742);
-    this.rim();
+    this.rim(rules);
     this.base();
     this.yards();
-    this.stacks();
+    this.rocks();
     this.first(rules);
-    this.flags();
+    this.flags(rules);
     // the tower that holds the rocket
     this.put('gantry', 0, 104, -Math.PI / 2);
     this.put('ship', 0, 0);
@@ -533,8 +529,8 @@ class MoonBase extends Pitch {
 
   /** Boards along the edge, grandstands where it is straight, and the wall of the crater behind
    * them: a low piece before a high one. */
-  private rim(): void {
-    this.boarded(EDGE);
+  private rim(rules: Rules): void {
+    this.boarded(EDGE, rules);
     const { scenery } = this.laid;
     const { n, each } = SEATS;
     const [low, high] = [CRAG.deep[0] * LUNAR.crag, CRAG.deep[1] * LUNAR.crag];
@@ -585,50 +581,32 @@ class MoonBase extends Pitch {
       for (let i = 0; i < 4; i++)
         this.both('solar', SOLAR.x + (i - 1.5) * SOLAR.gap, SOLAR.y + (j - 1) * SOLAR.row);
     for (let i = 0; i < 4; i++) this.both('fuel', FUEL.x - 123 + i * 82, FUEL.y, 1.571);
-    for (let i = 0; i < 10; i++)
-      this.both('barrel-red', FUEL.x - 164 + (i % 5) * 82, FUEL.y + (i < 5 ? 84 : -84), i);
-    for (const k of [-1, 1]) this.both('tnt', FUEL.x + k * 205, FUEL.y, 0.2 * k);
-    for (let i = 0; i < 6; i++) {
-      const up = i < 3 ? 1 : -1;
-      const u = ROVERS.x + ((i % 3) - 1) * ROVERS.gap;
-      this.both(`rover${(i * 2) % 3}`, u, ROVERS.y + up * ROVERS.row, up * 1.571);
-    }
+    for (let i = 0; i < 4; i++)
+      this.both('barrel-red', FUEL.x + (i % 2 ? 164 : -164), FUEL.y + (i < 2 ? 84 : -84), i);
+    for (const [i, [x, y]] of ROVERS.lots.entries())
+      for (const up of [1, -1])
+        this.both(`rover${(i * 2 + (up < 0 ? 0 : 1)) % 3}`, x, y + up * ROVERS.row, up * 1.571);
     this.both('lander', LANDER.x, LANDER.y, 0.4);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + 0.3;
-      const name = i === 2 ? 'barrel-green' : 'crate-moon';
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.3;
       const [c, s] = [Math.cos(a) * LANDER.r, Math.sin(a) * LANDER.r];
-      this.both(name, LANDER.x + c, LANDER.y + s, a + dice(i, 8));
+      this.both('crate-moon', LANDER.x + c, LANDER.y + s, a + dice(i, 8));
     }
     this.both('radar', DISH.x, DISH.y, 0.6);
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + 0.7;
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.7;
       const [c, s] = [Math.cos(a) * DISH.r, Math.sin(a) * DISH.r];
       this.both(`moonrock${i % 4}`, DISH.x + c, DISH.y + s, i);
     }
   }
 
-  /** Crates in rows, what sets them off in the middle, and boulders. */
-  private stacks(): void {
-    const l = ['crate-moon', 'barrel-red', 'crate-moon', 'crate-moon', 'tnt', 'crate-moon'];
-    for (const [k, [x, y]] of STACKS.entries())
-      for (const [i, name] of l.entries())
-        this.both(
-          name,
-          x - 46 + (i % 3) * 46,
-          y - 23 + Math.floor(i / 3) * 46,
-          (dice(k, i) - 0.5) * 0.5,
-        );
+  /** Boulders by themselves. */
+  private rocks(): void {
     for (const [k, [u, v]] of ROCKS.entries())
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + k + dice(k, i, 2);
-        const far = 40 + dice(k, i, 3) * 26;
-        this.both(
-          `moonrock${(i + k) % 4}`,
-          u + Math.cos(a) * far,
-          v + Math.sin(a) * far,
-          i * 2 + k,
-        );
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + k + dice(k, i, 2);
+        const [c, s] = [Math.cos(a), Math.sin(a)].map((n) => n * (44 + dice(k, i, 3) * 22));
+        this.both(`moonrock${(i + k) % 4}`, u + c!, v + s!, i * 2 + k);
       }
   }
 }
@@ -653,7 +631,7 @@ function beyond(): Beyond {
     size,
     sky: 'space',
     // there is no air, but what is far off had better look it
-    haze: { from: 1100, over: 6500, air: [0.34, 0.36, 0.49] },
+    haze: { from: 800, over: 4800, air: [0.34, 0.36, 0.49] },
     land: (x, y) => [high(x, y), tones[Math.min(2, Math.floor(cloud(x / 900, y / 900, 6) * 3))]!],
     boxes: () => [],
   };

@@ -34,7 +34,7 @@ export interface Kind {
   readonly tough?: number;
   /** Nothing breaks it, but whatever would sets it off: it is the one great thing of an arena, or
    * one of a whole row of them, or what a bait hangs from (game/wonder.ts). */
-  readonly launches?: 'one' | 'row' | 'bait' | 'shot' | 'helm';
+  readonly launches?: 'one' | 'row' | 'bait' | 'shot' | 'helm' | 'herd';
   /** Somebody is locked up in it: nothing burns when it goes, its bars fly off and out they come. */
   readonly opens?: boolean;
   /** It goes round and round about its middle for as long as it is whole, so many radians a second:
@@ -98,7 +98,8 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['wheel-stand', { hold: 'fixed', tough: 1, launches: 'one' }],
   ['cannon-base', { hold: 'fixed', tough: 1, launches: 'shot' }],
   ['bigtop', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true }],
-  ['carousel', { hold: 'fixed', hollow: true, frail: 0.3, brittle: true, turns: 0.55 }],
+  ['carousel', { hold: 'fixed', tough: 1, launches: 'herd', turns: 0.55 }],
+  ['pony', { hold: 'loose', mass: 0.3 }],
   ['slide', { hold: 'fixed', frail: 0.3, brittle: true }],
   ['sandcastle', { hold: 'fixed', hollow: true, frail: 0.4, brittle: true }],
   ['palm', { hold: 'fixed', sways: 0.9, snaps: 40, light: 0.15 }],
@@ -110,7 +111,7 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['parasol', { hold: 'loose', mass: 0.06 }],
   ['icevan', { hold: 'loose', mass: 0.7, bursts: 18 }],
   ['fireworks', { hold: 'loose', mass: 0.2, bursts: 24, sparks: true }],
-  ['hoodoo', { hold: 'fixed', tough: 1, launches: 'row' }],
+  ['hoodoo', { hold: 'fixed', tough: 1, launches: 'row', pays: 0.6 }],
   ['western', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true }],
   ['digging', { hold: 'fixed', hollow: true, frail: 0.4, brittle: true }],
   ['dino', { hold: 'fixed', hollow: true, frail: 0.3, brittle: true }],
@@ -118,6 +119,7 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['wagon', { hold: 'loose', mass: 0.5 }],
   ['shack', { hold: 'loose', mass: 0.5 }],
   ['gold-engine', { hold: 'fixed', bursts: 30, pays: 0.8 }],
+  ['saucer', { hold: 'fixed', bursts: 34 }],
   ['gold-wagon', { hold: 'loose', mass: 0.9 }],
   ['train-mouth', { hold: 'fixed', reads: true }],
   ['bait-poles', { hold: 'none', launches: 'bait' }],
@@ -130,7 +132,6 @@ const KINDS: readonly (readonly [string, Kind])[] = [
   ['breaker-ice', { hold: 'none' }],
   ['xmas-tree', { hold: 'fixed', sways: 0.3, snaps: 60, light: 0.15, pays: 0.25 }],
   ['sleigh', { hold: 'loose', mass: 0.7 }],
-  ['ice-goal', { hold: 'fixed', hollow: true, frail: 0.3, brittle: true, pays: 0.26 }],
   ['fir', { hold: 'fixed', sways: 0.7, snaps: 46, light: 0.15, pays: 0.55 }],
   ['cabin', { hold: 'fixed', hollow: true, frail: 0.24, brittle: true }],
   ['prize-bone', { hold: 'fixed', tough: 26, bursts: 30 }],

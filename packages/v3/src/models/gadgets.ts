@@ -49,7 +49,7 @@ export function goldenBone(): Volume {
     const mid = Math.abs(z - high / 2);
     if (mid < 4) return mid < 1.5 ? M.white : M.red;
     const shine = (x + z * 0.55 + 60) % 24;
-    return shine < 3 || within(shine, 4.5, 6) ? M.goldLight : M.gold;
+    return shine < 3 || within(shine, 4.5, 6) ? M.prizeLight : M.prize;
   });
   return v;
 }
@@ -155,7 +155,7 @@ export function cell(big: boolean): Volume {
     // eight-sided, a cap on each end
     const out = Math.max(dx, dy, (dx + dy) * 0.72);
     if (up < 3 || up > 18)
-      return out < (up < 1 || up > 20 ? 5.2 : 6.6) ? (up < 1 || up > 20 ? M.chrome : M.navy) : 0;
+      return out < (up < 1 || up > 20 ? 5.2 : 6.6) ? (up < 1 || up > 20 ? M.chrome : M.white) : 0;
     if (out > 6) return 0;
     if (out < 5) return M.fireGold;
     // a flash of lightning on each side

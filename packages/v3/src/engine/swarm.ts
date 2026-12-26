@@ -1,5 +1,6 @@
 import type { Shades } from './batch';
-import { linear, MATERIALS, materialOf } from './materials';
+import { corners } from './gl';
+import { linear, M, MATERIALS, materialOf } from './materials';
 
 /** Numbers to one: its middle and side, turn, tip and length, and its colour in one. */
 const SIZE = 8;
@@ -9,8 +10,15 @@ const BURNS = 51;
 
 /** How light or dark a cube may be beside what it is made of: no two next to each other are alike. */
 export const TONES = [0.74, 0.88, 1, 1.12] as const;
-/** Each material's colour in one number, a byte each, red lowest: the root of it as light. One for
- * each of its tones. */
+/** Where the sun does not get to, the light is blue, and in that orange is brown: a pile of it was a rock.
+ * So cubes of a side's orange give off so much light of their own, of 255. */
+const OWN: ReadonlyMap<number, number> = new Map([
+  [M.sideOrange, 41],
+  [M.sideOrangeDark, 41],
+  [M.sideOrangeLight, 30],
+]);
+/** Each material's colour in one number, a byte each, red lowest: the root of it as light, and in the
+ * highest what it shines by itself. One for each of its tones. */
 const paints = ((): Uint32Array => {
   const t = new Uint32Array((MATERIALS + 1) * 4);
   for (let m = 1; m <= MATERIALS; m++)
@@ -18,14 +26,14 @@ const paints = ((): Uint32Array => {
       const [r, g, b] = linear(materialOf(m).color).map((c) =>
         Math.round(Math.sqrt(Math.min(1, c * tone)) * 255),
       );
-      t[m * 4 + k] = (r! | (g! << 8) | (b! << 16)) >>> 0;
+      t[m * 4 + k] = (r! | (g! << 8) | (b! << 16) | ((OWN.get(m) ?? 0) << 24)) >>> 0;
     });
   return t;
 })();
-/** Each byte of such a colour times `k`, and `more` on top. */
+/** Red, green and blue of such a colour times `k`, and `more` on top. */
 const mixed = (p: number, k: number, more: number): number => {
   const by = (c: number): number => Math.min(255, (c & 255) * k + more) | 0;
-  return (by(p) | (by(p >>> 8) << 8) | (by(p >>> 16) << 16)) >>> 0;
+  return (by(p) | (by(p >>> 8) << 8) | (by(p >>> 16) << 16) | (p & 0xff000000)) >>> 0;
 };
 const glows = Float32Array.from({ length: MATERIALS + 1 }, (_, m) =>
   m ? (materialOf(m).glow ?? 0) : 0,
@@ -40,16 +48,33 @@ const glows = Float32Array.from({ length: MATERIALS + 1 }, (_, m) =>
 export const SEEN = Uint8Array.of(0, 2, 4, 3, 0, 4, 0, 3, 5, 1, 0, 5, 0, 1, 6, 2, 0, 6);
 
 /** Some of them, as the chip gets them. */
-class List {
+export class List {
   n = 0;
   floats = new Float32Array(SIZE * 512);
   bytes = new Uint32Array(this.floats.buffer);
+
+  /** None at first, and room for so many. */
+  empties(room: number): this {
+    this.n = 0;
+    while (this.floats.length < room * SIZE) this.grow();
+    return this;
+  }
 
   grow(): void {
     const more = new Float32Array(this.floats.length * 2);
     more.set(this.floats);
     this.floats = more;
     this.bytes = new Uint32Array(more.buffer);
+  }
+
+  /** Those of another list lie behind the ones of this, which does not count them. */
+  follows(l: List): void {
+    const from = this.n * SIZE;
+    const long = l.n * SIZE;
+    while (this.floats.length < from + long) this.grow();
+    const { bytes: to } = this;
+    const { bytes: of } = l;
+    for (let i = 0; i < long; i++) to[from + i] = of[i]!;
   }
 }
 
@@ -76,7 +101,7 @@ export class Swarm {
     for (let i = 0; i < 3; i++) {
       const vao = gl.createVertexArray();
       const buffer = gl.createBuffer();
-      gl.bindVertexArray(vao);
+      corners(gl, vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       for (let k = 0; k < 3; k++) {
         gl.enableVertexAttribArray(k);
@@ -91,7 +116,6 @@ export class Swarm {
       }
       this.vaos.push({ vao, buffer });
     }
-    gl.bindVertexArray(null);
   }
 
   /** One more: `m` its material, `much` its glow (0 to 2, over the material's own) or how thick
@@ -110,7 +134,9 @@ export class Swarm {
     more = 0,
   ): void {
     const shines = much >= 1 ? 255 : much > 0 ? (much * 255) | 0 : 0;
-    this.put(x, y, z, size, turn, tip, more, paints[m * 4 + tone]! | (shines << 24));
+    const p = paints[m * 4 + tone]!;
+    // one that is flat has no light of its own: that is how thick it is
+    this.put(x, y, z, size, turn, tip, more, Swarm.lit(this.flat ? p & 0xffffff : p, shines));
   }
 
   /** The same for one whose colour is known already: as `paint` gives it, and how much it shines in
@@ -140,6 +166,30 @@ export class Swarm {
     l.bytes[o + 7] = paint;
   }
 
+  /** All of a list of them but what has no size, each as `put` lays it down: eight numbers one after
+   * another. That is for whoever has hundreds. A number with a fraction that is handed over by itself is
+   * a thing of its own to a browser, and has to be cleared up: two planets made seven megabytes of those
+   * a second. */
+  takes(list: List): void {
+    const { floats: from, bytes: raw } = list;
+    const end = list.n * SIZE;
+    for (let i = 0; i < end; i += SIZE) {
+      if (!from[i + 3]) continue;
+      const l = from[i + 2]! > HIGH || raw[i + 7]! >>> 24 > BURNS ? this.bare : this.casts;
+      const o = l.n++ * SIZE;
+      if (o === l.floats.length) l.grow();
+      const to = l.bytes;
+      to[o] = raw[i]!;
+      to[o + 1] = raw[i + 1]!;
+      to[o + 2] = raw[i + 2]!;
+      to[o + 3] = raw[i + 3]!;
+      to[o + 4] = raw[i + 4]!;
+      to[o + 5] = raw[i + 5]!;
+      to[o + 6] = raw[i + 6]!;
+      to[o + 7] = raw[i + 7]!;
+    }
+  }
+
   /** How many there are. */
   get n(): number {
     return this.casts.n + this.bare.n;
@@ -150,9 +200,15 @@ export class Swarm {
     this.casts.n = this.bare.n = 0;
   }
 
-  /** The root of a material's colour as light, a byte each, red lowest, as light or dark as that. */
+  /** The root of a material's colour as light, a byte each, red lowest, as light or dark as that; in the
+   * highest what a cube of it shines by itself. */
   static paint(m: number, tone: number): number {
     return paints[m * 4 + tone]!;
+  }
+
+  /** Such a colour that shines so much, of 255, or what it does by itself if that is more. */
+  static lit(paint: number, shines: number): number {
+    return shines > paint >>> 24 ? (paint & 0xffffff) | (shines << 24) : paint;
   }
 
   /** All of them, at `m * 4 + tone`, with so much of that light left (over 1: brighter). */
@@ -178,16 +234,16 @@ export class Swarm {
       g.speck(f[o]!, f[o + 1]!, f[o + 2]!, f[o + 3]! * 0.7 + f[o + 6]! * 0.5);
   }
 
-  /** Hand the list to the graphics chip: `draw` may then be called for each pass. */
+  /** Hand the list to the graphics chip: `draw` may then be called for each pass. All of it goes there in
+   * one: where one asks for room first, a browser fills that with nothing and sends that as well. */
   send(): void {
     const { gl, casts, bare, n } = this;
     if (!n) return;
+    const all = casts.n ? casts : bare;
+    if (all === casts) casts.follows(bare);
     this.turn = (this.turn + 1) % 3;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vaos[this.turn]!.buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, n * SIZE * 4, gl.DYNAMIC_DRAW);
-    if (casts.n) gl.bufferSubData(gl.ARRAY_BUFFER, 0, casts.floats, 0, casts.n * SIZE);
-    if (bare.n)
-      gl.bufferSubData(gl.ARRAY_BUFFER, casts.n * SIZE * 4, bare.floats, 0, bare.n * SIZE);
+    gl.bufferData(gl.ARRAY_BUFFER, all.bytes, gl.DYNAMIC_DRAW, 0, n * SIZE);
   }
 
   /** Draw them all, or only those that throw a shadow. */
@@ -195,9 +251,8 @@ export class Swarm {
     const n = casts ? this.casts.n : this.n;
     if (!n) return;
     const { gl } = this;
-    gl.bindVertexArray(this.vaos[this.turn]!.vao);
+    corners(gl, this.vaos[this.turn]!.vao);
     if (this.flat) gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
     else gl.drawElementsInstanced(gl.TRIANGLES, SEEN.length, gl.UNSIGNED_BYTE, 0, n);
-    gl.bindVertexArray(null);
   }
 }

@@ -131,11 +131,11 @@ export class Trail extends Lasting<Lays> {
 
   draw(r: Renderer): void {
     const { game, flames } = this;
-    for (const { x, y, z, at } of flames) {
+    for (const { by, x, y, z, at } of flames) {
       if (!game.fx.seen(x, y)) continue;
       const age = game.time - at;
       const k = Math.min(1, age / BURNS.grows, (BURNS.lasts - age) / 0.6);
-      if (k > 0) blazes(r, game.fx, x, y, z, k, game.time + at * 7);
+      if (k > 0) blazes(r, game.fx, x, y, z, k, game.time + at * 7, game.sides.flame(by));
     }
   }
 

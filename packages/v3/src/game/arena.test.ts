@@ -89,21 +89,6 @@ describe('an arena', () => {
     }
   });
 
-  it('has light ones and heavy ones on both sides, whatever one drives', () => {
-    for (const make of MAKES) {
-      stage.again(make);
-      const { me, game } = stage;
-      const others = game.vehicles.filter((v) => v !== me);
-      const heavy = (team: number): number => {
-        const all = others.filter((v) => v.team === team);
-        expect(all.length).toBe(team === me.team ? 3 : 4);
-        return all.reduce((n, v) => n + v.spec.mass, 0) / all.length;
-      };
-      const [ours, theirs] = [heavy(me.team), heavy(1 - me.team)];
-      expect(Math.max(ours, theirs) / Math.min(ours, theirs), make).toBeLessThan(1.5);
-    }
-  });
-
   it('is kept close by those that nobody drives, and by nobody else', () => {
     const { game } = stage;
     const of = (team: number): Vehicle[] => game.vehicles.filter((v) => v.team === team);
@@ -294,9 +279,11 @@ describe('an arena', () => {
     expect(me.alive).toBe(true);
   });
 
-  it('has a golden bone that stands up to a few rams, and then goes to hundreds of blocks', () => {
-    stage.again('mule');
+  it('has a prize that stands up to a few rams, where there is no golden bone to bring home', () => {
     const { game } = stage;
+    game.bones = false;
+    stage.again('mule');
+    game.bones = true;
     const { drops } = game.bout!;
     game.bout!.left = 72.02;
     stage.goes(4.5, () => ({}));

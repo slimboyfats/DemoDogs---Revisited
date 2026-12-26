@@ -1,7 +1,9 @@
 import { M } from '../engine/materials';
 import type { Vec3 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
+import { List, Swarm } from '../engine/swarm';
 import { sizeOf } from '../game/scrap';
+import { tinted, type Dye } from '../game/sides';
 import type { Throw } from '../game/throws';
 import type { Effects } from './effects';
 
@@ -15,8 +17,14 @@ import type { Effects } from './effects';
 const LINE = { every: 9, wide: 7, over: 60, from: 3.6, to: 7, winds: 0.055, runs: 15 } as const;
 /** How bright the edges are. */
 const EDGES = 0.55;
+/** What one of those is to be drawn as, laid down here one after another: there are hundreds, in every
+ * picture (`Swarm.takes`). */
+const ROWS = new List();
+/** The brightest a material can be, that shines so much, 0 to 1. */
+const bright = (m: number, much: number): number => Swarm.lit(Swarm.paint(m, 3), (much * 255) | 0);
 
-/** The great cube, `ox` and `oy` beside its place; `k`: how far they have come together, 0 to 1. */
+/** The great cube, `ox` and `oy` beside its place; `k`: how far they have come together, 0 to 1; `dye`:
+ * what they are made of as they are somebody's. */
 export function great(
   r: Renderer,
   t: Throw,
@@ -24,14 +32,18 @@ export function great(
   oy: number,
   k: number,
   light: number,
+  dye: Dye | null = null,
 ): void {
   const { sides, each, was, a, spin, m, own } = t;
   const [long, wide, high] = sides;
   const n = Math.min(t.n, long * wide * high);
   const floor = long * wide;
   const left = 1 - k * k * (3 - 2 * k);
-  // where `Throw.at` has them, worked out for all at once: there are hundreds, in every picture
+  // where `Throw.at` has them, worked out for all at once
   const [c, s, d, e] = [Math.cos(a), Math.sin(a), Math.cos(spin), Math.sin(spin)];
+  const { floats: f, bytes: b } = ROWS.empties(n);
+  const lit = bright(light, EDGES);
+  const glows = (0.12 * left * 255) | 0;
   for (let i = 0; i < n; i++) {
     const [p, q, h] = [i % long, Math.floor(i / long) % wide, Math.floor(i / floor)];
     const ends = +(p === 0 || p === long - 1) + +(q === 0 || q === wide - 1);
@@ -46,25 +58,23 @@ export function great(
     let x = t.x + c * on - s * v;
     let y = t.y + s * on + c * v;
     let z = t.z - e * u + d * w;
-    const o = i * 3;
-    if (left > 0 && o < was.length) {
-      x += (was[o]! + t.x - x) * left;
-      y += (was[o + 1]! + t.y - y) * left;
-      z += (was[o + 2]! + t.z - z) * left;
+    const j = i * 3;
+    if (left > 0 && j < was.length) {
+      x += (was[j]! + t.x - x) * left;
+      y += (was[j + 1]! + t.y - y) * left;
+      z += (was[j + 2]! + t.z - z) * left;
     }
-    const size = (sizeOf(own[i]!) * each) / 5;
-    r.cubes.add(
-      x + ox,
-      y + oy,
-      z,
-      edge ? each * 1.06 : size,
-      a,
-      spin,
-      edge ? light : m[i]!,
-      edge ? EDGES : 0.12 * left,
-      edge ? 3 : own[i]! & 3,
-    );
+    const o = ROWS.n++ * 8;
+    f[o] = x + ox;
+    f[o + 1] = y + oy;
+    f[o + 2] = z;
+    f[o + 3] = edge ? each * 1.06 : (sizeOf(own[i]!) * each) / 5;
+    f[o + 4] = a;
+    f[o + 5] = spin;
+    f[o + 6] = 0;
+    b[o + 7] = edge ? lit : Swarm.lit(Swarm.paint(tinted(dye, m[i]!), own[i]! & 3), glows);
   }
+  r.cubes.takes(ROWS);
   r.halos.add(t.x + ox, t.y + oy, t.z, t.r * 4, 0, 0, light, 0.3);
 }
 
@@ -75,6 +85,8 @@ export function line(r: Renderer, a: Vec3, b: Vec3, room: number, time: number, 
   const long = Math.hypot(flat, dz);
   const goes = long - room;
   const [sx, sy] = [-dy / flat, dx / flat];
+  const { floats: f, bytes: paints } = ROWS.empties(Math.max(0, Math.ceil(goes / LINE.every)) * 2);
+  const [lit, white] = [bright(m, 1), bright(M.white, 0.8)];
   for (let on = LINE.every; on < goes; on += LINE.every) {
     const k = on / long;
     const wide = LINE.wide * Math.min(1, on / LINE.over, (goes - on) / LINE.over);
@@ -82,9 +94,22 @@ export function line(r: Renderer, a: Vec3, b: Vec3, room: number, time: number, 
     const [c, s] = [Math.cos(p) * wide, Math.sin(p) * wide];
     const size = LINE.from + (LINE.to - LINE.from) * k;
     const [x, y, z] = [a[0] + dx * k, a[1] + dy * k, a[2] + dz * k];
-    r.cubes.add(x + sx * c, y + sy * c, z + s, size, p, 0, m, 1, 3);
-    r.cubes.add(x - sx * c, y - sy * c, z - s, size * 0.8, p, 0, M.white, 0.8, 3);
+    const o = ROWS.n * 8;
+    ROWS.n += 2;
+    f[o] = x + sx * c;
+    f[o + 1] = y + sy * c;
+    f[o + 2] = z + s;
+    f[o + 3] = size;
+    paints[o + 7] = lit;
+    f[o + 8] = x - sx * c;
+    f[o + 9] = y - sy * c;
+    f[o + 10] = z - s;
+    f[o + 11] = size * 0.8;
+    paints[o + 15] = white;
+    f[o + 4] = f[o + 12] = p;
+    f[o + 5] = f[o + 6] = f[o + 13] = f[o + 14] = 0;
   }
+  r.cubes.takes(ROWS);
 }
 
 /** It is back on its vehicle with a clack: a ring of light goes out from that. */

@@ -47,7 +47,7 @@ const FRONTS: readonly Front[] = [
   },
   {
     name: 'STORE',
-    paint: [M.sky, M.slate],
+    paint: [M.mint, M.slate],
     trim: M.white,
     top: 'round',
     sells: [M.kerbRed, M.orange, M.lime, M.pink, M.yellow],
@@ -199,7 +199,7 @@ export function digging(): Volume {
 const LOADS = [
   [M.gold, M.goldLight, M.brass],
   [M.sky, M.teal, M.white],
-  [M.pink, M.purple, M.catLight],
+  [M.pink, M.pinkDark, M.catLight],
 ] as const;
 export const CARTS = LOADS.length;
 

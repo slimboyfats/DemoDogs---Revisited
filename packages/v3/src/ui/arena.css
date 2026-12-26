@@ -38,6 +38,13 @@
   inset: 0;
   border-radius: 50%;
   background: conic-gradient(var(--fill) calc(var(--full, 1) * 1turn), #ffffff38 0);
+  mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px));
+}
+/* it is calm until there is somebody it would find */
+#hud.arena #big.aims {
+  --fill: var(--yellow);
+}
+#hud.arena #big.aims::before {
   mask: radial-gradient(closest-side, #0000 calc(100% - 9px), #000 calc(100% - 8px));
 }
 /* its glass, the ring in it and the number are drawn into the picture (tank.ts): here are its place, its
@@ -115,7 +122,7 @@
 }
 #hud.arena #big {
   --size: 74px;
-  --fill: var(--yellow);
+  --fill: #ffffffd9;
   right: calc(var(--right) + 17px);
   bottom: 134px;
   outline: 0;
@@ -290,6 +297,13 @@
   width: 40px;
   height: 36px;
   top: 52px;
+}
+/* nobody wants these in the middle of a round: of dark glass, or they are the brightest thing there is */
+.arena ~ #gear,
+.arena ~ #gear:not([hidden]) ~ #full {
+  background: #14264f73;
+  color: #fff;
+  box-shadow: none;
 }
 
 /* ---- words */

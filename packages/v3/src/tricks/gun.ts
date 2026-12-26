@@ -164,7 +164,8 @@ export class Gun extends Lasting<Shoots> {
     if (!game.fx.seen(m.x, m.y)) return;
     const [c, s] = [Math.cos(m.a), Math.sin(m.a)];
     const at: Vec3 = [m.x + m.offX - c * 14, m.y + m.offY - s * 14, m.z];
-    burns(game.fx, at, c, s, FLIES.fast * dt, game.bout!.colour(m.by), 0.9);
+    const [hue, flame] = [game.bout!.colour(m.by), game.sides.flame(m.by)];
+    burns(game.fx, at, c, s, FLIES.fast * dt, hue, flame, 0.9);
   }
 
   private gone(m: Shell): void {

@@ -92,79 +92,83 @@ const SCENES = {
 
 /**
  * The same in an arena, where the picture is from low down: who is there (`cars`: x, y, which way,
- * how fast, how many blocks it carries; and in the air how high up, and how fast it climbs), whether
- * the others have nothing to shoot with (`calm`: a missile spoils a picture) and no cloud is before
- * the sun (`clear`), how many blocks each
- * side has brought home (`planets`), what goes up, for how long the rocket of the moon
- * burns already, who is fired out of the cannon of the stadium (`fires`: at what is at x, y), where the
- * giant wheel of the fair rolls (`rolls`: x, y, which way, how fast, who pushed it), which tower of the
- * canyon goes over (`topples`: the one nearest to x, y, which way, who did that) and which of its two
- * trains is robbed (`robs`: and how far its engine is along the line, which wagon bursts, by whom),
- * where the catfish of the lake comes up (`leaps`: x, y, which way, and who has its bait), and the
- * camera. Or it is over, and those stand on the podium (`best`).
+ * how fast, how many blocks it carries; and in the air how high up, and how fast it climbs) and who is
+ * put down once more so many seconds before the picture is taken, as those nobody drives go where they
+ * like (`late`), whether the others have nothing to shoot with (`calm`: a missile spoils a picture) and
+ * no cloud is before the sun (`clear`), how many blocks each side has brought home (`planets`), what
+ * goes up, who has the golden bone (`bone`), how the great thing stands there (`stands`), for how long
+ * the rocket of the moon burns already, who is fired out of the cannon of the stadium (`fires`: at what
+ * is at x, y), where the giant wheel of the fair rolls (`rolls`: x, y, which way, how fast, who pushed
+ * it), which tower of the canyon goes over (`topples`: the one nearest to x, y, which way, who did that)
+ * and which of its two trains is robbed (`robs`: and how far its engine is along the line, which wagon
+ * bursts, by whom), where the catfish of the lake comes up (`leaps`: x, y, which way, and who has the
+ * golden bone), and the camera. Or it is over, and those stand on the podium (`best`).
+ *
+ * On a phone on its side a card shows it 206 points wide and the upper seven tenths of it, upright and on
+ * the first screen it is a strip of a third of its height, and in a big window a column of a quarter of its
+ * width (src/ui/where.ts says which). So a scene is one of ours, one of theirs and the one great thing, all
+ * three with their feet a third above its lower edge, and nothing else.
  */
 const ARENAS = {
-  // out of the great cannon, over the heads of the others
+  // with the golden bone past the mouth of the great cannon, and one of the others right behind
   arena: {
     ride: 'bruiser',
-    cars: {
-      bruiser: [-100, 0, 0, 300, 90],
-      wasp: [230, 40, 2.7, 300, 40],
-      skitter: [330, -190, 2.5, 300, 60],
-    },
+    cars: { bruiser: [-203, -77, -2.82, 300, 130], wasp: [-104, -111, -2.82, 300, 110] },
     calm: true,
     clear: true,
     blasts: [],
-    fires: ['bruiser', 2130, 60],
-    at: 0.17,
-    camera: { at: [130, 10, 92], away: 300, tilt: 0.03, heading: 2.95, lens: 0.9 },
+    bone: 'bruiser',
+    stands: { a: -2.15, lean: 0.35 },
+    at: 0.22,
+    camera: {
+      at: [-177, -48, 43],
+      away: 300,
+      tilt: -0.085,
+      heading: 0.41000000000000003,
+      lens: 0.84,
+    },
   },
   // over the moon, and somebody down there who had better look up
   moon: {
     ride: 'bruiser',
-    cars: {
-      bruiser: [-111, -103, -1.5, 260, 130, 48, 20],
-      wasp: [-112, -200, -1.2, 60, 60],
-    },
+    cars: { bruiser: [-221, -180, -1.5, 260, 130, 40, 20], wasp: [-213, -204, -1.2, 60, 90] },
+    late: [0.1, { wasp: [-213, -216, -1.35, 60] }],
     blasts: [],
-    burns: 0.9,
-    at: 0.2,
-    camera: { at: [-165, -208, 34], away: 90, tilt: 0.02, heading: Math.PI / 2 - 0.488, lens: 0.8 },
+    burns: 0.4,
+    at: 0.18,
+    camera: { at: [-152, -183, 42], away: 300, tilt: -0.072, heading: 1.08, lens: 0.735 },
   },
-  // the wheel at the skittles at the end of the lane, and somebody who is off just in time
+  // the wheel is ours: whoever is before it is off just in time
   fair: {
     ride: 'bruiser',
-    cars: {
-      bruiser: [-1478, -78, 3.45, 420, 120, 60, 60],
-      wasp: [-1420, -190, 3.6, 430, 40],
-    },
+    cars: { bruiser: [-673, 57, 3.34, 420, 120], wasp: [-805, 107, 3.24, 420, 90] },
+    late: [0.1, { wasp: [-849, 121, 3.34, 300] }],
     clear: true,
     blasts: [],
-    rolls: [-1250, 0, Math.PI, 560, 'skitter'],
-    at: 0.3,
-    camera: { at: [-1466, -24, 15], away: 440, tilt: 0.04, heading: 0.6, lens: 1 },
+    rolls: [-585, 300, 3.14, 420, 'skitter'],
+    at: 0.2,
+    camera: { at: [-805, 107, 42], away: 300, tilt: -0.087, heading: 0.5, lens: 0.71 },
   },
-  // off with the gold, from under a tower that comes down on the train
+  // a tower comes down on one of the others, and whoever rammed it looks on
   gulch: {
     ride: 'bruiser',
-    cars: {
-      bruiser: [-570, -590, -1.2, 360, 90],
-      wasp: [-500, -370, -1.4, 330, 40],
-    },
+    cars: { bruiser: [-1122, -624, 0.1, 300, 120], wasp: [-874, -701, -1, 200, 90] },
+    late: [0.12, { bruiser: [-1089, -645, -0.1, 300], wasp: [-927, -705, -1.1, 300] }],
+    clear: true,
     blasts: [],
-    topples: [-997, -558, 0.13, 'skitter'],
-    robs: [1, 2870, 2, 'bruiser'],
-    at: 0.42,
-    camera: { at: [-630, -600, 14], away: 400, tilt: 0.07, heading: -0.6, lens: 0.86 },
+    topples: [-997, -558, 0.05, 'bruiser'],
+    at: 0.62,
+    camera: { at: [-969, -703, 43], away: 300, tilt: -0.091, heading: 0.3, lens: 0.71 },
   },
-  // out of the ice it comes, right behind whoever has its bait
+  // out of the ice it comes, right behind whoever has the golden bone
   lake: {
     ride: 'bruiser',
-    cars: { bruiser: [-373, -173, 3.36, 430, 70] },
+    cars: { bruiser: [-373, -173, 3.36, 430, 110], wasp: [-755, -254, 0.4, 200, 80] },
+    late: [0.12, { wasp: [-717, -247, 0.55, 300] }],
     blasts: [],
     leaps: [-470, -168, 3.3, 'bruiser'],
-    at: 0.53,
-    camera: { at: [-532, -178, -18], away: 345, tilt: 0.1, heading: -0.66, lens: 0.95 },
+    at: 0.49,
+    camera: { at: [-523, -226, 42], away: 300, tilt: -0.0865, heading: -0.66, lens: 0.72 },
   },
   // the end of a cup, as it comes down to whoever has won it: for the card that leads through all
   podium: {
@@ -174,20 +178,23 @@ const ARENAS = {
     at: 7.4,
     camera: { at: [719, 355, 57], away: 270, tilt: 0.08, heading: 1, lens: 0.8 },
   },
+  // the stadium once more, with room for the name over it
   link: {
     world: 'arena',
     ride: 'bruiser',
     cars: {
-      bruiser: [1655, 250, 5.69, 430, 110],
-      skitter: [2018, 195, 4.34, 160, 60],
-      wasp: [1625, 335, 5.96, 430, 30],
+      bruiser: [-239, -71, -2.77, 300, 130],
+      wasp: [-130, -113, -2.77, 300, 110],
+      skitter: [-419, 191, -2.82, 300, 60],
     },
+    late: [0.1, { skitter: [-411, 188, -2.77, 300] }],
     calm: true,
     clear: true,
-    planets: [400, 6000],
-    blasts: [[0.14, 2030, 212, 8, 21]],
-    at: 0.36,
-    camera: { at: [1984, 178, 34], away: 340, tilt: 0.05, heading: 1.75, lens: 0.8 },
+    blasts: [],
+    bone: 'bruiser',
+    stands: { a: -2.25, lean: 0.35 },
+    at: 0.22,
+    camera: { at: [-228, -34, 67], away: 300, tilt: -0.17, heading: 0.45, lens: 0.8 },
   },
 };
 
@@ -221,20 +228,29 @@ function shoot({ scene, size, big, link }) {
   game.race.clock = 6;
   if (scene.camera) {
     const { bout } = game;
-    game.vehicles.forEach((v, i) => {
-      const [x, y, a, speed, n, up = 0, vz = 0] = scene.cars[v.name] ?? [
-        2300,
-        -900 + i * 80,
-        ...[0, 0, 0],
-      ];
+    const put = (v, [x, y, a, speed, , up = 0, vz = 0]) => {
       const go = { vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, vz };
       const z = game.world.height(x, y) + up;
       Object.assign(v, { x, y, z, a, spin: 0, safe: 0, surge: up ? 1 : 0, ...go });
+    };
+    game.vehicles.forEach((v, i) => {
+      const car = scene.cars[v.name] ?? [2300, -900 + i * 80, ...[0, 0, 0]];
+      put(v, car);
+      const [x, y, , , n] = car;
       for (let k = 0; k < n; k++) v.load.takes(v, stuff(k), (k * 37) & 255, x, y, 20);
       if (scene.calm && v.name !== scene.ride) v.special = null;
     });
     for (const [after, x, y, z, r] of scene.blasts)
       game.blasts.push({ at: game.time + after, x, y, z, r, by: null });
+    /** One of them has the golden bone, and has had it for a while: they do not shine any more. */
+    const gets = (name) => {
+      const who = game.vehicles.find((v) => v.name === name);
+      bout.bone.begins();
+      bout.bone.takes(who);
+      who.safe = 0;
+    };
+    if (scene.bone) gets(scene.bone);
+    if (scene.stands) Object.assign(bout.wonder, scene.stands);
     if (scene.burns) {
       bout.wonder.hit(null, null);
       bout.wonder.t = scene.burns;
@@ -255,7 +271,7 @@ function shoot({ scene, size, big, link }) {
     if (scene.rolls) {
       const [x, y, a, speed, name] = scene.rolls;
       const by = game.vehicles.find((v) => v.name === name);
-      bout.wonder.rammed(by, speed, null);
+      bout.wonder.rammed(by, speed, bout.wonder.s);
       Object.assign(bout.wonder, { x, y, a, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed });
     }
     if (scene.topples) {
@@ -283,8 +299,8 @@ function shoot({ scene, size, big, link }) {
     if (scene.leaps) {
       const [x, y, a, name] = scene.leaps;
       const { wonder } = bout;
-      const who = game.vehicles.findIndex((v) => v.name === name);
-      wonder.takes(game.vehicles[who], who, -1);
+      gets(name);
+      wonder.follows(bout.bone);
       // it has come from there, under the ice
       const [dx, dy] = [Math.cos(a) * 300, Math.sin(a) * 300];
       Object.assign(wonder, { x: x - dx, y: y - dy, z: -84, a, speed: 400 });
@@ -297,6 +313,11 @@ function shoot({ scene, size, big, link }) {
     game.autopilot = null;
     game.step = () => step(on);
     game.view.camera = () => ({ near: 10, far: 16000, ...scene.camera });
+    if (scene.late) {
+      const [before, cars] = scene.late;
+      draw(now + scene.at - before);
+      for (const v of game.vehicles) if (cars[v.name]) put(v, cars[v.name]);
+    }
     draw(now + scene.at);
     return taken();
   }

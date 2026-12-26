@@ -1,5 +1,8 @@
 import type { Area } from './area';
-import { bind, Program, texture } from './gl';
+import { ROUGHLY } from './digits';
+import { EDGED } from './edges';
+import { Tints, Told, type Facts } from './facts';
+import { bind, corners, Program, shows, texture } from './gl';
 import { linear, materialOf } from './materials';
 import { normalize, sides, type Mat4, type Vec3 } from './math';
 import { HAZE, HEAD, LIGHTS, SHOWN } from './shaders';
@@ -13,6 +16,7 @@ import {
   SKY_FS,
   SKY_VS,
   tellsSky,
+  SKY_ROWS,
   type Sky,
 } from './skies';
 import type { Motes } from './motes';
@@ -105,16 +109,21 @@ const LOOKS = { x: 4, y: 2, more: 1.5 } as const;
 const LAND_VS = `${HEAD}
 layout(location=0) in vec4 a_at;       // its place; which way it looks, and how much of each sun gets there
 layout(location=1) in vec4 a_paint;    // the root of its colour
-uniform mat4 u_vp;
-uniform vec3 u_eye;
-uniform vec3 u_sun;
 uniform int u_which;           // which of the suns there is
 const vec3 N[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1));
+const vec3 U[5] = vec3[5](vec3(0,1,0), vec3(0,0,1), vec3(0,0,1), vec3(1,0,0), vec3(1,0,0));
+const vec3 V[5] = vec3[5](vec3(0,0,1), vec3(0,1,0), vec3(1,0,0), vec3(0,0,1), vec3(0,1,0));
 ${LIGHTS}
-flat out vec3 v_lit;
-flat out vec3 v_n;
+flat out mediump vec3 v_lit;
+flat out mediump vec3 v_n;
 out vec3 v_p;
 out vec3 v_way;
+// how much wider a side is drawn that way: by a tenth of a point of the screen, which is the more of
+// the land the more one looks along it
+float hair(vec3 way) {
+  float far = length(v_way), k = dot(way, v_way) / far;
+  return 1e-4 * far * inversesqrt(max(1.0 - k * k, 1e-4));
+}
 void main() {
   int more = int(a_at.w);
   vec3 n = N[more & 7];
@@ -124,27 +133,32 @@ void main() {
   v_n = n;
   v_p = a_at.xyz;
   v_way = a_at.xyz - u_eye;
-  // a little lower than it says, so that it stays under the world's own ground where both are
-  gl_Position = u_vp * vec4(a_at.xy, a_at.z - 2.0, 1.0);
+  // a hair wider than it is, or the sky twinkles between them; and a little lower than it says, so
+  // that it stays under the world's own ground where both are
+  int c = gl_VertexID & 3, dir = min(more & 7, 4);
+  vec3 u = U[dir], v = V[dir];
+  vec3 wide = u * hair(u) * (c == 1 || c == 2 ? 1.0 : -1.0) + v * hair(v) * (c >= 2 ? 1.0 : -1.0);
+  gl_Position = u_vp * vec4(a_at.xyz + wide - vec3(0.0, 0.0, 2.0), 1.0);
 }`;
 const LAND_FS = `${HEAD}
 ${SHOWN}
+${EDGED}
 uniform float u_size;          // how big its blocks are
-flat in vec3 v_lit;
-flat in vec3 v_n;
+flat in mediump vec3 v_lit;
+flat in mediump vec3 v_n;
 in vec3 v_p;
 in vec3 v_way;
 out vec4 o_color;
 ${HAZE}
 ${LOWLY}
+${ROUGHLY}
 void main() {
   // each block is a little lighter or darker than the next, and made of smaller ones that are so too,
   // for as long as one can be told from the next: from high up it is a land and not a tiled floor
-  vec3 wide = fwidth(v_p) * FINER;
-  float most = max(wide.x, max(wide.y, wide.z));
+  highp vec3 wide = fwidth(v_p);
+  highp float most = max(wide.x, max(wide.y, wide.z)), size = u_size;
   bool top = v_n.z > 0.5;
   float tone = 1.0;
-  float size = u_size;
   for (int i = 0; i < 4; i++) {
     float much = min(1.6 - most * 2.0 / size, 1.0);
     if (much <= 0.0) break;
@@ -155,17 +169,23 @@ void main() {
   // a wall has a groove about each of the big ones
   float line = 0.0;
   if (!top) {
-    vec3 at = v_p / u_size;
+    highp vec3 at = v_p / u_size;
     vec3 px = max(wide / u_size, 1e-4);
     vec3 f = smoothstep(0.5 - max(vec3(0.05), px), vec3(0.5), abs(fract(at) - 0.5)) * (1.0 - abs(v_n)) * min(vec3(1.0), 0.12 / px);
     line = max(f.x, max(f.y, f.z));
   }
   vec3 c = shown(v_lit * tone * (1.0 - 0.12 * line));
   // the air has the colour of the sky behind it, that way
-  float far = length(v_way);
+  highp float far = length(v_way);
   vec3 air = lowly(v_way / far);
   vec3 tint = air / max(air.r, max(air.g, air.b));
-  o_color = vec4(mix(c, air, haze(far) * tint * tint), 0.0);
+  float edge = 0.0;
+  if (u_tells) {
+    // each of its blocks ends where it does, or goes on in another colour
+    highp vec2 on = (top ? v_p.xy : abs(v_n.x) > 0.5 ? v_p.yz : v_p.xz) / u_size;
+    edge = edged(0x55u, fract(on), dFdx(on), dFdy(on));
+  }
+  o_color = vec4(mix(c, air, haze(far) * tint * tint), says(0.0, edge, gl_FragCoord.xy));
 }`;
 
 export class Afar {
@@ -181,8 +201,10 @@ export class Afar {
   private black = false;
   /** What hour it is out there, its sky as the shaders are told that, and how many clouds there are. */
   private now: Hour = DAY;
-  private told = tellsSky(CLEAR, [0, 0, 1]);
+  private readonly told = new Told('u_sky', SKY_ROWS * 3, 3);
   private many = -1;
+  /** By what light the land is seen where that is not the one of the world. */
+  private readonly own = new Tints();
   /** What sky the clouds far off are painted for, and where its sun stands. */
   private painted: readonly [Sky?, Vec3?] = [];
   private readonly banks: WebGLTexture;
@@ -192,8 +214,8 @@ export class Afar {
   private cake: readonly Slice[] = [];
   private size = 16;
   private air: Haze = AIR;
-  /** How much finer the screen is than what is drawn into, as `HEAD` in shaders.ts has it. */
-  finer: Vec3 = [0, 0, 0];
+  /** What lies in the air at that hour. */
+  haze: Required<Haze> = { air: LOW, ...AIR };
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -203,6 +225,7 @@ export class Afar {
     this.space = new Program(gl, 'space', SKY_VS, SPACE_FS, units);
     this.land = new Program(gl, 'land', LAND_VS, LAND_FS, units);
     this.empty = gl.createVertexArray();
+    this.told.fill(tellsSky(CLEAR, [0, 0, 1]));
     // (one sees its cells as they are, but their shade has soft edges)
     this.clouds = texture(gl, gl.LINEAR, gl.LINEAR, gl.REPEAT);
     this.banks = texture(gl, gl.LINEAR);
@@ -216,32 +239,33 @@ export class Afar {
     return this.sky.done && this.space.done && this.land.done;
   }
 
-  /** What lies in the air at that hour. */
-  get haze(): Required<Haze> {
-    return { air: LOW, ...(this.now.haze ?? this.air) };
-  }
-
   /** Have the land there is from now on. */
-  lay(b: Beyond, { corners, order, cake }: Hills): void {
+  lay(b: Beyond, { corners: all, order, cake }: Hills): void {
     const { gl } = this;
     this.clear();
     this.cake = cake;
     this.size = b.size;
     this.air = b.haze;
+    this.airs();
     this.black = b.sky === 'space';
     this.vao = gl.createVertexArray();
-    gl.bindVertexArray(this.vao);
+    corners(gl, this.vao);
     const [v, e] = [gl.createBuffer(), gl.createBuffer()];
     this.buffers = [v, e];
     gl.bindBuffer(gl.ARRAY_BUFFER, v);
-    gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, all, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(0, 4, gl.SHORT, false, CORNER, 0);
     gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, CORNER, 8);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, e);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
-    gl.bindVertexArray(null);
+  }
+
+  /** The hour's own air, or else the land's. */
+  private airs(): void {
+    this.haze = { air: LOW, ...(this.now.haze ?? this.air) };
+    this.own.lay('u_air', this.haze.air);
   }
 
   /** This is what hour it is from now on. */
@@ -251,7 +275,9 @@ export class Afar {
     const { many } = sky.clouds;
     const [old, stood] = this.painted;
     this.now = now;
-    this.told = tellsSky(sky, sun);
+    this.told.fill(tellsSky(sky, sun));
+    this.airs();
+    if (now.own) this.own.lay('u_light', now.own);
     const paints = (tex: WebGLTexture, w: number, h: number, dots: Uint8Array): void => {
       const [as, of] = w === h ? [gl.R8, gl.RED] : [gl.RGBA8, gl.RGBA];
       bind(gl, 0, tex);
@@ -289,79 +315,49 @@ export class Afar {
     this.drift.set([on(x, a), on(y, b), 1 / round, this.vao && !this.black ? 1 : 0]);
   }
 
-  /** Tell a program of the sky (`LOWLY` in skies.ts). */
-  private skies(p: Program): void {
-    this.gl.uniform3fv(p.u('u_sky'), this.told);
-  }
-
-  /** Tell a program of the air (`HAZE` in shaders.ts). */
-  airs(p: Program): void {
-    const { from, over, air } = this.haze;
-    this.gl.uniform3f(p.u('u_haze'), from, 1 / over, 1 / Math.max(...air));
-    this.gl.uniform3fv(p.u('u_air'), air);
-  }
-
-  /** Draw the land, after all that may stand before it. */
-  draw(vp: Mat4, eye: Vec3, day: Float32Array, sun: Vec3): void {
+  /** Draw the land, after all that may stand before it, into a picture of which this is known, by the
+   * light of the world where the land has none of its own. */
+  draw(facts: Facts, tints: Tints, vp: Mat4): void {
     const { gl } = this;
     if (!this.vao) return;
     const p = this.land.use();
-    const { own, which } = this.now;
-    gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
-    gl.uniform3fv(p.u('u_light'), own ?? day);
-    gl.uniform3fv(p.u('u_sun'), sun);
-    gl.uniform3fv(p.u('u_eye'), eye);
-    gl.uniform1f(p.u('u_size'), this.size);
-    gl.uniform1i(p.u('u_which'), which);
-    gl.uniform3f(p.u('u_finer'), ...this.finer);
-    this.airs(p);
-    this.skies(p);
+    facts.tell(gl, p);
+    (this.now.own ? this.own : tints).tell(gl, p);
+    this.told.tell(gl, p);
+    p.one('u_size', this.size);
+    p.many('u_which', this.now.which);
     gl.enable(gl.CULL_FACE);
-    gl.bindVertexArray(this.vao);
+    corners(gl, this.vao);
     const planes = sides(vp);
     for (let i = 0; i < this.cake.length; i++) {
-      if (!shows(planes, this.cake[i]!.box)) continue;
+      if (!seen(planes, this.cake[i]!.box)) continue;
       // those side by side go in one call
       const { from } = this.cake[i]!;
       let n = this.cake[i]!.n;
-      while (i + 1 < this.cake.length && shows(planes, this.cake[i + 1]!.box))
+      while (i + 1 < this.cake.length && seen(planes, this.cake[i + 1]!.box))
         n += this.cake[++i]!.n;
       gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, from * 4);
     }
-    gl.bindVertexArray(null);
   }
 
-  /** Draw the sky wherever nothing is yet, by the light of that `day`. `ways`: to the right, up and
-   * ahead, as far as the edges of the picture are; `whole`: where the ground is (engine/plain.ts),
-   * nowhere if it is not to be seen. */
-  heaven(
-    eye: Vec3,
-    ways: Float32Array,
-    { day, sun, whole }: { day: Float32Array; sun: Vec3; whole: Float32Array },
-    time: number,
-    unit: number,
-  ): void {
+  /** Draw the sky wherever nothing is yet, in a picture of which this is known. `ways`: to the right, up
+   * and ahead, as far as the edges of the picture are. */
+  heaven(facts: Facts, tints: Tints, ways: Float32Array, unit: number): void {
     const { gl } = this;
     const p = (this.black ? this.space : this.sky).use();
+    facts.tell(gl, p);
+    tints.tell(gl, p);
+    this.told.tell(gl, p);
     gl.uniformMatrix3fv(p.u('u_ways'), false, ways);
-    gl.uniform3fv(p.u('u_eye'), eye);
-    gl.uniform3fv(p.u('u_light'), day);
-    gl.uniform4fv(p.u('u_whole'), whole);
-    this.airs(p);
-    this.skies(p);
-    gl.uniform3fv(p.u('u_sun'), sun);
-    gl.uniform1f(p.u('u_time'), time);
-    gl.uniform3f(p.u('u_finer'), ...this.finer);
-    bind(gl, unit, this.black ? this.earth : this.banks);
+    shows(gl, unit, this.black ? this.earth : this.banks);
     // (nobody asks for clouds' shade where there is no air)
-    if (this.black) bind(gl, this.units['u_clouds']!, this.banks);
+    if (this.black) shows(gl, this.units['u_clouds']!, this.banks);
     gl.disable(gl.CULL_FACE);
     gl.depthFunc(gl.LEQUAL);
-    gl.bindVertexArray(this.empty);
+    corners(gl, this.empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindVertexArray(null);
     gl.depthFunc(gl.LESS);
-    if (this.black) bind(gl, this.units['u_clouds']!, this.clouds);
+    if (this.black) shows(gl, this.units['u_clouds']!, this.clouds);
   }
 }
 
@@ -383,7 +379,7 @@ export interface Hills {
 }
 
 /** Whether any of a box may be in the picture. */
-function shows(planes: Float64Array, box: Slice['box']): boolean {
+function seen(planes: Float64Array, box: Slice['box']): boolean {
   for (let p = 0; p < planes.length; p += 4) {
     const [a, b, c, d] = [planes[p]!, planes[p + 1]!, planes[p + 2]!, planes[p + 3]!];
     const x = a * box[a > 0 ? 3 : 0]!;
@@ -422,7 +418,8 @@ function cloudy(many: number): Uint8Array {
   return out;
 }
 
-/** The four corners of a side of a block, in the order that turns them outwards: along and up. */
+/** The four corners of a side of a block, in the order that turns them outwards: along and up (`U` and
+ * `V` in the shader). */
 const SIDES = [
   { n: [1, 0, 0], u: 1, v: 2 },
   { n: [-1, 0, 0], u: 2, v: 1 },

@@ -16,12 +16,27 @@ const GONE = 1.5;
 /** Told of one that lies there, in the place of how much the air slows it: under nothing. */
 const LIES = -1;
 /** How wide one square of the ground is in the list of where shadows fall, and how many there are
- * along each side of that: it begins again beyond them. */
+ * along each side of that: it begins again beyond them. A place that far on is never under nothing. */
 const CELL = 16;
 const CELLS = 256;
+const ON = CELL * CELLS * 64;
+/** What comes in thousands is done bit by bit, and nobody sees it: so many that a blast throws in a step,
+ * the others a moment later but as of then; and so many places in a picture that their shadows go by. */
+const DOES = { throws: 500, looks: 16000 } as const;
 
 const { SIZE: N, X, Y, Z, FROM, VX, VY, VZ, FALL, TURN, SPIN, DRAG } = FLOWN;
 const { BORN, LIFE, WIDE, SWELLS, BURNT, STREAK, PAINT } = FLOWN;
+
+/** A blast that has not thrown all of them yet: when it was, and which of them it comes to next. */
+interface Blow {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly reach: number;
+  readonly hard: number;
+  readonly at: number;
+  next: number;
+}
 
 /**
  * Loose cubes by the ten thousand that cost the page nothing while they fly: it is only told where
@@ -46,10 +61,14 @@ export class Bits implements Flown {
   private readonly before: Int32Array;
   private readonly due: Float64Array;
   private seen = 0;
-  /** Those whose shadow is not yet in the list of where shadows fall. */
+  /** Those whose shadow is not yet in the list of where shadows fall, and for each whether it is one. */
   private readonly fresh: number[] = [];
+  private readonly news: Uint8Array;
   /** Until when there may be the shadow of one in a square of the ground. */
   private readonly dusk = new Float32Array(CELLS * CELLS);
+  /** Blasts that are not done with yet, and how many more may be thrown in this step. */
+  private readonly blows: Blow[] = [];
+  private throws: number = DOES.throws;
   /** Where the one is that was looked for last and how fast it goes (`finds`), and those whose time
    * has come: a blast sees to thousands, and lists made for each of them have the browser clear up
    * its memory in the middle of a fight. */
@@ -66,6 +85,7 @@ export class Bits implements Flown {
     this.next = new Int32Array(most).fill(-1);
     this.before = new Int32Array(most).fill(-1);
     this.due = new Float64Array(most).fill(-1);
+    this.news = new Uint8Array(most);
   }
 
   clear(): void {
@@ -73,7 +93,8 @@ export class Bits implements Flown {
     this.first.fill(-1);
     this.due.fill(-1);
     this.dusk.fill(0);
-    this.fresh.length = 0;
+    this.news.fill(0);
+    this.fresh.length = this.blows.length = 0;
   }
 
   /** One more, in the place of `at` if there is no room. Gives back which it is. */
@@ -102,12 +123,12 @@ export class Bits implements Flown {
     f[o + BURNT] = c.burnt ?? -1;
     const tone = c.streak ? 2 : 1 + (i % 3);
     // what burns has the colour of how hot it is: only how light or dark it is is told of it
-    const own = c.burnt === undefined;
+    const own = (c.burnt ?? -1) < 0;
     const glow = ((own ? Swarm.glow(c.m) : 0) + (c.glow ?? 0)) / 2;
-    this.bytes[o + PAINT] =
-      ((own ? Swarm.paint(c.m, tone) : Math.round((TONES[tone]! / 1.2) * 255)) |
-        (Math.round(Math.max(0, Math.min(1, glow)) * 255) << 24)) >>>
-      0;
+    this.bytes[o + PAINT] = Swarm.lit(
+      own ? Swarm.paint(c.m, tone) : Math.round((TONES[tone]! / 1.2) * 255),
+      Math.round(Math.max(0, Math.min(1, glow)) * 255),
+    );
     this.sets(i, born);
     return i;
   }
@@ -146,15 +167,31 @@ export class Bits implements Flown {
 
   /** A blast blows whatever is loose within `reach` of it away. */
   push(x: number, y: number, z: number, reach: number, hard: number): void {
-    const { floats: f, own: w, now } = this;
-    for (let i = 0; i < this.n; i++) {
+    this.blows.push({ x, y, z, reach, hard, at: this.now, next: this.n - 1 });
+    this.blown();
+  }
+
+  /** Get on with the blasts there were, the first of them first. */
+  private blown(): void {
+    const { blows } = this;
+    while (blows.length && this.throws > 0) if (this.thrown(blows[0]!)) blows.shift();
+  }
+
+  /** What one blast throws, from the last of them to the first, as many as may be now; whoever came to be
+   * since is none of its business. Whether that was all. */
+  private thrown(b: Blow): boolean {
+    const { floats: f, own: w } = this;
+    const { x, y, z, reach, hard } = b;
+    for (let i = Math.min(b.next, this.n - 1); i >= 0; i--) {
       const o = i * N;
+      // (one that struck the ground meanwhile goes on from there)
+      const at = Math.max(b.at, f[o + FROM]!);
       // none is further than that from where it set off
-      const gone = Math.abs(now - f[o + FROM]!);
+      const gone = Math.abs(b.at - f[o + FROM]!);
       const wide = reach + (Math.abs(f[o + VX]!) + Math.abs(f[o + VY]!)) * gone;
       if (Math.abs(f[o + X]! - x) > wide || Math.abs(f[o + Y]! - y) > wide) continue;
-      if (now < f[o + BORN]!) continue;
-      this.finds(i, now);
+      if (b.at < f[o + BORN]!) continue;
+      this.finds(i, at);
       const dx = w[0]! - x;
       const dy = w[1]! - y;
       const dz = w[2]! - z;
@@ -166,12 +203,18 @@ export class Bits implements Flown {
       w[3]! += dx * v;
       w[4]! += dy * v;
       w[5]! += (Math.max(dz, 0) + far * 0.18) * v;
-      this.leaps(i, now, 1, false);
+      this.leaps(i, at, 1, false);
+      if (--this.throws > 0) continue;
+      b.next = i - 1;
+      return i === 0;
     }
+    return true;
   }
 
   step(dt: number): void {
     this.now += dt;
+    this.throws = DOES.throws;
+    this.blown();
     // a moment too soon rather than too late, or it would be seen under the ground
     const to = Math.floor(this.now * FINE) + 1;
     const { later } = this;
@@ -255,8 +298,15 @@ export class Bits implements Flown {
     this.before[i] = -1 - l;
     if (was >= 0) this.before[was] = i + 1;
     this.changed[(i / FLOWN.page) | 0] = this.changes;
+    this.darkens(i);
+  }
+
+  /** Where its shadow goes from now on is to be worked out. */
+  private darkens(i: number): void {
     // (where nobody draws them nobody asks)
-    if (this.fresh.length < this.most * 2) this.fresh.push(i);
+    if (this.news[i] || this.fresh.length > this.most * 2) return;
+    this.news[i] = 1;
+    this.fresh.push(i);
   }
 
   /** After how many seconds one strikes the ground, `most` if not before that. */
@@ -307,6 +357,8 @@ export class Bits implements Flown {
     else next[a - 1] = i;
     this.due[last] = -1;
     this.changed[(i / FLOWN.page) | 0] = this.changes;
+    if (this.news[last]) this.darkens(i);
+    this.news[last] = 0;
   }
 
   /** Nothing is to happen to it any more. */
@@ -324,45 +376,62 @@ export class Bits implements Flown {
   /** Take down which squares of the ground the shadows of those that set off since the last picture
    * run over, that fall `slope` to both sides for each block of height, and until when. */
   shades(slope: ArrayLike<number>): void {
-    const { floats: f, dusk, fresh } = this;
-    for (const i of fresh) {
-      if (i >= this.n) continue;
-      const o = i * N;
-      // what burns throws none
-      if (f[o + BURNT]! >= 0 || this.bytes[o + PAINT]! >>> 24 > FLOWN.burns) continue;
-      const until = this.due[i]!;
-      const from = f[o + FROM]!;
-      const long = (Math.abs(f[o + VX]!) + Math.abs(f[o + VY]!)) * (until - from);
-      const steps = Math.min(24, Math.ceil(long / CELL) + 1);
-      const half = f[o + WIDE]! * 0.7 + 1;
-      const [d, g] = [f[o + DRAG]!, f[o + FALL]!];
-      // (`where`, without a list handed back for each of thousands)
-      for (let k = 0; k <= steps; k++) {
-        const t = d === LIES ? 0 : ((until - from) * k) / steps;
-        const e = d ? (1 - Math.exp(-d * t)) / d : t;
-        const z = f[o + Z]! + f[o + VZ]! * e - (d ? (g / d) * (t - e) : (g * t * t) / 2);
-        if (z > FLOWN.high) continue;
-        const u = f[o + X]! + f[o + VX]! * e - z * slope[0]!;
-        const v = f[o + Y]! + f[o + VY]! * e - z * slope[1]!;
-        const at = square(u - half, v - half);
-        if (dusk[at]! < until) dusk[at] = until;
-        const to = square(u + half, v + half);
-        if (to === at) continue;
-        if (dusk[to]! < until) dusk[to] = until;
-        const left = square(u - half, v + half);
-        if (dusk[left]! < until) dusk[left] = until;
-        const right = square(u + half, v - half);
-        if (dusk[right]! < until) dusk[right] = until;
-      }
+    const { fresh, news } = this;
+    const [sx, sy] = [slope[0]!, slope[1]!];
+    let k = 0;
+    for (let looks = 0; k < fresh.length && looks < DOES.looks; k++) {
+      const i = fresh[k]!;
+      if (i >= this.n || !news[i]) continue;
+      news[i] = 0;
+      looks += this.shade(i, sx, sy);
     }
-    fresh.length = 0;
+    fresh.copyWithin(0, k);
+    fresh.length -= k;
+  }
+
+  /** The same for one of them. Gives back at how many places on its way that looked. */
+  private shade(i: number, sx: number, sy: number): number {
+    const { floats: f, dusk } = this;
+    const o = i * N;
+    // what burns throws none
+    if (f[o + BURNT]! >= 0 || this.bytes[o + PAINT]! >>> 24 > FLOWN.burns) return 1;
+    const until = this.due[i]!;
+    const all = until - f[o + FROM]!;
+    const [x, y, z] = [f[o + X]!, f[o + Y]!, f[o + Z]!];
+    const [vx, vy, vz] = [f[o + VX]!, f[o + VY]!, f[o + VZ]!];
+    const [d, g] = [f[o + DRAG]!, f[o + FALL]!];
+    const long = (Math.abs(vx) + Math.abs(vy)) * all;
+    const steps = Math.min(24, Math.ceil(long / CELL) + 1);
+    const half = f[o + WIDE]! * 0.7 + 1;
+    // (`finds`, a step further each time: what the air leaves of its speed is as much less with each)
+    const each = d === LIES ? 0 : all / steps;
+    const slows = d > 0;
+    const fade = slows ? Math.exp(-d * each) : 1;
+    let [t, keep] = [0, 1];
+    for (let k = 0; k <= steps; k++, t += each, keep *= fade) {
+      const e = slows ? (1 - keep) / d : t;
+      const up = z + vz * e - (slows ? (g / d) * (t - e) : (g * t * t) / 2);
+      if (up > FLOWN.high) continue;
+      const u = x + vx * e - up * sx + ON;
+      const v = y + vy * e - up * sy + ON;
+      // under its four corners, which nearly always is one and the same square
+      const a = ((u - half) / CELL) & (CELLS - 1);
+      const b = ((u + half) / CELL) & (CELLS - 1);
+      const c = (((v - half) / CELL) & (CELLS - 1)) * CELLS;
+      const l = (((v + half) / CELL) & (CELLS - 1)) * CELLS;
+      if (dusk[c + a]! < until) dusk[c + a] = until;
+      if (a === b && c === l) continue;
+      if (dusk[c + b]! < until) dusk[c + b] = until;
+      if (dusk[l + a]! < until) dusk[l + a] = until;
+      if (dusk[l + b]! < until) dusk[l + b] = until;
+    }
+    return steps;
   }
 
   /** Whether there may be the shadow of one just now in the square of the ground a place is in. */
   dusky(x: number, y: number): boolean {
-    return this.dusk[square(x, y)]! > this.now;
+    const a = ((x + ON) / CELL) & (CELLS - 1);
+    const b = ((y + ON) / CELL) & (CELLS - 1);
+    return this.dusk[b * CELLS + a]! > this.now;
   }
 }
-
-const square = (x: number, y: number): number =>
-  (Math.floor(x / CELL) & (CELLS - 1)) + (Math.floor(y / CELL) & (CELLS - 1)) * CELLS;

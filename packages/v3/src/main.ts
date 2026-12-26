@@ -1,7 +1,6 @@
 import './engine/exact';
 import { crew, heard } from './work/crew';
 import { Renderer } from './engine/renderer';
-import { shareOf } from './engine/weave';
 import {
   bestOf,
   comes,
@@ -190,15 +189,8 @@ const r = new Renderer(canvas, {
   smooth: query.get('msaa') !== '0',
   thorough: still,
 });
+r.many = query.get('msaa') === '4';
 r.scale = begins;
-/** Of what stands no more is drawn for each picture than there have to be points of it (weave.ts); all of
- * it where a script looks at single ones. */
-const asWoven = query.get('weave');
-function weaves(): void {
-  r.weaves = asWoven === null ? (still ? 0 : shareOf(finest)) : Number(asWoven);
-}
-addEventListener('resize', weaves);
-weaves();
 
 /** Let the driver's own vehicle be driven by one who knows how. */
 const auto = (game: Game): Mind =>
@@ -238,6 +230,7 @@ async function play(open: Site): Promise<void> {
   const server = serverOf(location);
   if (server && (roomOf(location) ?? set.room)) wakes(server);
   const stocks = new Stocks(r);
+  stocks.sides = query.get('sides') !== 'none';
   /** A world, once everything there is in it is made. */
   const lay = async ({ layout, made }: Site): Promise<Scene> => {
     const world = new Scene(r, pool, layout);
@@ -284,10 +277,18 @@ async function play(open: Site): Promise<void> {
   game.twist = query.get('twist')?.split(',') ?? [];
   // and `?change=none` leaves an arena as it is for all of a round
   game.changes = query.get('change') !== 'none';
+  game.bones = query.get('bone') !== 'none';
   // and with `?throws=none` a flip is only a flip, however much one carries
   game.flings = query.get('throws') !== 'none';
   // `?tricks=none`: nobody has a trick of their own, but a missile now and then, as it was before
   game.tricks = query.get('tricks') !== 'none';
+  // `?calm=none`: all of it at once before one's eyes, and all of it said, as it was before
+  game.calm = query.get('calm') !== 'none';
+  // `?field=8`: that many in an arena, as it was before, and not as many as there are (game/field.ts)
+  game.crowd = Number(query.get('field')) || null;
+  if (game.crowd) game.lineUp(ride);
+  // `?clear=none`: loose blocks, crumbs and blasts look as they did before
+  game.clearer = query.get('clear') !== 'none';
   // `?feud=none`: nobody has it in for whoever drives here
   if (!still && query.get('feud') !== 'none') game.grudges = new Grudges(set.feuds);
   if (still) {
@@ -320,7 +321,7 @@ async function play(open: Site): Promise<void> {
           continue;
         }
         sound.at(now - from);
-        sound.hear(game.noises, game.ear);
+        sound.hear(game.noises, game.ear, game.bout !== null && game.calms);
         if (game.waiting) sound.quiet();
         else if (i % 2 === 0) sound.engines(game, game.ear);
       }
@@ -503,7 +504,7 @@ async function play(open: Site): Promise<void> {
     // what was fought over is made good; a grid that has not moved is as it should be
     if (!game.waiting || game.mark.make !== make) game.lineUp(make, heat());
     game.begin(laps);
-    dressing.begins(dare(game));
+    dressing.begins(dare(game), !knows.size);
     announces();
     if (query.has('auto')) game.autopilot = auto(game);
   };
@@ -564,7 +565,8 @@ async function play(open: Site): Promise<void> {
     const world = online?.room.plan.world ?? game.world.name;
     const best = set.won;
     dressing.loot();
-    arenas.open(world, now && rulesOf(now), online ? { on: {}, best } : { on: set.cups, best });
+    const cups = { on: online ? {} : set.cups, best };
+    arenas.open(world, now && rulesOf(now), cups, online?.room.members.length);
   };
   /** The same vehicle in the world after this one. */
   const further = async (): Promise<void> => {
@@ -738,7 +740,7 @@ async function play(open: Site): Promise<void> {
       begins: (first) => {
         void wipe.off();
         drives();
-        dressing.begins(first);
+        dressing.begins(first, !knows.size);
         announces();
       },
       stands: (tally) => {
@@ -822,16 +824,9 @@ async function play(open: Site): Promise<void> {
     const [a, b] = [Number(s.min), Number(s.max)];
     s.style.setProperty('--much', `${(((Number(s.value) - a) / (b - a)) * 100).toFixed(1)}%`);
   };
-  /** One picture by itself: all of it is drawn, as there are none before it that it could be put
-   * together from. */
-  const once = (): void => {
-    r.weaves = 0;
-    game.draw(view());
-    weaves();
-  };
   /** The picture as it stands while nothing goes on, with what goes about over it. */
   const repaints = (): void => {
-    once();
+    game.draw(view());
     if (!game.waiting) hud.draw();
   };
   const slide = (id: string, first: number, put: (v: number) => void): HTMLInputElement => {
@@ -936,9 +931,8 @@ async function play(open: Site): Promise<void> {
       if (!on && set.sharp) sharpen(set.sharp / 100);
     },
     bang: () => game.staged(),
-    draw: (whole) => {
-      if (whole) once();
-      else game.draw(view());
+    draw: () => {
+      game.draw(view());
       r.wait();
     },
     screen: () => pace.screen,
@@ -1097,7 +1091,7 @@ async function play(open: Site): Promise<void> {
       navigator.vibrate?.(Math.round(12 + game.felt * 60));
       game.felt = 0;
     }
-    sound?.hear(game.noises, game.ear);
+    sound?.hear(game.noises, game.ear, game.bout !== null && game.calms);
     game.noises.length = 0;
     // the wall stands by the time one sees how it came out
     if (game.cuts < wipe.comes) void wipe.over(() => until(() => game.cuts === Infinity));

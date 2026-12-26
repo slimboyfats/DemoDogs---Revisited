@@ -46,7 +46,7 @@ const bone: Emblem = (x, y) =>
   (Math.abs(x) < 14 && Math.abs(y) < 5.4) || oval(Math.abs(x) - 13.6, Math.abs(y) - 6.4, 6.6, 6.9);
 
 /** One of them: a word of three letters, the picture, and another word. */
-function cloth(main: number, emblem: Emblem, left: string, right: string): Volume {
+function cloth(main: number, other: number, emblem: Emblem, left: string, right: string): Volume {
   const { size } = TIFO;
   const { hem, middle, words, letter } = PICTURE;
   const level = (y: number): number => Math.floor(lies(y * size - HANGS.before) / size);
@@ -70,7 +70,7 @@ function cloth(main: number, emblem: Emblem, left: string, right: string): Volum
         const plain = within(x, hem, LONG - hem) && within(z, low + hem, top - hem + 1);
         const white =
           !plain || ink.has(x + z * LONG) || emblem(x + 0.5 - LONG / 2, z + 0.5 - middle);
-        v.set(x, y, z, white ? M.white : main);
+        v.set(x, y, z, white ? other : main);
       }
   }
   return v;
@@ -78,6 +78,8 @@ function cloth(main: number, emblem: Emblem, left: string, right: string): Volum
 
 /** All of them, by name: one for each home. */
 export const TIFOS: Readonly<Record<string, () => Volume>> = {
-  'tifo-blue': () => cloth(M.blue, paw, 'TOP', 'DOG'),
-  'tifo-orange': () => cloth(M.orange, bone, 'BIG', 'DOG'),
+  'tifo-blue': () => cloth(M.blue, M.white, paw, 'TOP', 'DOG'),
+  'tifo-orange': () => cloth(M.orange, M.white, bone, 'BIG', 'DOG'),
+  'tifo-plain-blue': () => cloth(M.bench, M.white, paw, 'TOP', 'DOG'),
+  'tifo-plain-orange': () => cloth(M.bench, M.white, bone, 'BIG', 'DOG'),
 };

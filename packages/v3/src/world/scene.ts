@@ -1,9 +1,10 @@
 import { about, grown, within } from '../engine/area';
 import { sq } from '../engine/exact';
 import type { Brush } from '../engine/batch';
+import { ENDS } from '../engine/cheers';
 import type { Ice, Tufts } from '../engine/kept';
 import { chain, mul, rotation, translation, type Mat4 } from '../engine/math';
-import type { Area, Handle, Renderer, Still } from '../engine/renderer';
+import type { Area, Handle, Renderer, Site, Still } from '../engine/renderer';
 import type { Soil } from '../engine/soil';
 import { sent } from '../engine/spent';
 import { LAMPS } from '../models/pickups';
@@ -86,6 +87,7 @@ interface Sight extends Placed {
   readonly model: Model;
   readonly m: Mat4;
   readonly reach: number;
+  site: Site | null;
 }
 
 interface Fan extends Watcher {
@@ -103,18 +105,21 @@ interface Placed {
   readonly z: number;
 }
 
-/** The things in one square of the grid: where its middle is, and how far they reach from there. */
+/** The things in one square of the grid, and which it is among all there are. */
 interface Cell<T> {
-  readonly x: number;
-  readonly y: number;
+  readonly i: number;
   readonly l: T[];
-  far: number;
 }
 
 /** Things kept by where they are. */
 class Grid<T extends Placed> {
   private readonly cells = new Map<number, Cell<T>>();
   private readonly all: Cell<T>[] = [];
+  /** Of each of those where its middle is and how far what is in it reaches from there: three numbers side by
+   * side, as all of them are looked over in every picture. */
+  private at = new Float64Array(3 * 64);
+  /** Which of them are in the picture. */
+  private found = new Int32Array(64);
 
   /** `reach`: how far a thing reaches from the place it is said to be at. */
   constructor(private readonly reach: (t: T) => number) {}
@@ -127,13 +132,23 @@ class Grid<T extends Placed> {
     const k = Grid.key(t.x, t.y);
     let c = this.cells.get(k);
     if (!c) {
-      const middle = (v: number): number => (Math.floor(v / CELL) + 0.5) * CELL;
-      c = { x: middle(t.x), y: middle(t.y), l: [], far: 0 };
+      c = { i: this.all.length, l: [] };
       this.cells.set(k, c);
       this.all.push(c);
+      if (c.i === this.found.length) {
+        const more = new Float64Array(c.i * 6);
+        more.set(this.at);
+        this.at = more;
+        this.found = new Int32Array(c.i * 2);
+      }
+      const middle = (v: number): number => (Math.floor(v / CELL) + 0.5) * CELL;
+      this.at.set([middle(t.x), middle(t.y), 0], c.i * 3);
     }
     c.l.push(t);
-    c.far = Math.max(c.far, Math.hypot(t.x - c.x, t.y - c.y, t.z) + this.reach(t));
+    const { at } = this;
+    const o = c.i * 3;
+    const far = Math.hypot(t.x - at[o]!, t.y - at[o + 1]!, t.z) + this.reach(t);
+    at[o + 2] = Math.max(at[o + 2]!, far);
   }
 
   /** Empty it, `f` being told of each thing that was in it. */
@@ -152,9 +167,10 @@ class Grid<T extends Placed> {
   /** Every thing in the squares of which something may be seen, `room` more about them; `close`:
    * only where anything is kept. */
   seen(r: Renderer, room: number, f: (t: T) => void, close = false): void {
-    for (const { x, y, l, far } of this.all) {
-      if (!l.length || (close && !r.close(x, y, far + CELL)) || !r.sees(x, y, 0, far + room))
-        continue;
+    const { all, at, found } = this;
+    const n = r.among(at, all.length, room, found, close ? CELL : undefined);
+    for (let k = 0; k < n; k++) {
+      const { l } = all[found[k]!]!;
       for (let i = l.length - 1; i >= 0; i--) f(l[i]!);
     }
   }
@@ -359,6 +375,7 @@ export class Scene implements Still {
   /** Everything in it back to the renderer: the race goes on somewhere else. */
   leave(): void {
     this.left = true;
+    this.bares();
     this.vista?.leave();
     this.things.clear((s) => {
       s.free(this.r);
@@ -374,6 +391,13 @@ export class Scene implements Still {
 
   private left = false;
 
+  /** All that is only looked at is taken away. */
+  private bares(): void {
+    this.scenery.clear(({ site }) => {
+      if (site) this.r.sites.gives(site);
+    });
+  }
+
   /** Stand everything up where it belongs and whole, every hole filled: for a race to begin. */
   restore(): void {
     const { day, tyres, hours } = worldOf(this.name);
@@ -384,7 +408,8 @@ export class Scene implements Still {
     this.things.clear((s) => {
       s.free(this.r);
     });
-    for (const g of [this.fans, this.flags, this.scenery, this.gusts]) g.clear();
+    this.bares();
+    for (const g of [this.fans, this.flags, this.gusts]) g.clear();
     this.towers = [];
     this.springs.length = this.marked.length = this.rings.length = this.rides.length = 0;
     this.dim.length = 0;
@@ -410,7 +435,7 @@ export class Scene implements Still {
         this.several(`flag${k}-`, WAVES),
       );
     // whoever holds with a home is in its colours, and so are its flags
-    const own = (f: Watcher | Pole): boolean => this.sides && !!f.home;
+    const own = (f: Watcher | Pole): boolean => this.sides && !!f.home && Math.abs(f.x) >= ENDS;
     const side = (f: Pole): 0 | 1 => (f.x < 0 ? 0 : 1);
     for (const f of this.laid.crowd) {
       const look = own(f) ? holding(f.look, side(f)) : f.look;
@@ -425,7 +450,8 @@ export class Scene implements Still {
       const model = spot.bare ? { ...made, crowd: null } : made;
       const reach = model.h.reach * model.scale;
       const z = spot.z + model.h.middle[2] * model.scale;
-      this.scenery.add({ model, m: this.stood(spot), x: spot.x, y: spot.y, z, reach });
+      const m = this.stood(spot);
+      this.scenery.add({ model, m, x: spot.x, y: spot.y, z, reach, site: null });
     }
     if (this.vista) this.vista.shows();
     else {
@@ -509,6 +535,11 @@ export class Scene implements Still {
       const far = r + s.reach;
       if (!s.gone && sq(s.x - x) + sq(s.y - y) < far * far) f(s);
     });
+  }
+
+  /** Whether such a thing belongs there, also while it is gone. */
+  has(name: string): boolean {
+    return this.laid.spots.some((s) => s.name === name);
   }
 
   /** Take a thing out of the world: it is somewhere else now, or nowhere. */
@@ -639,8 +670,8 @@ export class Scene implements Still {
     if (sees) {
       const dim = this.dim.pop();
       if (dim) this.shade(dim);
-      this.scenery.seen(r, 0, ({ model, m, x, y, z, reach }) => {
-        if (r.sees(x, y, z, reach)) this.afar(model, model.h, m, x, y, undefined, true);
+      this.scenery.seen(r, 0, (s) => {
+        if (r.sees(s.x, s.y, s.z, s.reach)) this.off(s, s.model.h, s.model.distant);
       });
       worldOf(this.name).runs?.(t, (name, m) => {
         const model = this.model(name);
@@ -662,7 +693,8 @@ export class Scene implements Still {
         return;
       const m = goes ? turned(s, goes * t) : s.m;
       if (sees && !(r.close(s.x, s.y, s.reach + CELL) && r.knows(s.floor, s.top))) {
-        this.afar(s.model, s.h, m, s.x, s.y, s, !goes);
+        if (goes) this.afar(s.model, s.h, m, s.x, s.y, s);
+        else this.off(s, s.h, this.asOff(s));
         return;
       }
       const { sways, hold, mass } = s.model.kind;
@@ -727,7 +759,7 @@ export class Scene implements Still {
       const start = blown ? gusts.hop * 16 : 0;
       const z = f.z + Math.max(cheers.z, start);
       const up = cheers.up || start > 1;
-      this.watcher(f, up, f.x, f.y, z, f.a + (f.own - 0.5) * 0.7, start < 1);
+      this.watcher(f, up, f.x, f.y, z, f.a + (f.own - 0.5) * 0.7);
     };
     const flag = (f: Pole): void => {
       if (sees && !r.sees(f.x, f.y, f.z, FLAG)) return;
@@ -738,7 +770,7 @@ export class Scene implements Still {
       const least = sees ? r.size(f.x, f.y) : 0;
       // (a bone is too thin for bigger blocks)
       if (f.look < FLAGS && distant && least > scale && !r.about(h, m))
-        this.as(distant.looks, least, m, true, gusts.x, gusts.y);
+        this.as(distant.looks, least, m, gusts.x, gusts.y);
       else r.draw(h, m, gusts.x, gusts.y);
     };
     if (sees) {
@@ -756,28 +788,61 @@ export class Scene implements Still {
   }
 
   /** Draw something as it is from afar: in blocks as big as they may be there without one noticing.
-   * `s`: it may be hurt; `still`: it stands where it is. */
-  afar(model: Model, h: Handle, m: Mat4, x: number, y: number, s?: Solid, still = false): void {
+   * `s`: it may be hurt. */
+  afar(model: Model, h: Handle, m: Mat4, x: number, y: number, s?: Solid): void {
     const { r } = this;
-    const least = r.size(x, y) * (model.kind.reads ? 0.5 : 1);
-    const hurt = h !== model.h;
-    if (hurt && s!.asOf !== h) this.asks(s!);
-    const looks = (hurt ? s!.distant : model.distant)?.looks;
-    if (looks?.length && least > model.scale) this.as(looks, least, m, still);
-    else r.far(h, m, 0, 0, still);
+    const least = this.least(model, x, y);
+    const looks = (s ? this.asOff(s) : model.distant)?.looks;
+    if (looks?.length && least > model.scale) this.as(looks, least, m);
+    else r.far(h, m);
     // who sits there is gone once anything happened to it
-    if (model.crowd && !hurt) this.as(model.crowd, least, m, still);
+    if (model.crowd && h === model.h) this.as(model.crowd, least, m);
+  }
+
+  /** How big the blocks of something may be that stands there. */
+  private least({ kind }: Model, x: number, y: number): number {
+    return this.r.size(x, y) * (kind.reads ? 0.5 : 1);
+  }
+
+  /** What something is from afar as it is by now: once it was hurt that is its own. */
+  private asOff(s: Solid): Afar | null | undefined {
+    if (s.h === s.model.h) return s.model.distant;
+    if (s.asOf !== s.h) this.asks(s);
+    return s.distant;
+  }
+
+  /** The same as `afar` for what stands still: what there is to draw of that is worked out again only when
+   * it is something else (engine/sites.ts). */
+  private off(s: Sight | Solid, h: Handle, distant: Afar | null | undefined): void {
+    const { r } = this;
+    const { model, m, x, y, z } = s;
+    const site = (s.site ??= r.sites.of(m));
+    if (!site) return this.afar(model, h, m, x, y, s instanceof Solid ? s : undefined);
+    const looks = distant?.looks ?? null;
+    const least = this.least(model, x, y);
+    if (!site.holds(h, looks, least, r.from)) {
+      site.begins(h, looks, x, y, z, r.from);
+      if (looks?.length && least > model.scale) {
+        site.within(model.scale, Infinity);
+        site.as(looks, least);
+      } else {
+        site.shows(h, 1);
+        if (looks?.length) site.within(-1, model.scale);
+      }
+      if (model.crowd && h === model.h) site.as(model.crowd, least);
+    }
+    r.sites.put(site);
   }
 
   /** Draw that one of its looks whose blocks are as big as they may be. */
-  private as(looks: Afar['looks'], least: number, m: Mat4, still: boolean, lx = 0, ly = 0): void {
+  private as(looks: Afar['looks'], least: number, m: Mat4, lx = 0, ly = 0): void {
     const { bigger } = this;
     let k = 0;
     while (k < looks.length - 1 && looks[k]!.size < least) k++;
     const { h, n } = looks[k]!;
     for (let i = 0; i < 12; i++) bigger[i] = m[i]! * n;
     for (let i = 12; i < 16; i++) bigger[i] = m[i]!;
-    this.r.far(h, bigger, lx, ly, still);
+    this.r.far(h, bigger, lx, ly);
   }
 
   /** Have a builder work out what something that was hurt is from afar. */
@@ -830,22 +895,14 @@ export class Scene implements Still {
     this.watcher(f, Math.floor(s * 8 + f.own * 4) % 2 === 0, x, y, z, Math.atan2(vy, vx));
   }
 
-  /** One of the crowd at a place, its paws up in the air or not, and whether it sits still. */
-  private watcher(
-    f: Fan,
-    up: boolean,
-    x: number,
-    y: number,
-    z: number,
-    a: number,
-    sits = false,
-  ): void {
+  /** One of the crowd at a place, its paws up in the air or not. */
+  private watcher(f: Fan, up: boolean, x: number, y: number, z: number, a: number): void {
     const h = this.watchers[up ? 1 : 0]![f.look]!;
     const m = this.at(x, y, z, a, h.middle[0] * f.big, h.middle[1] * f.big);
     if (f.big !== 1) for (let i = 0; i < 12; i++) m[i]! *= f.big;
     if (f.fled) this.r.draw(h, m);
     // nobody sees the shadow on the seats of one who is only so high in the picture
-    else this.r.put(h, m, 0, 0, f.held || !this.sees || this.r.size(x, y) < SHADES, sits);
+    else this.r.put(h, m, 0, 0, f.held || !this.sees || this.r.size(x, y) < SHADES);
   }
 
   /** Where a thing's blocks go when its middle stands on a spot. */

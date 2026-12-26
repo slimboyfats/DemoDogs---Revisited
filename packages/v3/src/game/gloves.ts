@@ -1,11 +1,12 @@
 import { chain, rotation, translation, type Vec3 } from '../engine/math';
 import { M } from '../engine/materials';
 import { bang } from '../fx/arena';
-import type { Handle, Renderer } from '../engine/renderer';
+import type { Renderer } from '../engine/renderer';
 import { GLOVE } from '../models/gadgets';
 import type { Solid } from '../world/solid';
 import type { Hit } from './bout';
 import type { Game } from './game';
+import type { Looks } from './sides';
 import type { Vehicle } from './vehicle';
 
 /** How a punch goes: seconds out, there, and back; how far out, and how big the glove is. From high
@@ -29,7 +30,7 @@ export class Gloves {
 
   constructor(
     private readonly game: Game,
-    private readonly look: Handle,
+    private readonly looks: Looks,
     /** Where it is bolted on: a place over a vehicle's nose, as it is now or as it is shown. */
     private readonly nose: (v: Vehicle, shown: boolean) => Vec3,
   ) {}
@@ -161,7 +162,10 @@ export class Gloves {
       }
       // it is drawn longer as it flies out
       const k = 1 + 0.22 * Math.max(0, 1 - (this.game.time - p.at) / PUNCH.out);
-      r.draw(this.look, stands(x + c * far, y + s * far, z - down - 2, p.a, k));
+      r.draw(
+        this.game.sides.look(this.looks, p.by),
+        stands(x + c * far, y + s * far, z - down - 2, p.a, k),
+      );
     }
   }
 }
