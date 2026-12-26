@@ -207,10 +207,10 @@ export const BOARD = { long: 156, deep: 7, high: 25 } as const;
 /** Paint, letters, and what they say. Those along a pitch are light and all alike: the pitch ends there
  * and that is all there is to know. Those behind a home are in its colour. */
 const PAINTS = {
-  board0: [M.white, M.bench, 'DEMODOGS'],
-  board1: [M.white, M.bench, 'WOOF WOOF'],
-  board2: [M.white, M.bench, 'FETCH IT'],
-  board3: [M.white, M.bench, 'GOOD BOY'],
+  board0: [M.white, M.mint, 'DEMODOGS'],
+  board1: [M.white, M.mint, 'WOOF WOOF'],
+  board2: [M.white, M.mint, 'FETCH IT'],
+  board3: [M.white, M.mint, 'GOOD BOY'],
   // (as pale as the seats behind them: whoever drives by there is of the full colour)
   'board-blue': [M.benchBlue, M.white, 'TOP DOG'],
   'board-orange': [M.benchOrange, M.white, 'BIG DOG'],
@@ -272,7 +272,7 @@ const SIDES: Readonly<Record<'blue' | 'orange' | 'plain', Side>> = {
     walls: M.orange,
     says: 'WOOF WOOF',
   },
-  plain: { shirts: M.bench, roofs: M.bench, seats: M.bench, walls: M.tealDark, says: '' },
+  plain: { shirts: M.mint, roofs: M.mint, seats: M.mint, walls: M.tealDark, says: '' },
 };
 
 /** Something of each tier there is, by its name: for a side, and for a corner (`-bend`), where its

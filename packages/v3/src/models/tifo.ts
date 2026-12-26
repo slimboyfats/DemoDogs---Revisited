@@ -80,6 +80,6 @@ function cloth(main: number, other: number, emblem: Emblem, left: string, right:
 export const TIFOS: Readonly<Record<string, () => Volume>> = {
   'tifo-blue': () => cloth(M.blue, M.white, paw, 'TOP', 'DOG'),
   'tifo-orange': () => cloth(M.orange, M.white, bone, 'BIG', 'DOG'),
-  'tifo-plain-blue': () => cloth(M.bench, M.white, paw, 'TOP', 'DOG'),
-  'tifo-plain-orange': () => cloth(M.bench, M.white, bone, 'BIG', 'DOG'),
+  'tifo-plain-blue': () => cloth(M.mint, M.white, paw, 'TOP', 'DOG'),
+  'tifo-plain-orange': () => cloth(M.mint, M.white, bone, 'BIG', 'DOG'),
 };
