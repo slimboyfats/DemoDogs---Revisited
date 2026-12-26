@@ -54,10 +54,8 @@ const SHARED = 0.5;
  * wherever it was. How soon it has turned that way; how near is there; and how far behind one it
  * keeps that is not out of the others' dome yet. */
 const COMES = { by: 460, more: 2, most: 1300, turns: 16, there: 21, trails: 70 } as const;
-/** Whom one of them was on, if that was no vehicle: it was in what a side has brought home. And if it came along the
- * line between two of them (leash.ts). */
+/** Whom one of them was on, if that was no vehicle: it was in what a side has brought home. */
 export const PLANETS = -2;
-export const LINES = -3;
 /** What is left of its speed when it strikes the ground, up and along; slower than that it lies. */
 const BOUNCE = { up: 0.34, on: 0.62, least: 62 } as const;
 /** How fast one hops that rolls off a heap that is too steep, and how much higher one may lie than what

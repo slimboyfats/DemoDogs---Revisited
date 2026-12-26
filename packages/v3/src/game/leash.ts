@@ -6,9 +6,10 @@ import { cord, frays } from '../fx/leash';
 import type { Solid } from '../world/solid';
 import type { Bout, Hit } from './bout';
 import type { Game } from './game';
-import { LINES } from './scrap';
 import type { Vehicle } from './vehicle';
 
+/** Whom a block was on that came along a line, as `PLANETS` is in scrap.ts, where the others under 0 are. */
+export const LINES = -4;
 /** Two of a side, one of whom somebody drives, are on one leash as soon as they are no further from one another than
  * `hitches`, and until they are further than `most`, or so much higher than one another. More: there is one more
  * often, and it sweeps up more. How high over the ground it is, and how much lower it catches things too. */
