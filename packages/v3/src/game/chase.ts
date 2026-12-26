@@ -261,7 +261,7 @@ export class Chase {
       (hull.long * 2 + ahead + behind) / TAKES.long,
     );
     const along = ahead * TAKES.ahead - behind * TAKES.behind;
-    const to = { tall, mid, along, top: Math.max(this.top(me), hat) };
+    const to = { tall, mid, along, top: Math.max(this.top(me), hat, up) };
     if (went >= 1) return to;
     const k = went * went * (3 - 2 * went);
     return {
