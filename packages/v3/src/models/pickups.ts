@@ -55,6 +55,17 @@ export const TRICK_ARMS = [
   'missile',
   'strike',
 ] as const satisfies readonly (typeof ARMS)[number][];
+/** And where rounds are easy to follow: five of them, that one knows at a glance and can do something about. */
+export const CALM_ARMS = [
+  'missile',
+  'hook',
+  'missile',
+  'wave',
+  'missile',
+  'ball',
+  'missile',
+  'laser',
+] as const satisfies readonly (typeof ARMS)[number][];
 export const CARGO = [...PLENTY, ...ARMS] as const;
 export type Arm = (typeof ARMS)[number];
 export type Cargo = (typeof CARGO)[number];

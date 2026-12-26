@@ -1,5 +1,5 @@
 import { sidesOf, type Sides } from './facing';
-import { bind, texture } from './gl';
+import { bind, corners, texture } from './gl';
 import type { Vec3 } from './math';
 import type { Mesh } from './mesher';
 import { Room } from './room';
@@ -64,6 +64,11 @@ export interface Handle {
 /** How many batches (engine/batch.ts) may be put together at a time. */
 export const BATCHES = 2;
 
+/** All that is drawn is drawn in runs of so many rectangles at the most, each out of one thing. A chip
+ * goes through the corners of all of a run whether it is as long as that or not: with longer ones it
+ * does more of them for nothing, with shorter ones there are more runs. */
+export const RUN = 32;
+
 export const ROW = 2048;
 /** Rows of a page's two tables. It is the faces that fill it: a square of ground is one rectangle and
  * four thousand of them. Each page more is one call more in every pass. */
@@ -75,36 +80,16 @@ const WHOLE = 7;
 
 export class Store {
   readonly pages: Page[] = [];
-  /** The most rectangles there are on one page. */
-  private most = 0;
-  private readonly vao: WebGLVertexArrayObject;
-  private indexed = 0;
+  /** The corners of a run of rectangles, two triangles each: which of them it is the shaders look up. */
+  readonly corners: WebGLVertexArrayObject;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
-    this.vao = gl.createVertexArray();
-    gl.bindVertexArray(this.vao);
+    const two = [0, 1, 2, 0, 2, 3];
+    const l = Uint16Array.from({ length: RUN * 6 }, (_, i) => ((i / 6) | 0) * 4 + two[i % 6]!);
+    this.corners = gl.createVertexArray();
+    corners(gl, this.corners);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bindVertexArray(null);
-  }
-
-  /** The corners of every rectangle a page has room for, so that a draw can begin at any of them. */
-  corners(): WebGLVertexArrayObject {
-    const { gl, vao, most } = this;
-    if (this.indexed >= most) return vao;
-    const l = new Uint32Array(most * 6);
-    for (let q = 0, o = 0, c = 0; q < most; q++, c += 4) {
-      l[o++] = c;
-      l[o++] = c + 1;
-      l[o++] = c + 2;
-      l[o++] = c;
-      l[o++] = c + 2;
-      l[o++] = c + 3;
-    }
-    gl.bindVertexArray(vao);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, l, gl.STATIC_DRAW);
-    gl.bindVertexArray(null);
-    this.indexed = most;
-    return vao;
   }
 
   /** Put a mesh on the graphics chip. Its list of rectangles is made to fit, so it goes there once. */
@@ -199,7 +184,6 @@ export class Store {
       faces: new Room(faceRows * ROW),
     };
     this.pages.push(p);
-    this.most = Math.max(this.most, quadRows * ROW);
     return p;
   }
 

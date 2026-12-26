@@ -1,4 +1,4 @@
-import { bind, Program, texture } from './gl';
+import { bind, corners, Program, shows, texture } from './gl';
 import { HEAD } from './shaders';
 
 /** One picture on the sheet: its upper left corner there and how wide and high it is, in the sheet's own
@@ -68,7 +68,7 @@ export class Signs {
     for (let i = 0; i < 3; i++) {
       const vao = gl.createVertexArray();
       const buffer = gl.createBuffer();
-      gl.bindVertexArray(vao);
+      corners(gl, vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       const [step, bytes] = [SIZE * 4, gl.UNSIGNED_BYTE];
       gl.vertexAttribPointer(0, 4, gl.FLOAT, false, step, 0);
@@ -82,7 +82,6 @@ export class Signs {
       }
       this.vaos.push({ vao, buffer });
     }
-    gl.bindVertexArray(null);
   }
 
   /** Whether what draws them has been made ready. */
@@ -279,16 +278,15 @@ export class Signs {
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, n * SIZE * 4, gl.DYNAMIC_DRAW);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.floats, 0, n * SIZE);
-    bind(gl, units.u_sheet, tex);
+    shows(gl, units.u_sheet, tex);
     const p = this.program.use();
-    gl.uniform3f(p.u('u_page'), 2 / page.w, 2 / page.h, width / page.w);
-    gl.uniform2f(p.u('u_one'), 1 / sheet.w, 1 / sheet.h);
+    p.three('u_page', 2 / page.w, 2 / page.h, width / page.w);
+    p.two('u_one', 1 / sheet.w, 1 / sheet.h);
     for (const what of [gl.DEPTH_TEST, gl.CULL_FACE]) gl.disable(what);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.bindVertexArray(vao);
+    corners(gl, vao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
-    gl.bindVertexArray(null);
     gl.disable(gl.BLEND);
   }
 

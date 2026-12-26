@@ -79,11 +79,8 @@ describe('whose turn it is', () => {
     turns.took(theirs[1]!);
     turns.took(next);
     waits(20);
-    const last = whose(ours)!;
-    expect([ours[0], next]).not.toContain(last);
-    turns.took(last);
-    waits(20);
-    // each of them had one by now
+    // the third of them has had none yet, and each of the own side had one by now
+    expect(whose(theirs)).toBe(theirs[2]);
     expect(whose(ours)).toBeDefined();
   });
 

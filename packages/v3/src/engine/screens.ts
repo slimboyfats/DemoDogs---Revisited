@@ -1,5 +1,5 @@
 import { ROUGHLY } from './digits';
-import { bind, Program } from './gl';
+import { bind, corners, Program } from './gl';
 import { Lamps, LAMPS, TALL } from './lamps';
 import { HAZE, HEAD } from './shaders';
 
@@ -50,9 +50,8 @@ export class Screens extends Lamps {
     lit(p);
     gl.uniform4fv(p.u('u_at'), this.at);
     gl.uniform2fv(p.u('u_along'), this.along);
-    gl.bindVertexArray((this.vao ??= gl.createVertexArray()));
+    corners(gl, (this.vao ??= gl.createVertexArray()));
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
-    gl.bindVertexArray(null);
   }
 
   private tell(): void {
@@ -82,8 +81,6 @@ export class Screens extends Lamps {
 const SCREEN_VS = `${HEAD}
 uniform vec4 u_at[${MOST}];        // the middle of its lower edge, and where its picture begins
 uniform vec2 u_along[${MOST}];
-uniform mat4 u_vp;
-uniform vec3 u_eye;
 out vec2 v_p;
 flat out float v_from;
 out float v_far;

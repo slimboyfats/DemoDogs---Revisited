@@ -1,5 +1,5 @@
 import type { Area } from './area';
-import { Batch, type Many } from './batch';
+import { Batch } from './batch';
 import type { Program } from './gl';
 import { texture } from './gl';
 import type { Mat4 } from './math';
@@ -55,9 +55,8 @@ export class Coats {
   constructor(
     private readonly gl: WebGL2RenderingContext,
     store: Store,
-    many: Many | null,
   ) {
-    this.batch = new Batch(gl, store, many, 1);
+    this.batch = new Batch(gl, store, 1);
     this.tex = texture(gl, gl.NEAREST);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16UI, ROW, COAT_ROWS);
     this.fbo = gl.createFramebuffer();
@@ -126,11 +125,11 @@ export class Coats {
   }
 
   /**
-   * Paint those that were asked for since the last time and need it: whoever has none yet, and
-   * no more than so many of those that look another way by now. The program is at work already.
+   * Which of those that were asked for since the last time are to be painted: whoever has none yet, and
+   * no more than so many of those that look another way by now. Whether there are any.
    */
-  paint(p: Program, known: Known, most: number, units: Units): void {
-    const { gl, batch, wanted } = this;
+  pick(known: Known, most: number): boolean {
+    const { batch, wanted } = this;
     this.frame++;
     this.painted = 0;
     let again = 0;
@@ -145,10 +144,15 @@ export class Coats {
       this.painted++;
     }
     wanted.length = 0;
-    if (!this.painted) return;
+    return this.painted > 0;
+  }
+
+  /** Paint them, with their program, that is at work already. */
+  paint(p: Program, units: Units): void {
+    const { gl, batch } = this;
     batch.group();
     batch.all(PASS.coat);
-    const runs = batch.pick(PASS.coat, {
+    const calls = batch.pick(PASS.coat, {
       at: [0.5, -1, 1],
       far: true,
       both: true,
@@ -159,7 +163,7 @@ export class Coats {
     gl.viewport(0, 0, ROW, COAT_ROWS);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
-    batch.run(p, runs, units.quads, units.faces);
+    batch.show(p, calls, units.quads, units.faces);
     batch.clear();
   }
 }

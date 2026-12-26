@@ -1,5 +1,6 @@
 import type { Shades } from './batch';
 import { ROUGHLY } from './digits';
+import { corners } from './gl';
 import type { Vec3 } from './math';
 import { linear, MATERIALS, materialOf } from './materials';
 import { CLOUDED, CUBE_EDGED, CUBED, HEAD, LIGHTS, SHADE, SHOWN } from './shaders';
@@ -76,7 +77,6 @@ export const PUFF_VS = `${HEAD}
 ${LIGHTS}
 ${SHOWN}
 ${PUFF}
-uniform vec3 u_sun;
 ${SHADE}
 ${CLOUDED}
 const vec4 HEAT[${HEAT.length}] = vec4[${HEAT.length}](${rows(HEAT)});
@@ -176,7 +176,7 @@ export class Puffs {
     for (let i = 0; i < 3; i++) {
       const vao = gl.createVertexArray();
       const buffer = gl.createBuffer();
-      gl.bindVertexArray(vao);
+      corners(gl, vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       for (let k = 0; k < 3; k++) {
         gl.enableVertexAttribArray(k);
@@ -195,7 +195,6 @@ export class Puffs {
         );
       this.vaos.push({ vao, buffer });
     }
-    gl.bindVertexArray(null);
   }
 
   /** One more: `wide` from its middle to its rim, `own` its dice, `t` how far on it is, 0 to 1;
@@ -293,7 +292,7 @@ export class Puffs {
     const { gl, n, heads } = this;
     if (!n || (casts && !this.casts)) return;
     const { vao, buffer } = this.vaos[this.turn]!;
-    gl.bindVertexArray(vao);
+    corners(gl, vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     const some = (from: number, many: number, cubes: number): void => {
       if (!many) return;
@@ -306,7 +305,6 @@ export class Puffs {
         const from = k ? heads[k - 1]! : 0;
         some(from, heads[k]! - from, cubes);
       });
-    gl.bindVertexArray(null);
   }
 }
 

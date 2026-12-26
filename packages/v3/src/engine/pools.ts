@@ -1,3 +1,4 @@
+import { corners } from './gl';
 import { HEAD } from './shaders';
 
 /** Numbers to one: where its middle is and how it is turned; half its sizes, how far beyond them it
@@ -66,7 +67,7 @@ export class Pools {
     this.on ??= [0, 1, 2].map(() => {
       const vao = gl.createVertexArray();
       const buffer = gl.createBuffer();
-      gl.bindVertexArray(vao);
+      corners(gl, vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       for (const [k, n, at] of [
         [0, 4, 0],
@@ -77,7 +78,6 @@ export class Pools {
         gl.vertexAttribDivisor(k, 1);
         gl.vertexAttribPointer(k, n, gl.FLOAT, false, SIZE * 4, at * 4);
       }
-      gl.bindVertexArray(null);
       return { vao, buffer };
     });
     this.turn = (this.turn + 1) % 3;
@@ -90,9 +90,8 @@ export class Pools {
     gl.depthMask(false);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(-1, -60);
-    gl.bindVertexArray(vao);
+    corners(gl, vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.n);
-    gl.bindVertexArray(null);
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
@@ -104,7 +103,6 @@ export const POOL_VS = `${HEAD}
 layout(location=0) in vec4 a_at;
 layout(location=1) in vec4 a_size;
 layout(location=2) in vec3 a_color;
-uniform mat4 u_vp;
 out vec2 v_p;
 flat out vec4 v_size;
 flat out vec3 v_color;

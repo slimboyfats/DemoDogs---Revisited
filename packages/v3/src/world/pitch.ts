@@ -142,13 +142,17 @@ export function ring(e: Edge, off: number): (far: number) => Stand {
 export const HOME = { x: 2130, r: 176 } as const;
 export const HOMES: readonly Home[] = [-1, 1].map((k) => ({ x: k * HOME.x, y: 0, r: HOME.r }));
 
-/** Where they set out who are all for themselves: about the middle, so far off it, looking there. */
-const AROUND = { x: 2300, y: 1750 } as const;
+/** Where they set out who are all for themselves: about the middle, so far off it, looking there. There
+ * are so many places, each with something before it to begin with. */
+const AROUND = { x: 2300, y: 1750, places: 8 } as const;
 export function around(k: number): { x: number; y: number; a: number } {
   const a = k * Math.PI * 2 + 0.3;
   const [x, y] = [Math.cos(a) * AROUND.x, Math.sin(a) * AROUND.y];
   return { x, y, a: Math.atan2(-y, -x) };
 }
+/** Which of these places one of so many has: they are as far apart as that goes. */
+export const seat = (i: number, all: number): number =>
+  Math.floor((i * AROUND.places) / all) / AROUND.places;
 
 /** How far apart they hang where there are several side by side. */
 const BESIDE = 66;
@@ -412,8 +416,8 @@ export class Pitch extends Yard {
       }
       return;
     }
-    for (let k = 0; k < 8; k++) {
-      const { x, y, a } = around(k / 8);
+    for (let k = 0; k < AROUND.places; k++) {
+      const { x, y, a } = around(k / AROUND.places);
       const [c, s] = [Math.cos(a), Math.sin(a)];
       // the same before those who begin face to face
       for (const i of [-1, 0, 1])

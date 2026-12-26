@@ -58,7 +58,7 @@ const SWELLS = { much: 1.7, most: 74 } as const;
 /** How closely the way back is looked at, in seconds. */
 const PASS = { step: 0.07 } as const;
 /** Nobody who drives has two of those thrown at them by those nobody drives within so many seconds; each for
- * themselves there are seven who would. Fewer: one is thrown about for more of a round. */
+ * themselves all the others would. Fewer: one is thrown about for more of a round. */
 const SPARES = { teams: 6, alone: 9 } as const;
 /** Told of as one that came from afar, from so many on. */
 const LONG = 100;
