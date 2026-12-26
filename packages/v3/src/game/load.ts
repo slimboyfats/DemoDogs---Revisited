@@ -4,7 +4,7 @@ import type { Renderer } from '../engine/renderer';
 import { Heap, SNAPPED } from './heap';
 import type { RigPart } from './rig';
 import { EDGE, FULL, seatsOf, type Seats } from './seats';
-import { TRIMS, type Dye } from './sides';
+import { patterned, TRIMS, type Dye } from './sides';
 import type { Spec } from './specs';
 import type { Vehicle } from './vehicle';
 
@@ -44,15 +44,11 @@ const known = new WeakMap<Spec, Seats>();
 const trims = new WeakMap<Seats, readonly Uint8Array[]>();
 
 function trimsOf(seats: Seats): readonly Uint8Array[] {
-  const { at } = seats;
   let all = trims.get(seats);
-  if (!all) {
-    const k = [...Array(at.length / 3).keys()].map((i) => i * 3);
-    all = TRIMS.map((is) => Uint8Array.from(k, (o) => +is(at[o]!, at[o + 1]!, at[o + 2]!)));
-    trims.set(seats, all);
-  }
+  if (!all) trims.set(seats, (all = TRIMS.map((is) => patterned(seats.at, is))));
   return all;
 }
+
 /** Somebody has worked that out already (work/jobs.ts). */
 export function knows(spec: Spec, seats: Seats): void {
   known.set(spec, seats);
@@ -84,7 +80,7 @@ export class Load {
     const seats = known.get(spec) ?? seatsOf(stock.vehicle, spec);
     knows(spec, seats);
     this.seats = seats;
-    this.trims = trimsOf(seats)[team]!;
+    this.trims = trimsOf(seats)[team % TRIMS.length]!;
   }
 
   get full(): boolean {

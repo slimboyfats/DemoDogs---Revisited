@@ -7,8 +7,8 @@ import type { Game } from './game';
 import type { Kin, Make } from './garage';
 import type { Vehicle } from './vehicle';
 
-/** What a cube of any material is made of to look at as long as somebody has it, by its number; and
- * after all of those the same for one that is of the trim. */
+/** What a cube of any material is made of to look at as long as somebody has it, by its number; after
+ * all of those the same for one that is of the trim, and then for one that is a light one. */
 export type Dye = Uint8Array;
 
 /** How light something is that is dark or light in the colour of whoever has it as well, 0 to 1. */
@@ -16,6 +16,8 @@ const SHADES = { dark: 0.06, light: 0.5 } as const;
 
 /** Which cubes of a heap are of the trim, by where they are in it, in blocks from its middle. */
 type Trim = (x: number, y: number, z: number) => boolean;
+/** Of the others one in so many is a light one, or a heap of what came off one house would be one lump. */
+const LIGHTS = 5;
 /** The blue have a white stripe over them from nose to tail, as on their paint, and the orange a tiger's
  * black bands: so one tells them apart by that as well as by their colours, and which way they go. */
 export const TRIMS: readonly [Trim, Trim] = [
@@ -24,18 +26,28 @@ export const TRIMS: readonly [Trim, Trim] = [
 ];
 
 function dye(dark: number, main: number, light: number, trim = main): Dye {
-  return Uint8Array.from({ length: 512 }, (_, m) => {
-    if (m > 255) return trim;
-    if (!m || m > MATERIALS) return main;
-    const [r, g, b] = linear(materialOf(m).color);
+  const to = [dark, main, light, light];
+  return Uint8Array.from({ length: 768 }, (_, i) => {
+    const m = i & 255;
+    if (i >> 8 === 1) return trim;
+    const [r, g, b] = linear(materialOf(m && m <= MATERIALS ? m : M.red).color);
     const y = r * 0.21 + g * 0.72 + b * 0.07;
-    return y < SHADES.dark ? dark : y > SHADES.light ? light : main;
+    return to[(y < SHADES.dark ? 0 : y > SHADES.light ? 2 : 1) + (i >> 9)]!;
   });
 }
 
-/** What one that is of `m` is made of to look at, and one in a heap that is of its `trim`. */
-export const tinted = (dye: Dye | null | undefined, m: number, trim: unknown = false): number =>
-  dye ? dye[trim ? 256 + m : m]! : m;
+/** What becomes of each cube of a heap that has a trim, `at` being where they are: 0 nothing, 1 it is of
+ * the trim, 2 it is a light one. */
+export const patterned = (at: ArrayLike<number>, is: Trim): Uint8Array =>
+  Uint8Array.from({ length: at.length / 3 }, (_, k) => {
+    if (is(at[k * 3]!, at[k * 3 + 1]!, at[k * 3 + 2]!)) return 1;
+    return (Math.imul(k + 1, 2654435761) >>> 8) % LIGHTS ? 0 : 2;
+  });
+
+/** What one that is of `m` is made of to look at, and one in a heap that is of its trim or a light one
+ * (`patterned`). */
+export const tinted = (dye: Dye | null | undefined, m: number, is = 0): number =>
+  dye ? dye[(is << 8) + m]! : m;
 
 const TEAMS = SIDES.map(({ dark, main, light, trim }) => dye(dark, main, light, trim));
 
