@@ -359,7 +359,7 @@ export class Throws {
     bout.stores(by, game.who(by), n, n);
     if (game.fx.seen(t.x, t.y)) bang(game.fx, t.x, t.y, t.z, 1);
     if (by === game.me && n >= LONG)
-      game.news.push({ text: 'LONG SHOT!', big: true, tone: 'good' });
+      game.news.push({ text: 'LONG SHOT!', big: true, tone: 'good', extra: true });
     return true;
   }
 

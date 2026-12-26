@@ -86,8 +86,12 @@ const MENDS = 3.5;
 const UNLOADS = { rate: 260, part: 0.9 } as const;
 /** Seconds between two bites one has out of what the others have brought home, and what part of its
  * speed one keeps at the least; after how many without another one it is over, and from how many cubes
- * on it is told; and for how long whoever did it is pointed out to those it was done to. */
-const RAIDS = { every: 0.09, keeps: 0.82, over: 0.7, least: 60, hunted: 12, told: 12 } as const;
+ * on it is told, and from how many where rounds are easy to follow (`Game.calms`); and for how long whoever
+ * did it is pointed out to those it was done to. */
+const RAIDS = {
+  ...{ every: 0.09, keeps: 0.82, over: 0.7, least: 60, much: 350 },
+  ...{ hunted: 12, told: 12 },
+} as const;
 /** How much more of a planet one has at one go while there is no dome about it. */
 const BARE = 1.6;
 /** What a blast right beside it does to a pile (a part of it, and so many more), and how far that
@@ -589,7 +593,7 @@ export class Bout {
   private tells(was: number): void {
     const { game, left } = this;
     const at = (t: number): boolean => was > t && left <= t;
-    if (at(60)) game.news.push({ text: 'ONE MINUTE', big: true });
+    if (at(60)) game.news.push({ text: 'ONE MINUTE', big: true, extra: true });
     if (this.teams && at(FINALE.left)) {
       game.news.push({ text: 'HOME COUNTS DOUBLE!', big: true, tone: 'good' });
       game.noise('prize', game.me.x, game.me.y);
@@ -816,7 +820,12 @@ export class Bout {
       const told = (this.told[who] ??= { n: 0, at: -RAIDS.told });
       told.n += n;
       if (game.time < told.at + RAIDS.told) return;
-      game.news.push({ text: `${game.called(v)} TOOK ${told.n} FROM YOUR PLANET`, tone: 'bad' });
+      game.news.push({
+        text: `${game.called(v)} TOOK ${told.n} FROM YOUR PLANET`,
+        tone: 'bad',
+        who: v,
+        extra: told.n < RAIDS.much,
+      });
       this.told[who] = { n: 0, at: game.time };
     }
   }

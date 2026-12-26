@@ -231,6 +231,11 @@ export interface News {
   /** Good for the driver, bad, or neither; `big` ones fill the middle of the screen. */
   readonly tone?: 'good' | 'bad';
   readonly big?: boolean;
+  /** Who is named in it: that stands there in the colour of their side. */
+  readonly who?: Vehicle;
+  /** It is to be seen anyway, or there is nothing to be done about it: that is not said where rounds are
+   * easy to follow (`Game.calms`). */
+  readonly extra?: boolean;
 }
 
 /** Something that can be heard, where it was and how loud, 0 to 1. */
@@ -1214,7 +1219,7 @@ export class Game {
     if (stay.for < (v.driven ? STUCK.driver : STUCK.other)) return;
     this.tow(v);
     if (v === this.me && !this.mission?.over)
-      this.news.push({ text: this.bout ? 'FREE AGAIN' : 'BACK ON THE ROAD' });
+      this.news.push({ text: this.bout ? 'FREE AGAIN' : 'BACK ON THE ROAD', extra: true });
   }
 
   /** How one is getting on round the lap. */
@@ -1771,10 +1776,11 @@ export class Game {
     this.bout?.spills(v, by);
     if (v === this.me) {
       this.felt = Math.max(this.felt, 1);
-      const who = by && by !== v ? ` BY ${this.called(by)}` : '';
-      this.news.push({ text: `${how}${who}`, tone: 'bad' });
+      const who = by && by !== v ? by : null;
+      const text = who ? `${how} BY ${this.called(who)}` : how;
+      this.news.push({ text, tone: 'bad', ...(who && { who }) });
       this.slow = 0.85;
-      if (who) this.crows(this.now(by!), 0.8);
+      if (who) this.crows(this.now(who), 0.8);
     }
     if (by?.driven && by !== v && !this.mission) {
       // it pays: a rocket for the one it took, and something in the tank
@@ -1782,7 +1788,7 @@ export class Game {
       by.boost = Math.min(1, by.boost + 0.5);
     }
     if (by && by !== v && by === this.me && !this.mission) {
-      this.news.push({ text: `${this.called(v)} ${how}`, tone: 'good' });
+      this.news.push({ text: `${this.called(v)} ${how}`, tone: 'good', who: v });
       this.crows(by);
       // time holds its breath, when it is near enough to look at and not every time
       const near = Math.hypot(v.x - by.x, v.y - by.y) < 330;

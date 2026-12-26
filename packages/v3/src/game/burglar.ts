@@ -642,7 +642,8 @@ export class Burglar implements Wonder {
     this.spilt = { x, y, till: game.time + LIES };
     this.now('away');
     const ours = by && !this.bout.foes(by, game.me);
-    game.news.push({ text: 'BURGLAR DOWN!', big: true, tone: ours ? 'good' : 'bad' });
+    const tone = ours ? 'good' : 'bad';
+    game.news.push({ text: 'BURGLAR DOWN!', big: true, tone, extra: true });
   }
 
   draw(r: Renderer): void {

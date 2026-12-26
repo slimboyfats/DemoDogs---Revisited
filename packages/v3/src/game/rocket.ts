@@ -164,7 +164,7 @@ export class Rocket implements Wonder {
     game.noise('liftoff', x, y);
     game.noise('punch', x, y);
     game.fx.jolt(x, y, 6);
-    game.news.push({ text: 'LIFT OFF!', big: true, tone: 'good' });
+    game.news.push({ text: 'LIFT OFF!', big: true, tone: 'good', extra: true });
   }
 
   /** How far it may go that way: not out of the arena, and into nobody's dome. */

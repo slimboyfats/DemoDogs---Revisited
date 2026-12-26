@@ -8,6 +8,10 @@ import type { Wonder } from './wonder';
 /** Seconds one of the things there are to know stands there at the most, and at the least, so that it
  * can be read by one who has done it by then; and seconds in between with nothing said. */
 const STANDS = { most: 5, least: 1.8, rests: 5.5 } as const;
+/** Where rounds are easy to follow (`Game.calms`) there are no more than so many of them in a round, so
+ * that it takes a few rounds to hear all there is, and so long in between; and these come right after the
+ * first few, as that is what it is all about. */
+const CALM = { most: 6, rests: 9, soon: ['ram', 'raid'] } as const;
 /** One that was told so many times and never done is let be. */
 const TIMES = 2;
 /** Of how many cubes there is enough to bring home, and how many it takes to have got the knack. */
@@ -202,8 +206,9 @@ export class Coach {
   private of: Bout | null = null;
   private told: Told | null = null;
   private rests = 0;
-  /** Whether what is on for all of them was read by now. */
+  /** Whether what is on for all of them was read by now, and since when it stood there. */
   private read = false;
+  private stood = 0;
   /** What was told in this round, and how often what they never did was told in all. */
   private readonly now = new Set<string>();
   private readonly times = new Map<string, number>();
@@ -230,15 +235,18 @@ export class Coach {
     const { clock } = race;
     // what the great thing of an arena asks for now comes before all else, then what is on for all of
     // them: that once, and not for a moment more after they were blown up
-    const { alive } = game.me;
+    const { me, calms } = game;
+    const { alive } = me;
     const all = bout.twists.urges;
-    this.read = all !== '' && (this.read || !alive);
+    if (!all) this.stood = clock;
+    const long = calms && clock > this.stood + STANDS.most;
+    this.read = all !== '' && (this.read || !alive || long);
     const great = (alive && bout.great?.urges) || '';
     const now = great || (alive && !this.read ? all : '');
     if (now || !alive) {
       // what was told until then is not told once more after it
-      if (this.told) [this.told, this.rests] = [null, clock + STANDS.rests];
-      return hush ? great : now;
+      if (this.told) [this.told, this.rests] = [null, clock + this.pause];
+      return hush ? (calms ? '' : great) : now;
     }
     // nobody learns anything new in the last seconds
     if (bout.left < LATE) return '';
@@ -278,22 +286,30 @@ export class Coach {
     const times = (this.times.get(id) ?? 0) + 1;
     this.times.set(id, times);
     this.told = null;
-    this.rests = clock + (id === 'drive' ? 0 : STANDS.rests);
+    this.rests = clock + (id === 'drive' ? 0 : this.pause);
     if (!done && counts && times < TIMES) return;
     this.knows.add(id);
     this.learns();
   }
 
+  /** Seconds in between with nothing said. */
+  private get pause(): number {
+    return this.game.calms ? CALM.rests : STANDS.rests;
+  }
+
   private finds(clock: number, bout: Bout): void {
     const { game, knows, now, rests } = this;
-    if (clock < rests - STANDS.rests + GREAT.rests) return;
+    if (clock < rests - this.pause + GREAT.rests) return;
+    if (game.calms && now.size >= CALM.most) return;
     const fits = (l: Lesson): boolean =>
       !knows.has(l.id) &&
       !now.has(l.id) &&
       (!l.only || l.only === bout.rules) &&
       l.when(game, bout);
     const [what, more] = this.great(clock, bout);
-    const others = clock > rests ? [...FIRST, ...own(game, bout), ...NEXT, ...more, ...THEN] : [];
+    const soon = game.calms ? THEN.filter(({ id }) => CALM.soon.some((s) => s === id)) : [];
+    const others =
+      clock > rests ? [...FIRST, ...soon, ...own(game, bout), ...NEXT, ...more, ...THEN] : [];
     const lesson = [...what, ...others].find(fits);
     if (!lesson) return;
     now.add(lesson.id);

@@ -311,7 +311,7 @@ export class Heist implements Wonder {
     const { x, y } = t.cars[0]!;
     game.noise('toot', x, y);
     game.fx.jolt(x, y, 3);
-    if (by === me) news.push({ text: 'ROB THE TRAIN!', big: true, tone: 'good' });
+    if (by === me) news.push({ text: 'ROB THE TRAIN!', big: true, tone: 'good', extra: true });
   }
 
   // ---- so many seconds on
@@ -574,7 +574,8 @@ export class Heist implements Wonder {
     this.spilt = { x: t.at(t.off)[0], y: t.at(t.off)[1], till: game.time + LIES };
     if (!by) return;
     const ours = !this.bout.foes(by, game.me);
-    game.news.push({ text: 'DERAILED!', big: true, tone: ours ? 'good' : 'bad' });
+    const tone = ours ? 'good' : 'bad';
+    game.news.push({ text: 'DERAILED!', big: true, tone, extra: true });
     if (by !== game.me) return;
     game.felt = 1;
     game.behold(0.6);

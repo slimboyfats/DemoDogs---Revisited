@@ -346,7 +346,8 @@ export class Missiles {
     if (!m.told && game.time > this.tells && t < BEEPS.tells * game.world.air.slow) {
       m.told = true;
       this.tells = game.time + 1;
-      game.news.push({ text: me.flying ? 'MISSILE!' : 'MISSILE! JUMP!', tone: 'bad' });
+      const extra = me.flying;
+      game.news.push({ text: extra ? 'MISSILE!' : 'MISSILE! JUMP!', tone: 'bad', extra });
     }
     m.beep -= dt;
     if (m.beep > 0) return;
