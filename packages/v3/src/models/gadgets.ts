@@ -49,7 +49,7 @@ export function goldenBone(): Volume {
     const mid = Math.abs(z - high / 2);
     if (mid < 4) return mid < 1.5 ? M.white : M.red;
     const shine = (x + z * 0.55 + 60) % 24;
-    return shine < 3 || within(shine, 4.5, 6) ? M.goldLight : M.gold;
+    return shine < 3 || within(shine, 4.5, 6) ? M.prizeLight : M.prize;
   });
   return v;
 }
