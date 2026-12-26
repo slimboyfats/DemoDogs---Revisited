@@ -211,11 +211,11 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   model of its own (`fan`), from afar all of one stand are one mesh beside the stand's (`joined`, engine/joined.ts; the
   thing's `Model.crowd`), dogs of a few boxes made for that, and further off one painted rectangle each (`DOES`, `picture`).
   On that the seats beside a dog are painted too, up to the next dog: inside a rectangle a point has as much of each block in
-  it as it takes in (`FAR_FS` in shaders.ts, up to four each way), while at the edge of a box it is one or the other, and a
+  it as it takes in (`PRINT_FS` in shaders.ts, up to four each way), while at the edge of a box it is one or the other, and a
   whole stand of those flickers. In such a mesh the fourth number of a rectangle says whose it is, so each still hops by
   itself: `Cheers` (engine/cheers.ts) here and `CROWD` in the shaders are one and the same sum, the wave that goes round an
   arena included. Behind a home they are of its colour, on seats and walls darker than a vehicle of that side (`Place.home`,
-  `ENDS`, `HOLDS`, `BENCHES`; from afar the materials `jersey` and `bench`: seats of another colour need theirs there too),
+  `ENDS`, `HOLDS`, `BENCHES`; from afar the materials `jersey` and `bench`, printed once for each side: `WEARS` in engine/prints.ts),
   and along the sides teal, mint and white, nobody's colour (`SHIRTS`): one sees which way is home, and they never pull at the eye. So are the
   cloths the stadium's fans hold over their heads (models/tifo.ts: calm, bold and cheap, as whoever is under one is not drawn: `Spot.bare`). Other small things best seen from afar are made that way too:
   anew out of a few flat colours, light over dark (the firs of the lake), not cut out of the big ones.
@@ -262,7 +262,12 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   one goes over into the other. A thing far off is drawn with bigger blocks (`Distant`, `Renderer.size`), but on each of
   their faces is what the four of its own small ones there have (`meshFiner`), and glass is glass there too: without that
   signs and windows were smears until one was close, and a greenhouse a blue box ("things dont look good unless im close").
-  So a new thing is looked at from the start line as well, and just before and after it comes near. Beyond the
+  So a new thing is looked at from the start line as well, and just before and after it comes near.
+  What is only ever seen from afar is printed by whoever builds it (engine/prints.ts): each face is a point of a picture, in its own
+  colour and with the light that gets to it, and a chip has two of them at one look. So whatever changes what such a face looks like
+  goes in there, once, and never into its shader: a point takes in four blocks of a stand and ten of a crowd, and looking each of them
+  up by itself was the dearest thing in a picture. Such a mesh lies on a page of its own (`Page.far`), and what of the near ones is
+  far off just now (a tree, a vehicle) is drawn by `FAR_FS` as before: both have to look the same. Beyond the
   world lies land in blocks (engine/afar.ts: none that no eye gets to see, `seenFrom`; mountains are world/ranges.ts) under
   a sky with clouds of blocks (engine/skies.ts), and all of it fades into the haze. Far
   things are lit as near ones are (`thrown` in shaders.ts: what the ground throws back at them), or all changes colour

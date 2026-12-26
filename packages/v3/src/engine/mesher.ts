@@ -30,6 +30,8 @@ export interface Mesh {
   readonly size: readonly [number, number, number];
   /** What of it one sees through, by itself: it is drawn over all the rest. */
   readonly glass?: Mesh;
+  /** Its faces are a picture, as those are of what is only ever seen from afar (engine/prints.ts). */
+  readonly printed?: true;
 }
 
 /** Set in the second number of a rectangle that has four faces for each of its blocks, two by two: those of

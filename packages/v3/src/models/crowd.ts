@@ -2,6 +2,7 @@ import { HOLDS, SHIRTS } from '../engine/cheers';
 import { joined, type Placed } from '../engine/joined';
 import { M } from '../engine/materials';
 import { meshVolume, type Mesh } from '../engine/mesher';
+import { SHADY } from '../engine/prints';
 import type { Crowd } from '../engine/shaped';
 import { Volume } from '../engine/volume';
 import { dice, within } from './kit';
@@ -110,7 +111,7 @@ const HIGH = 9;
  * One of them as a rectangle that looks at the pitch, painted: and beside them and over their heads there
  * are the seats that one sees there, as many blocks of them to the left and to the right as it is to the
  * middle between them and the next one. So where a dog ends lies within the rectangle, and there a point
- * of the picture has as much of each block in it as it takes in (`FAR_FS` in engine/shaders.ts). At the
+ * of the picture has as much of each block in it as it takes in (`PRINT_FS` in engine/shaders.ts). At the
  * edge of a box it is one or the other, and a whole stand of those flickers.
  */
 function picture(paint: (x: number, z: number) => number, left: number, right: number): Mesh {
@@ -120,7 +121,7 @@ function picture(paint: (x: number, z: number) => number, left: number, right: n
   const { quads, faces, size } = even(meshVolume(v, { floor: false }));
   const k = quads.findIndex((q, i) => i % 4 === 1 && ((q >>> 20) & 7) === FRONT) - 1;
   const side = faces.slice(quads[k + 2]! * 4).slice(0, v.sx * v.sz * 4);
-  for (let i = 0; i < side.length; i += 4) if (side[i] === M.bench) side[i + 1] = SHADE;
+  for (let i = 0; i < side.length; i += 4) if (side[i] === M.bench) side[i + 1] = SHADY;
   return {
     quads: Uint32Array.of(quads[k]!, quads[k + 1]!, 0, 0),
     quadCount: 1,
@@ -131,9 +132,6 @@ function picture(paint: (x: number, z: number) => number, left: number, right: n
 }
 /** The side of a thing where y is less, by its number in `DIRS` (engine/mesher.ts). */
 const FRONT = 3;
-/** Something stands close about all four corners of a block: the seats lie in the shade of the crowd. By
- * that a shader knows them, too, and lets them keep their colour however far off they are. */
-const SHADE = 0b01010101;
 
 /** The same mesh with none of its blocks lighter or darker than the next: where one is smaller than a
  * point of the picture that is nothing but a glitter. */

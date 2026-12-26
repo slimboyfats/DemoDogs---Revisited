@@ -221,6 +221,7 @@ export class Renderer {
     | 'ground'
     | 'lawn'
     | 'far'
+    | 'print'
     | 'fine'
     | 'water'
     | 'mark'
@@ -315,6 +316,7 @@ export class Renderer {
       ground: make('ground', groundVS(), groundFS()),
       lawn: make('lawn', groundVS(true), groundFS(true)),
       far: make('far', S.FAR_VS, S.FAR_FS),
+      print: make('print', S.PRINT_VS, S.PRINT_FS),
       fine: make('fine', S.blockVS(), polishFS()),
       water: make('water', WATER_VS, WATER_FS),
       mark: make('mark', S.MARK_VS, S.MARK_FS),
@@ -1025,16 +1027,9 @@ export class Renderer {
     blocks('block', [movers], lit);
     blocks('thing', slices, lit);
     blocks('block', [[[...bare, ...steps], []]], lit);
-    // (before the ground: that lies under them, and is not worked out where they hide it)
-    if (sited.length + afar.length) {
-      p = programs.far.use();
-      lit(p);
-      for (const calls of [sited, afar]) {
-        if (!calls.length) continue;
-        p.many('u_sited', calls === sited ? 1 : 0);
-        all.show(p, calls);
-      }
-    }
+    // (before the ground: that lies under them, and is not worked out where they hide it; and where all is there to be
+    // tried out, what is near as well, or a program may have nothing to draw)
+    this.farOff(sited, this.tries ? [...afar, ...movers.flat()] : afar, lit);
     if (mirror) {
       // what one sees in the ice, and the sky behind that: the ice is laid over it
       this.writes(turnedOver, mirror.vp, mirror.eye, point, tells);
@@ -1173,6 +1168,23 @@ export class Renderer {
     this.cuts = false;
   }
 
+  /** Draw what is far off: what stands there for good (engine/sites.ts), and all else. What is only ever seen from
+   * there has a program of its own, as it is printed (engine/prints.ts); the rest is nearer, and may hide some of it. */
+  private farOff(sited: readonly Call[], others: readonly Call[], lit: (p: Program) => void): void {
+    const { all, programs } = this;
+    for (const far of [false, true]) {
+      const some = (l: readonly Call[]): boolean => l.some(({ page }) => page.far === far);
+      if (!some(sited) && !some(others)) continue;
+      const p = (far ? programs.print : programs.far).use();
+      lit(p);
+      for (const calls of [sited, others]) {
+        if (!some(calls)) continue;
+        p.many('u_sited', calls === sited ? 1 : 0);
+        all.show(p, calls, far);
+      }
+    }
+  }
+
   /** What there is to know of a picture (engine/facts.ts): from where all this is seen, and by what way it
    * gets there. `point`: how broad a point of it is one block off; `tells`: its points tell of their edges;
    * `clear`: how wide a way loose cubes leave free. */
@@ -1226,7 +1238,7 @@ export class Renderer {
   /** Have what lies all round a place in whatever shines from now on: `draws` hands it over as it is
    * from afar, each time for another way to look. Before `prepare`. */
   mirrors(eye: Vec3, draws: () => void): void {
-    const { gl, all, afar, programs, tints } = this;
+    const { gl, all, afar, tints } = this;
     const { seen } = this.facts;
     shows(gl, UNIT.u_mats, this.matTex);
     afar.drifts(this.sun, this.time);
@@ -1242,11 +1254,10 @@ export class Renderer {
       this.plain.send(UNIT.u_plain, true);
       shows(gl, UNIT.u_clouds, afar.clouds);
       sets(gl, gl.CULL_FACE, true);
-      const p = programs.far.use();
-      seen.tell(gl, p);
-      tints.tell(gl, p);
-      p.many('u_sited', 0);
-      all.show(p, calls);
+      this.farOff([], calls, (p) => {
+        seen.tell(gl, p);
+        tints.tell(gl, p);
+      });
       afar.draw(seen, tints, vp);
       this.heaven(seen, side, 1, 1);
       all.clear();

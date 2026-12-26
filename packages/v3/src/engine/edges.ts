@@ -63,6 +63,23 @@ float edged(uint ends, vec2 at, vec2 dx, vec2 dy) {
 ${EXACTLY}
 `;
 
+/** The same for a rectangle that ends on its four sides and nowhere else: `off` is how far it is to where each way
+ * begins and to where it ends, and far more where what it is a part of goes on. */
+export const RIMMED = `
+${ROUGHLY}
+float rimmed(highp vec4 off, vec2 dx, vec2 dy) {
+  vec2 near = min(off.xy, off.zw) / max(max(abs(dx), abs(dy)), 1e-4);
+  float far = max(min(near.x, near.y), 0.0);
+  if (far >= 1.0) return 0.0;
+  bool up = near.y < near.x;
+  vec2 way = up ? vec2(dx.y, dy.y) : vec2(dx.x, dy.x);
+  if (up ? off.y < off.w : off.x < off.z) way = -way;
+  float side = abs(way.x) >= abs(way.y) ? (way.x < 0.0 ? 0.0 : 1.0) : (way.y < 0.0 ? 2.0 : 3.0);
+  return 1.0 + side * ${STEPS}.0 + floor(far * ${STEPS}.0);
+}
+${EXACTLY}
+`;
+
 /** The same for who knows how many points of the picture it is to where it ends to its left, to its right and above:
  * that takes a third of the sums. */
 export const OFF = `
