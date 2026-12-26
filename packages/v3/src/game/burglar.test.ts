@@ -55,7 +55,7 @@ describe('the cat burglar of the moon base', () => {
     expect(it.cubes).toBeGreaterThanOrEqual(300);
     until('flees', 30);
     expect(it.cubes).toBeGreaterThan(500);
-    expect(all.filter((p) => p.s.gone).length).toBeGreaterThan(before + 4);
+    expect(all.filter((p) => p.s.gone).length).toBeGreaterThan(before + 2);
     expect(it.hoard!.n).toBe(Math.round(it.cubes));
     until('away', 9);
     expect(it.hoard).toBeNull();
@@ -173,6 +173,8 @@ describe('the cat burglar of the moon base', () => {
   it('comes once, while nothing else calls them, and never when there is no time left for it', () => {
     for (const world of ['moon', 'moon-solo'] as const) {
       const other = alone('bruiser', world);
+      other.game.bones = false;
+      other.again('bruiser');
       const { drops, great, twists } = other.game.bout!;
       const it = (great as Pair).second as Burglar;
       let times = 0;

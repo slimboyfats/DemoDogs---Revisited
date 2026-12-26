@@ -1,7 +1,7 @@
 import { turn } from '../world/course';
 import type { Rules } from '../world/pitch';
 import { COMES } from './bone';
-import type { Bout } from './bout';
+import { TEAMS, type Bout } from './bout';
 import type { Game } from './game';
 import { STARTS } from './starts';
 import type { Wonder } from './wonder';
@@ -86,6 +86,14 @@ const FIRST: readonly Lesson[] = [
     by: SOME,
   },
   {
+    id: 'home',
+    says: `Bring your blocks home: into the ${TEAMS[0].name} dome`,
+    only: 'teams',
+    when: (game) => loaded(game) >= LOADED,
+    counts: (game, { brings }) => brings[mine(game)] ?? 0,
+    by: SOME,
+  },
+  {
     id: 'bone',
     says: 'The golden bone is worth 2,000 at home: grab it',
     only: 'teams',
@@ -100,16 +108,6 @@ const FIRST: readonly Lesson[] = [
     when: (_, bout) => bone(bout),
     counts: (_, { bone }) => bone?.mine ?? 0,
     until: ({ bout }) => !bout?.bone?.free,
-  },
-  {
-    id: 'home',
-    says: 'Follow the yellow arrow: bring your blocks home',
-    only: 'teams',
-    // (the arrow is for the golden bone while there is one to be had)
-    when: (game, { bone }) => loaded(game) >= LOADED && !bone?.calls,
-    counts: (game, { brings }) => brings[mine(game)] ?? 0,
-    by: SOME,
-    until: ({ bout }) => bout?.bone?.calls === true,
   },
   {
     id: 'pile',
@@ -281,7 +279,8 @@ export class Coach {
     if (!this.told) this.finds(clock, bout);
     if (!this.told) return '';
     const { id, says } = this.told.lesson;
-    if (id !== 'drive') return says;
+    // (whoever plays with friends may be on the other side)
+    if (id !== 'drive') return says.replace(TEAMS[0].name, TEAMS[me.team]!.name);
     return keys ? 'Drive with the arrows or W A S D' : 'Left thumb: point where you want to go';
   }
 
