@@ -1,6 +1,6 @@
 import { ROUGHLY } from './digits';
 import { EDGED } from './edges';
-import { Program } from './gl';
+import { corners, Program } from './gl';
 import { NEARER, type Tufts } from './kept';
 import { linear, materialOf } from './materials';
 import type { Vec3 } from './math';
@@ -171,10 +171,10 @@ export class Blades {
     lit(p);
     const flat = Math.hypot(ahead[0], ahead[1]) || 1;
     const [x, y] = [ahead[0] / flat, ahead[1] / flat];
-    gl.uniform4f(p.u('u_blades'), y, -x, point, this.reach);
+    p.four('u_blades', y, -x, point, this.reach);
     const many = Math.min(1, Math.max(0.35, high / FINE));
-    gl.uniform1f(p.u('u_many'), many);
-    gl.uniform1f(p.u('u_tufts'), tufts?.many ?? 0);
+    p.one('u_many', many);
+    p.one('u_tufts', tufts?.many ?? 0);
     if (tufts) {
       if (this.known !== tufts) {
         this.known = tufts;
@@ -185,7 +185,7 @@ export class Blades {
       gl.uniform3fv(p.u('u_of'), this.of);
     }
     gl.uniform4fv(p.u('u_under'), this.under);
-    gl.uniform1i(p.u('u_blows'), this.blows);
+    p.many('u_blows', this.blows);
     if (this.blows) {
       gl.uniform4fv(p.u('u_blown'), this.blown);
       gl.uniform1fv(p.u('u_far'), this.far);
@@ -226,7 +226,7 @@ export class Blades {
     if (!n) return;
     if (tufts) goes[LISTS] = n;
     this.vao ??= this.lay();
-    gl.bindVertexArray(this.vao);
+    corners(gl, this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.list);
     gl.bufferData(gl.ARRAY_BUFFER, this.told, gl.STREAM_DRAW, 0, n * EACH);
     const way = Math.round((Math.atan2(y, x) * WAYS) / (2 * Math.PI) + WAYS) % WAYS;
@@ -241,7 +241,6 @@ export class Blades {
       first += many;
     }
     gl.depthMask(true);
-    gl.bindVertexArray(null);
   }
 
   /** Which tufts a square has: asked for each of them in every picture, so by a number. */
@@ -258,7 +257,7 @@ export class Blades {
     const { gl, lists } = this;
     const vao = gl.createVertexArray();
     this.list = gl.createBuffer();
-    gl.bindVertexArray(vao);
+    corners(gl, vao);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribDivisor(0, 1);
     const index: number[] = [];
@@ -296,10 +295,6 @@ export class Blades {
 const BLADES_VS = `${HEAD}
 ${LIGHTS}
 layout(location=0) in vec4 a_square;    // its corner, its picture, which of its tufts this is
-uniform mat4 u_vp;
-uniform vec3 u_eye;
-uniform vec3 u_sun;
-uniform vec3 u_dusk;
 uniform vec4 u_blades;         // which way is across the picture; how broad a point is one off; how far off there are any
 uniform float u_many;          // how many of them there are
 uniform vec4 u_under[2];       // what lies there: its middle and the way it goes, half its length and width
@@ -359,7 +354,7 @@ void main() {
   float far = distance(vec3(foot, 0.0), u_eye);
   // of those beside the picture nothing more is worked out: it is a square that is in it, and not all of that
   vec4 on_ = u_vp * vec4(foot, 0.0, 1.0);
-  float room = on_.w + 24.0 + 24.0 * max(length(vec3(u_vp[0].x, u_vp[1].x, u_vp[2].x)), length(vec3(u_vp[0].y, u_vp[1].y, u_vp[2].y)));
+  float room = on_.w + 24.0 + 24.0 * max(length(vec3(u_facts[0].x, u_facts[1].x, u_facts[2].x)), length(vec3(u_facts[0].y, u_facts[1].y, u_facts[2].y)));
   if (max(abs(on_.x), abs(on_.y)) > room) return;
   float stays = (1.0 - smoothstep(0.5, 1.0, far / u_blades.w)) * 1.25 * (tufts ? 1.0 : u_many)
     - fract(dot(vec2(q), vec2(${RANK[0]}, ${RANK[1]})));

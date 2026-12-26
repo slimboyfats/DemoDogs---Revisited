@@ -1,6 +1,6 @@
 import type { Area } from './area';
 import { ROUGHLY } from './digits';
-import { bind, Program, texture } from './gl';
+import { bind, corners, Program, texture } from './gl';
 import { M, materialTable } from './materials';
 import type { Mat4 } from './math';
 import { SQUARE } from './painter';
@@ -84,7 +84,6 @@ const VS = `${HEAD}
 // a run of squares: its first, how many there are; or, with none across or up, the side of some,
 // where the ground next to them may lie lower
 layout(location=0) in vec4 a_run;
-uniform mat4 u_vp;
 out highp vec2 v_at;
 void main() {
   int k = int[6](0, 1, 2, 0, 2, 3)[gl_VertexID];
@@ -97,8 +96,6 @@ void main() {
 const FS = `${HEAD}
 ${LIGHTS}
 ${SHOWN}
-uniform vec3 u_sun;
-uniform vec3 u_eye;
 ${HAZE}
 ${PLAINLY}
 ${LIVING}
@@ -241,12 +238,11 @@ export class Plain {
     this.p = new Program(gl, 'plain', VS, FS, units);
     this.vao = gl.createVertexArray();
     this.runs = gl.createBuffer();
-    gl.bindVertexArray(this.vao);
+    corners(gl, this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.runs);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 4, gl.SHORT, false, 0, 0);
     gl.vertexAttribDivisor(0, 1);
-    gl.bindVertexArray(null);
     this.slant = gl.getExtension('EXT_texture_filter_anisotropic');
   }
 
@@ -511,10 +507,9 @@ export class Plain {
     own.fill(0);
     if (!n) return;
     lit(this.p.use());
-    gl.bindVertexArray(this.vao);
+    corners(gl, this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.runs);
-    gl.bufferData(gl.ARRAY_BUFFER, this.list.subarray(0, n * 4), gl.STREAM_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, this.list, gl.STREAM_DRAW, 0, n * 4);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
-    gl.bindVertexArray(null);
   }
 }

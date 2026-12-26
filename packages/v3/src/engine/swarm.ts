@@ -1,4 +1,5 @@
 import type { Shades } from './batch';
+import { corners } from './gl';
 import { linear, MATERIALS, materialOf } from './materials';
 
 /** Numbers to one: its middle and side, turn, tip and length, and its colour in one. */
@@ -76,7 +77,7 @@ export class Swarm {
     for (let i = 0; i < 3; i++) {
       const vao = gl.createVertexArray();
       const buffer = gl.createBuffer();
-      gl.bindVertexArray(vao);
+      corners(gl, vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       for (let k = 0; k < 3; k++) {
         gl.enableVertexAttribArray(k);
@@ -91,7 +92,6 @@ export class Swarm {
       }
       this.vaos.push({ vao, buffer });
     }
-    gl.bindVertexArray(null);
   }
 
   /** One more: `m` its material, `much` its glow (0 to 2, over the material's own) or how thick
@@ -195,9 +195,8 @@ export class Swarm {
     const n = casts ? this.casts.n : this.n;
     if (!n) return;
     const { gl } = this;
-    gl.bindVertexArray(this.vaos[this.turn]!.vao);
+    corners(gl, this.vaos[this.turn]!.vao);
     if (this.flat) gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
     else gl.drawElementsInstanced(gl.TRIANGLES, SEEN.length, gl.UNSIGNED_BYTE, 0, n);
-    gl.bindVertexArray(null);
   }
 }

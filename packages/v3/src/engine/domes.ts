@@ -1,6 +1,6 @@
 import { ROUGHLY } from './digits';
-import { Program } from './gl';
-import type { Mat4, Vec3 } from './math';
+import { corners, Program } from './gl';
+import type { Vec3 } from './math';
 import { HEAD } from './shaders';
 
 /** How many blows on it are seen at once. */
@@ -27,12 +27,12 @@ export interface Dome {
  * and from so much on it is whole. */
 const WALL = 4;
 const OPEN = { at: 0.3, to: 0.45 } as const;
+/** How many of its blocks a dome is high. */
+const CELLS = 13;
 
 const VS = `${HEAD}
 layout(location=0) in vec4 a_at;       // in its own blocks from its middle, and which way it looks; eight
                                        // times over, which ways it ends in a drop: x, y, z, and back
-uniform mat4 u_vp;
-uniform vec3 u_eye;
 uniform vec4 u_at;                     // its middle on the ground, and how big its blocks are
 const vec3 N[5] = vec3[5](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1));
 out vec3 v_c;
@@ -54,10 +54,8 @@ void main() {
 
 const FS = `${HEAD}
 uniform mediump vec3 u_color;
-uniform vec4 u_how;            // what o'clock it is, how much it flares, how thin it is, its knocks
+uniform vec4 u_how;            // how much one looks out of it, 0 to 1; how much it flares, how thin it is, its knocks
 uniform vec4 u_knocks[${KNOCKS}];
-uniform float u_cells;
-uniform float u_in;            // how much one looks out of it, 0 to 1
 in vec3 v_c;
 in vec3 v_way;
 flat in mediump vec3 v_n;
@@ -78,8 +76,9 @@ void main() {
   rim *= rim * rim;
   float foot = exp(-v_c.z * 0.6);
   // light goes up it, now and then
-  float up = v_c.z / u_cells;
-  float band = fract(u_how.x * 0.22) * 1.7 - 0.2;
+  float up = v_c.z / ${CELLS.toFixed(1)};
+  highp float time = u_time;
+  float band = fract(time * 0.22) * 1.7 - 0.2;
   float sweep = exp(-abs(up - band) * 16.0);
   float ring = 0.0;
   for (int i = 0; i < int(u_how.w); i++) {
@@ -92,7 +91,7 @@ void main() {
   // what is right before the eye is hardly there, and for whoever looks out of it there is a low wall of
   // light and nothing over that
   a *= smoothstep(40.0, 330.0, length(v_way)) * 0.86 + 0.14;
-  a *= 1.0 - u_in * smoothstep(0.6, ${WALL.toFixed(1)}, v_c.z);
+  a *= 1.0 - u_how.x * smoothstep(0.6, ${WALL.toFixed(1)}, v_c.z);
   a = clamp(a, 0.0, 0.94);
   if (u_tells) {
     // nothing smooths its edges for it: it ends as far on in the last of its points as it does
@@ -152,9 +151,6 @@ export function skinOf(cells: number): { corners: Int16Array; order: Uint16Array
   return { corners: Int16Array.from(corners), order: Uint16Array.from(order) };
 }
 
-/** How many of its blocks a dome is high. */
-const CELLS = 13;
-
 /** Domes of see-through blocks: drawn after all that is solid, and before smoke. */
 export class Domes {
   private readonly l: Dome[] = [];
@@ -185,17 +181,14 @@ export class Domes {
     this.l.push(d);
   }
 
-  /** Draw those there are, and forget them; `tells`: into a picture whose points tell of their edges. */
-  draw(vp: Mat4, eye: Vec3, time: number, tells: boolean): void {
+  /** Draw those there are, and forget them; `lit` tells the program of the picture. */
+  draw(lit: (p: Program) => void, eye: Vec3): void {
     const { gl, l, knocks } = this;
     if (!l.length) return;
     this.vao ??= this.build();
     const p = this.program.use();
-    gl.uniformMatrix4fv(p.u('u_vp'), false, vp);
-    gl.uniform3fv(p.u('u_eye'), eye);
-    gl.uniform1i(p.u('u_tells'), tells ? 1 : 0);
-    gl.uniform1f(p.u('u_cells'), CELLS);
-    gl.bindVertexArray(this.vao);
+    lit(p);
+    corners(gl, this.vao);
     gl.enable(gl.CULL_FACE);
     const off = ({ x, y }: Dome): number => Math.hypot(x - eye[0], y - eye[1]);
     for (const d of l.sort((a, b) => off(b) - off(a))) {
@@ -204,12 +197,11 @@ export class Domes {
       d.knocks.slice(-n).forEach(([x, y, z, ago], i) => {
         knocks.set([(x - d.x) / size, (y - d.y) / size, (z - d.z) / size, ago / RINGS], i * 4);
       });
-      gl.uniform4f(p.u('u_at'), d.x, d.y, d.z, size);
-      gl.uniform3fv(p.u('u_color'), d.color);
-      gl.uniform4f(p.u('u_how'), time, d.flares, d.thin, n);
-      gl.uniform4fv(p.u('u_knocks'), knocks);
       const out = Math.max(0, Math.min(1, (d.thin - OPEN.at) / (OPEN.to - OPEN.at)));
-      gl.uniform1f(p.u('u_in'), 1 - out);
+      p.four('u_at', d.x, d.y, d.z, size);
+      p.three('u_color', d.color[0], d.color[1], d.color[2]);
+      p.four('u_how', 1 - out, d.flares, d.thin, n);
+      if (n) gl.uniform4fv(p.u('u_knocks'), knocks);
       const much = out > 0 ? this.count : this.low;
       // its far side first, seen from within
       for (const which of [gl.FRONT, gl.BACK]) {
@@ -217,25 +209,23 @@ export class Domes {
         gl.drawElements(gl.TRIANGLES, much, gl.UNSIGNED_SHORT, 0);
       }
     }
-    gl.bindVertexArray(null);
     l.length = 0;
   }
 
   private build(): WebGLVertexArrayObject {
     const { gl } = this;
-    const { corners, order } = skinOf(CELLS);
+    const { corners: all, order } = skinOf(CELLS);
     const vao = gl.createVertexArray();
-    gl.bindVertexArray(vao);
+    corners(gl, vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, all, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 4, gl.SHORT, false, 8, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
-    gl.bindVertexArray(null);
     this.count = order.length;
     // layer after layer from below
-    const over = order.findIndex((c) => corners[c * 4 + 2]! > WALL);
+    const over = order.findIndex((c) => all[c * 4 + 2]! > WALL);
     this.low = over < 0 ? order.length : over - (over % 6);
     return vao;
   }
