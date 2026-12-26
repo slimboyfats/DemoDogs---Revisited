@@ -284,19 +284,19 @@ class Stadium extends Pitch {
     super(course, land);
     this.screens(EDGE, 'steel', SIDES.each * 2.5);
     this.put('cannon-base', 0, 0);
-    this.ring();
+    this.ring(rules);
     this.village();
     this.yards();
     this.green();
     this.stacks();
     this.first(rules);
-    this.flags();
+    this.flags(rules);
   }
 
   /** Boards along the edge, stands behind them, and the tiers over those: `n` of them follow one
    * another along each side and round each corner. */
-  private ring(): void {
-    this.boarded(EDGE);
+  private ring(rules: Rules): void {
+    this.boarded(EDGE, rules);
     const { scenery } = this.laid;
     /** How far the front of the stands is from the edge: in a corner, where they are straight. */
     const front = BEND - EDGE.r;
@@ -311,7 +311,9 @@ class Stadium extends Pitch {
             ? this.corner(EDGE, k, (i - n + 0.5) / ROUND, front + off)
             : this.side(EDGE, k, ((i + 0.5) / n - 0.5) * long, front + off);
         this.terrace(seats++, ...at(STAND.deep / 2), bend ? BEND : 0);
-        const team = at(0)[0] < 0 ? 'blue' : 'orange';
+        // the ends are those of the homes there, the long sides nobody's
+        const mine = at(0)[0] < 0 ? 'blue' : 'orange';
+        const team = rules === 'solo' || (!bend && k % 2) ? 'plain' : mine;
         for (const [name, t] of Object.entries(TIERS)) {
           // the ends are open: one sees the mountains over them
           if (name === 'top' && (bend || k % 2 === 0)) continue;
@@ -327,7 +329,7 @@ class Stadium extends Pitch {
           });
           if (bare && from < 0.5) {
             const [x, y, a] = at(TIFO_AT);
-            scenery.push({ name: `tifo-${team}`, x, y, z, a });
+            scenery.push({ name: `tifo-${team === 'plain' ? `plain-${mine}` : mine}`, x, y, z, a });
           }
         }
       }

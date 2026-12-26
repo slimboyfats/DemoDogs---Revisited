@@ -401,12 +401,12 @@ class Fair extends Pitch {
   constructor(course: Course, land: Lie, rules: Rules) {
     super(course, land);
     this.screens(EDGE, 'fair', 522, 742);
-    this.rim();
+    this.rim(rules);
     this.rides();
     this.pins();
     this.beach();
     this.first(rules, ['present0', 'present1', 'present2', 'present3'], 'fireworks');
-    this.flags();
+    this.flags(rules);
     for (const k of [-1, 1])
       this.laid.flocks.push(
         { kind: 'gull', x: k * 1500, y: k * 1650, r: 190, n: 6, does: 'soars' },
@@ -417,8 +417,8 @@ class Fair extends Pitch {
   }
 
   /** Boards along the edge; behind them grandstands and the coaster, huts and palms. */
-  private rim(): void {
-    this.boarded(EDGE);
+  private rim(rules: Rules): void {
+    this.boarded(EDGE, rules);
     const { scenery } = this.laid;
     const { n, each } = SEATS;
     const { pieces, long } = COASTER;

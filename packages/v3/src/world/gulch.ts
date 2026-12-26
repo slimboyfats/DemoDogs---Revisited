@@ -413,12 +413,12 @@ class Gulch extends Pitch {
     super(course, land);
     this.screens(EDGE, 'wood', 522, 1000);
     this.mouths();
-    this.rim();
+    this.rim(rules);
     this.towers();
     this.rush();
     this.sights();
     this.first(rules, ['cart0', 'crate', 'cart1', 'crate', 'cart2'], 'tnt');
-    this.flags();
+    this.flags(rules);
     for (const k of [-1, 1])
       this.laid.flocks.push(
         { kind: 'vulture', x: k * 1400, y: k * 1500, r: 210, n: 5, does: 'soars' },
@@ -456,8 +456,8 @@ class Gulch extends Pitch {
 
   /** Boards along the edge, grandstands and huts behind them, the shelf with the railway, and the
    * wall of the canyon. */
-  private rim(): void {
-    this.boarded(EDGE);
+  private rim(rules: Rules): void {
+    this.boarded(EDGE, rules);
     const { scenery } = this.laid;
     const { n, each } = SEATS;
     let k = 0;

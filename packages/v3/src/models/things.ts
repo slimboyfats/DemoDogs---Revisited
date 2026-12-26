@@ -78,7 +78,7 @@ import { parachute } from './parachute';
 import { drum, ironBall, laser, missile, rail } from './arsenal';
 import { claw, hoof, horns, plate, plough, shell, spike, sting, wand } from './gear';
 import { bigGlove, bigMagnet, cell, goldenBone, PRIZED, rack, rackTip, whirler } from './gadgets';
-import { DRESSED, dressed } from './crowd';
+import { DRESSED, dressed, LEGS } from './crowd';
 import { CARGO, cargo, LAMPS, mine, tower } from './pickups';
 import { PODIUM } from './podium';
 import { BURGLARS, BURGLED } from './saucer';
@@ -180,8 +180,8 @@ export const THINGS: Readonly<Record<string, () => Volume>> = {
   ...several('ruin', 3, (i) => ruin(i + 1)),
   ...several('stump', 3, stump),
   logs,
-  ...several('fan-down', DRESSED, (i) => fan(...dressed(i), false)),
-  ...several('fan-up', DRESSED, (i) => fan(...dressed(i), true)),
+  ...several('fan-down', DRESSED, (i) => fan(...dressed(i), false, LEGS)),
+  ...several('fan-up', DRESSED, (i) => fan(...dressed(i), true, LEGS)),
   ...Object.assign(
     {},
     ...COLOURS.map(([a, b, boned], k) =>

@@ -18,20 +18,24 @@ export const HOPS = {
   higher: 4,
 } as const;
 
-/** What they wear: any of these, or the colour of the home at their end where there are two. Those who
- * do so are told by their number which of the first it is where there are none (`jersey`). */
+/** What they wear: tones that lie near to one another and are nobody's, so that a stand is one light
+ * band behind whatever goes on before it, and never as loud as that. Only those behind a home are all in
+ * its colour. Whoever is in a `jersey` is told by their number which of the first it is elsewhere. */
 export const SHIRTS = [
-  M.red,
-  M.blue,
-  M.yellow,
-  M.teal,
+  M.bench,
   M.white,
-  M.orange,
-  M.green,
-  M.pink,
-  M.purple,
+  M.bench,
+  M.bench,
+  M.cream,
+  M.bench,
+  M.white,
+  M.bench,
+  M.bench,
 ] as const;
 export const HOLDS = [M.blue, M.orange] as const;
+/** So far along an arena from its middle, or further, they sit behind a home: at its ends, and in the
+ * corners there. */
+export const ENDS = 1890;
 
 /** The wave: when the first one starts, how often there is one, and how long it is on its way; how
  * far to both sides of its middle they rise, in parts of the way round, and how high; what part of

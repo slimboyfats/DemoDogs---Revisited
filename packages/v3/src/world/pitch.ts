@@ -1,5 +1,6 @@
 import type { Beyond } from '../engine/afar';
 import type { Area } from '../engine/area';
+import { ENDS } from '../engine/cheers';
 import { M } from '../engine/materials';
 import { dice, waves } from '../models/kit';
 import { FRAME } from '../models/screens';
@@ -308,8 +309,14 @@ export class Pitch extends Yard {
     return s;
   }
 
+  /** The flags on a stand are those of the home before it: along the sides there are none. */
   protected override terrace(k: number, x: number, y: number, a: number, r = 0): void {
-    if (!this.behind(x, y)) super.terrace(k, x, y, a, r);
+    if (this.behind(x, y)) return;
+    const { poles } = this.laid;
+    const n = poles.length;
+    super.terrace(k, x, y, a, r);
+    if (Math.abs(x) < ENDS) poles.length = n;
+    for (let i = n; i < poles.length; i++) poles[i] = { ...poles[i]!, home: true };
   }
 
   /** The big screens, before all else that stands along the edge: what is to stand where they are is
@@ -366,32 +373,35 @@ export class Pitch extends Yard {
     return at > 0 ? this.corner(e, k, t, off) : this.corner(e, (k + 3) % 4, 1 - t, off);
   }
 
-  /** Boards all along the edge. */
-  protected boarded(e: Edge): void {
+  /** Boards all along the edge; those behind a home are its own. */
+  protected boarded(e: Edge, rules: Rules): void {
     const each = BOARD.long + 1;
     const round = Math.floor((e.r * Math.PI) / 2 / each);
+    const board = (i: number, [x, y, a]: Along): void => {
+      const home = x < 0 ? 'board-blue' : 'board-orange';
+      const own = rules === 'teams' && Math.abs(x) >= ENDS;
+      this.put(own ? home : `board${i % BOARDS}`, x, y, a);
+    };
     for (let k = 0; k < 4; k++) {
       const long = ((k % 2 ? e.x : e.y) - e.r) * 2;
       const n = Math.round(long / each);
-      for (let i = 0; i < n; i++) {
-        const [x, y, a] = this.side(e, k, ((i + 0.5) / n - 0.5) * long, BOARD.deep / 2);
-        this.put(`board${(i + k) % BOARDS}`, x, y, a);
-      }
-      for (let i = 0; i < round; i++) {
-        const [x, y, a] = this.corner(e, k, (i + 0.5) / round, BOARD.deep / 2 + 1);
-        this.put(`board${(i + k + 1) % BOARDS}`, x, y, a);
-      }
+      for (let i = 0; i < n; i++)
+        board(i + k, this.side(e, k, ((i + 0.5) / n - 0.5) * long, BOARD.deep / 2));
+      for (let i = 0; i < round; i++)
+        board(i + k + 1, this.corner(e, k, (i + 0.5) / round, BOARD.deep / 2 + 1));
     }
   }
 
-  /** Flags about the homes. */
-  protected flags(): void {
-    for (const [k, h] of HOMES.entries())
-      for (let i = 0; i < 8; i++) {
-        const a = ((i + 0.5) / 8) * Math.PI * 2;
-        const [x, y] = [h.x + Math.cos(a) * (h.r + 26), h.y + Math.sin(a) * (h.r + 26)];
-        this.laid.poles.push({ look: (i + k) % 3, x, y, z: 0, own: dice(i, k, 4), home: true });
-      }
+  /** Flags about the homes, where there are any. */
+  protected flags(rules: Rules): void {
+    if (rules === 'solo') this.laid.poles.length = 0;
+    else
+      for (const [k, h] of HOMES.entries())
+        for (let i = 0; i < 8; i++) {
+          const a = ((i + 0.5) / 8) * Math.PI * 2;
+          const [x, y] = [h.x + Math.cos(a) * (h.r + 26), h.y + Math.sin(a) * (h.r + 26)];
+          this.laid.poles.push({ look: (i + k) % 3, x, y, z: 0, own: dice(i, k, 4), home: true });
+        }
   }
 
   /** The crates before those who set out, or what there is instead of them, and what bursts among

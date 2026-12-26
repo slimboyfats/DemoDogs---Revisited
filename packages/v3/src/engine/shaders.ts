@@ -1,4 +1,4 @@
-import { HOLDS, HOPS, LOOSE, OLA, SHIRTS } from './cheers';
+import { ENDS, HOLDS, HOPS, LOOSE, OLA, SHIRTS } from './cheers';
 import { EXACTLY, ROUGHLY } from './digits';
 import { EDGED, EVEN, GIVES } from './edges';
 import { M } from './materials';
@@ -706,7 +706,7 @@ uniform int u_sides;
 const uint SHIRTS[${SHIRTS.length}] = uint[${SHIRTS.length}](${SHIRTS.map((m) => `${m}u`).join()});
 void main() {
   Corner c = corner();
-  v_shirt = u_sides < 1 ? SHIRTS[(max(c.who, 1u) - 1u) % ${SHIRTS.length}u] : c.p.x < 0.0 ? ${HOLDS[0]}u : ${HOLDS[1]}u;
+  v_shirt = u_sides < 1 || abs(c.p.x) < ${ENDS.toFixed(1)} ? SHIRTS[(max(c.who, 1u) - 1u) % ${SHIRTS.length}u] : c.p.x < 0.0 ? ${HOLDS[0]}u : ${HOLDS[1]}u;
   // who sits high up sits under a roof; and whoever stands up in the wave stands in the sun: that is
   // how one sees it from the other end
   float sunny = 1.0;

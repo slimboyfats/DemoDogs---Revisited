@@ -240,6 +240,8 @@ const LIST = {
   codLight: { color: '#7f74c4', rough: 0.4, grain: 0.11, tough: 1.4 },
   codBelly: { color: '#efc3cf', rough: 0.5, grain: 0.08, tough: 1.4 },
   codSpot: { color: '#2ff0d2', rough: 0.4, glow: 0.7, grain: 0.05 },
+  /** Seats where nobody is at home, and the shirts there: light, and no vehicle is of that colour. */
+  bench: { color: '#8ed2aa', rough: 0.85, grain: 0.07 },
 } satisfies Record<string, Material>;
 
 export type MaterialName = keyof typeof LIST;
