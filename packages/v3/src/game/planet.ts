@@ -501,7 +501,7 @@ export class Planet implements Prey {
   draw(r: Renderer, eye: Vec3, me: Vec3): void {
     const { time } = this.game;
     const { x: mx, y: my } = this;
-    const mz = this.high + Math.sin(time * HANGS.beats + this.k * 2) * HANGS.bobs;
+    const mz = this.hangs();
     if (!r.sees(mx, my, mz, this.r * BELT.out + BELT.more + THROWS)) return;
     const dye = this.game.sides.home(this.k);
     // all of a golden bone that has a smaller number of its own is not of gold any more
@@ -749,6 +749,21 @@ export class Planet implements Prey {
         ? Swarm.lit(Swarm.paint(this.m[k]!, own & 3), GILDS.shines)
         : Swarm.paint(tinted(dye, this.m[k]!), own & 3);
     }
+  }
+
+  /** How high up its middle is just now. */
+  private hangs(): number {
+    return this.high + Math.sin(this.game.time * HANGS.beats + this.k * 2) * HANGS.bobs;
+  }
+
+  /** Where one is that goes round it along with its belt, so much of a turn ahead of the first of them. */
+  moon(ahead: number): Vec3 {
+    const [tx, ty] = this.tilts;
+    const out = this.r * BELT.out + BELT.more;
+    const a = (this.game.time * BELT.turns + ahead * TAU) * (this.k ? -1 : 1);
+    const x = Math.cos(a) * out;
+    const y = Math.sin(a) * out;
+    return [this.x + x, this.y + y, this.hangs() + x * tx + y * ty];
   }
 
   /** What goes round it for good. */
