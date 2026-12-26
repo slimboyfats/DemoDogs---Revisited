@@ -34,6 +34,12 @@ test('one more is open after each round, and that is kept', () => {
 test('whoever has played before there was anything to unpack has all of it', () => {
   expect(new Firsts(read('{"rounds":4}'), new URLSearchParams()).on).toBe(false);
   expect(new Firsts(read('{"rounds":0}'), new URLSearchParams()).on).toBe(true);
+  // and whoever was through with it while it took seven rounds
+  expect(new Firsts(read('{"rounds":40,"opened":7}'), new URLSearchParams()).on).toBe(false);
+  for (const opened of [2, 7]) {
+    const set = read(`{"rounds":${opened},"opened":${opened}}`);
+    expect(new Firsts(set, new URLSearchParams()).rounds).toBe(opened);
+  }
 });
 
 test('a script that opens the page has all of it, or it says that it is new', () => {
