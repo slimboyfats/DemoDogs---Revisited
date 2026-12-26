@@ -232,10 +232,11 @@ export class Throws {
     const { a, on } = this.aims(by, by.turnsOver, far, fast);
     const t = new Throw(by, n, a, fast, far, on);
     [t.x, t.y, t.z] = [by.x, by.y, by.z + by.spec.mid + load.box[3] * 0.4];
-    const all: Vec3[] = [];
-    for (let k = 0; k < t.was.length / 3; k++) all.push(load.place(by, k));
+    for (let k = 0; k < t.was.length; k += 3) {
+      const [x, y, z] = load.place(by, k / 3);
+      [t.was[k], t.was[k + 1], t.was[k + 2]] = [x - t.x, y - t.y, z - t.z];
+    }
     load.lets(t);
-    for (const [k, p] of all.entries()) t.was.set([p[0] - t.x, p[1] - t.y, p[2] - t.z], k * 3);
     if (by === game.me) {
       const [px, py] = game.ahead.at(by.x, by.y);
       [t.offX, t.offY] = [px - by.x, py - by.y];

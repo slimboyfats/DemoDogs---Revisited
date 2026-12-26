@@ -2,6 +2,7 @@ import { cube, pow, sq } from '../engine/exact';
 import { M } from '../engine/materials';
 import type { Vec3 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
+import { List, Swarm } from '../engine/swarm';
 import { cloud, dice } from '../models/kit';
 import type { Home } from '../world/pitch';
 import type { Game } from './game';
@@ -28,7 +29,8 @@ const SLANT = { much: 0.24, aside: 0.7 } as const;
 /** Its core glows, and is all there is of it at first: as many of the innermost places. */
 const CORE = { n: 33, size: 5.4 } as const;
 /** Some of it goes round it for good, a belt so far out: so many of them for the root of its number,
- * and no more than `most`. All but one in so many of those are lights in its side's colour. */
+ * and no more than `most`. All but one in so many of those are lights in its side's colour. The inner
+ * ones are quicker, in so many paces. */
 const BELT = {
   each: 4,
   most: 300,
@@ -38,6 +40,7 @@ const BELT = {
   high: 1,
   turns: 0.5,
   stones: 3,
+  paces: 8,
 } as const;
 /** So far outside the picture it still throws a shadow into it. */
 const THROWS = 130;
@@ -50,6 +53,18 @@ const SEEN = { least: 0.27, from: 0.95, over: 0.6, near: 80, more: 80 } as const
 /** By how much it swells as somebody brings a lot home, and for how many seconds. */
 const SWELLS = { much: 0.2, for: 1.1 } as const;
 const TAU = Math.PI * 2;
+
+/** One on its way to its place, and all of that way that is known as it sets off. */
+interface Comer {
+  readonly k: number;
+  readonly since: number;
+  /** Which way from the middle it begins, how far round from there it goes, and how far out it is at
+   * first and in the end. */
+  readonly starts: number;
+  readonly round: number;
+  readonly from: number;
+  readonly to: number;
+}
 
 /** The places on a planet, from its middle outwards. */
 interface Globe {
@@ -162,9 +177,13 @@ export class Planet implements Prey {
   /** Those that are on their way: from where, seen from the middle, and since when. */
   private readonly from = new Float32Array(ROOM * 3);
   private readonly since = new Float32Array(ROOM);
-  private readonly coming: { k: number; since: number }[] = [];
+  private readonly coming: Comer[] = [];
   private first = 0;
   private readonly globe = globe();
+  /** Those of its cubes one can see, as they lie about its middle, for as long as they are the same:
+   * where, how big and how it is turned, and its colour. */
+  private readonly seen = new List();
+  private stale = true;
 
   constructor(
     private readonly game: Game,
@@ -178,6 +197,7 @@ export class Planet implements Prey {
   }
 
   clear(): void {
+    this.stale = true;
     this.n = this.first = this.coming.length = 0;
     this.times = 1;
     this.free = this.top = CORE.n;
@@ -245,9 +265,26 @@ export class Planet implements Prey {
     this.from[k * 3 + 1] = y - this.y;
     this.from[k * 3 + 2] = z - this.high;
     this.since[k] = this.game.time;
-    this.coming.push({ k, since: this.since[k]! });
+    this.coming.push(this.comer(k));
     while (this.free < ROOM && this.m[this.free]) this.free++;
     this.top = Math.max(this.top, k + 1);
+  }
+
+  /** The way of one that sets off for a place now. */
+  private comer(k: number): Comer {
+    const { at } = this.globe;
+    const since = this.since[k]!;
+    const fx = this.from[k * 3]!;
+    const fy = this.from[k * 3 + 1]!;
+    const sx = at[k * 3]! * EDGE;
+    const sy = at[k * 3 + 1]! * EDGE;
+    const way = this.k ? -1 : 1;
+    const starts = Math.atan2(fy, fx);
+    // where its place will have got to by then
+    const ends = Math.atan2(sy, sx) + (since + COMES.takes) * HANGS.turns * way;
+    let round = ((ends - starts) * way) % TAU;
+    while (round < COMES.least) round += TAU;
+    return { k, since, starts, round, from: Math.hypot(fx, fy), to: Math.hypot(sx, sy) };
   }
 
   /** Those that have come hide what is under them. */
@@ -258,6 +295,7 @@ export class Planet implements Prey {
       const { k } = coming[this.first]!;
       if (!this.waits(coming[this.first]!)) continue;
       this.here[k] = 1;
+      this.stale = true;
       this.shows(k, -1);
     }
     if (this.first > 400) {
@@ -267,7 +305,7 @@ export class Planet implements Prey {
   }
 
   /** Whether that one is still on its way: it may have been knocked off before it got there. */
-  private waits({ k, since }: { k: number; since: number }): boolean {
+  private waits({ k, since }: Comer): boolean {
     return this.m[k]! > 0 && !this.here[k] && this.since[k] === since;
   }
 
@@ -279,6 +317,7 @@ export class Planet implements Prey {
 
   /** The one on a place goes. */
   private goes(k: number): void {
+    this.stale = true;
     if (this.here[k]) this.shows(k, 1);
     this.m[k] = this.here[k] = 0;
     this.n--;
@@ -371,46 +410,96 @@ export class Planet implements Prey {
   /** `eye`: where it is looked at from; `me`: what is to be seen behind it. */
   draw(r: Renderer, eye: Vec3, me: Vec3): void {
     const { time } = this.game;
-    const { at } = this.globe;
-    const { x: mx, y: my, a } = this;
+    const { x: mx, y: my } = this;
     const mz = this.high + Math.sin(time * HANGS.beats + this.k * 2) * HANGS.bobs;
     if (!r.sees(mx, my, mz, this.r * BELT.out + BELT.more + THROWS)) return;
-    const c = Math.cos(a);
-    const s = Math.sin(a);
-    const { cubes } = r;
+    if (this.stale) this.looks();
+    const beats = 0.75 + 0.25 * Math.sin(time * 3.1);
+    const { seen } = this;
+    ROWS.empties(CORE.n + seen.n + (this.coming.length - this.first) + BELT.most);
+    this.core(mz, 0.8 * beats);
+    this.ball(mz, SEEN.least + (1 - SEEN.least) * this.clears(eye, me, mz));
+    this.arrives(mz);
+    this.belt(mz);
     // as a rule none of it is so near to the eye that it has to be smaller for that
     const off = Math.hypot(mx - eye[0], my - eye[1], mz - eye[2]) - this.r * BELT.out - BELT.more;
-    const clear = off > SEEN.near + SEEN.more + COMES.out;
-    const put: Put = (x, y, z, size, turn, tip, m, glow, tone) => {
-      const far = clear ? Infinity : Math.hypot(x - eye[0], y - eye[1], z - eye[2]);
-      const big = size * Math.min(1, (far - SEEN.near) / SEEN.more);
-      if (big > 0.3) cubes.add(x, y, z, big, turn, tip, m, glow, tone);
-    };
-    const thin = SEEN.least + (1 - SEEN.least) * this.clears(eye, me, mz);
-    // its cubes swell with it, or one would see through between them
-    const { swells } = this;
-    const wide = EDGE * swells;
-    const beats = 0.75 + 0.25 * Math.sin(time * 3.1);
-    for (let k = 0; k < this.top; k++) {
-      const core = k < CORE.n;
-      if (!this.open[k] || !(core || this.here[k])) continue;
-      const x = at[k * 3]! * wide;
-      const y = at[k * 3 + 1]! * wide;
-      const z = at[k * 3 + 2]! * wide;
-      const wx = mx + x * c - y * s;
-      const wy = my + x * s + y * c;
-      const own = this.own[k]!;
-      if (core) put(wx, wy, mz + z, CORE.size, a, 0, this.light, 0.8 * beats, 3);
-      else {
-        // no two of them lie quite the same
-        const turn = a + ((own & 7) - 3.5) * 0.03;
-        const size = Math.max(EDGE * 1.02, sizeOf(own)) * thin * swells;
-        put(wx, wy, mz + z, size, turn, 0, this.m[k]!, 0, own & 3);
-      }
-    }
-    this.arrives(put, mz);
-    this.belt(put, mz);
+    if (off <= SEEN.near + SEEN.more + COMES.out) shrinks(ROWS, eye);
+    r.cubes.takes(ROWS);
     r.halos.add(mx, my, mz, this.r * 2.5 + 34, 0, 0, this.light, 0.2 + 0.05 * beats);
+  }
+
+  /** Which of its cubes one can see, and what each of them looks like: that is the same until one comes
+   * or goes. */
+  private looks(): void {
+    this.stale = false;
+    const { m, own, here, open, top, seen } = this;
+    const { at } = this.globe;
+    let n = 0;
+    for (let k = CORE.n; k < top; k++) if (open[k] && here[k]) n++;
+    const { floats: f, bytes: b } = seen.empties(n);
+    seen.n = n;
+    for (let k = CORE.n, o = 0; k < top; k++) {
+      if (!open[k] || !here[k]) continue;
+      const w = own[k]!;
+      f[o] = at[k * 3]! * EDGE;
+      f[o + 1] = at[k * 3 + 1]! * EDGE;
+      f[o + 2] = at[k * 3 + 2]! * EDGE;
+      f[o + 3] = Math.max(EDGE * 1.02, sizeOf(w));
+      // no two of them lie quite the same
+      f[o + 4] = ((w & 7) - 3.5) * 0.03;
+      f[o + 5] = f[o + 6] = 0;
+      b[o + 7] = Swarm.paint(m[k]!, w & 3);
+      o += 8;
+    }
+  }
+
+  /** What glows in its middle, as long as there is little about it. */
+  private core(mz: number, glow: number): void {
+    const { at } = this.globe;
+    const { a } = this;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const { swells } = this;
+    const paint = (Swarm.paint(this.light, 3) | (Math.floor(glow * 255) << 24)) >>> 0;
+    const { floats: f, bytes: b } = ROWS;
+    for (let k = 0; k < CORE.n; k++) {
+      if (!this.open[k]) continue;
+      const x = at[k * 3]! * EDGE * swells;
+      const y = at[k * 3 + 1]! * EDGE * swells;
+      const o = ROWS.n++ * 8;
+      f[o] = this.x + x * c - y * s;
+      f[o + 1] = this.y + x * s + y * c;
+      f[o + 2] = mz + at[k * 3 + 2]! * EDGE * swells;
+      f[o + 3] = CORE.size;
+      f[o + 4] = a;
+      f[o + 5] = f[o + 6] = 0;
+      b[o + 7] = paint;
+    }
+  }
+
+  /** All that has come down on it: `thin`: how much of their size they are, or one would not see what is
+   * behind. */
+  private ball(mz: number, thin: number): void {
+    const { x: mx, y: my, a, swells, seen } = this;
+    const c = Math.cos(a) * swells;
+    const s = Math.sin(a) * swells;
+    // its cubes swell with it, or one would see through between them
+    const wide = thin * swells;
+    const { floats: from, bytes: raw } = seen;
+    const { floats: f, bytes: b } = ROWS;
+    const end = seen.n * 8;
+    for (let i = 0, o = ROWS.n * 8; i < end; i += 8, o += 8) {
+      const x = from[i]!;
+      const y = from[i + 1]!;
+      f[o] = mx + x * c - y * s;
+      f[o + 1] = my + x * s + y * c;
+      f[o + 2] = mz + from[i + 2]! * swells;
+      f[o + 3] = from[i + 3]! * wide;
+      f[o + 4] = a + from[i + 4]!;
+      f[o + 5] = f[o + 6] = 0;
+      b[o + 7] = raw[i + 7]!;
+    }
+    ROWS.n += seen.n;
   }
 
   /** How far it is out of the way between an eye and what that is to see, 0 to 1. */
@@ -427,87 +516,125 @@ export class Planet implements Prey {
     return smooth((off - SEEN.from) / SEEN.over);
   }
 
-  /** How high over its middle what goes round it is, that way from it, for each block it is off. */
-  private tilts(b: number): number {
-    return Math.cos(b - (this.home.x < 0 ? 0 : Math.PI) - SLANT.aside) * -SLANT.much;
+  /** How high over its middle what goes round it is: so much for each block it is off along the pitch,
+   * and so much for each across. */
+  private get tilts(): readonly [number, number] {
+    const low = (this.home.x < 0 ? 0 : Math.PI) + SLANT.aside;
+    return [Math.cos(low) * -SLANT.much, Math.sin(low) * -SLANT.much];
   }
 
   /** Those on their way: up, round it, and down on to their place. */
-  private arrives(put: Put, mz: number): void {
+  private arrives(mz: number): void {
     const { coming, game } = this;
     const { at } = this.globe;
     const { time } = game;
+    const { x: mx, y: my } = this;
     const way = this.k ? -1 : 1;
     const out = this.r + COMES.out;
+    const [tx, ty] = this.tilts;
+    const { floats: f, bytes: b } = ROWS;
     for (let i = this.first; i < coming.length; i++) {
-      if (!this.waits(coming[i]!)) continue;
-      const { k, since } = coming[i]!;
+      const it = coming[i]!;
+      if (!this.waits(it)) continue;
+      const { k } = it;
       const own = this.own[k]!;
-      const u = Math.min(1, (time - since) / COMES.takes);
-      const fx = this.from[k * 3]!;
-      const fy = this.from[k * 3 + 1]!;
-      const fz = this.from[k * 3 + 2]!;
-      const sx = at[k * 3]! * EDGE;
-      const sy = at[k * 3 + 1]! * EDGE;
-      const sz = at[k * 3 + 2]! * EDGE;
-      const starts = Math.atan2(fy, fx);
-      // where its place will have got to by then
-      const ends = Math.atan2(sy, sx) + (since + COMES.takes) * HANGS.turns * way;
-      let round = ((ends - starts) * way) % TAU;
-      while (round < COMES.least) round += TAU;
-      const b = starts + round * way * u * (2 - u);
+      const u = Math.min(1, (time - it.since) / COMES.takes);
+      const on = it.starts + it.round * way * u * (2 - u);
+      const c = Math.cos(on);
+      const s = Math.sin(on);
       const far = out + ((own % 7) - 3) * 2.4;
-      const up = smooth(u / 0.42);
-      const down = smooth((u - 0.52) / 0.48);
-      const wide = mix(mix(Math.hypot(fx, fy), far, up), Math.hypot(sx, sy), down);
-      const z = mix(mix(fz, this.tilts(b) * far, up), sz, down);
-      const x = this.x + Math.cos(b) * wide;
-      const y = this.y + Math.sin(b) * wide;
-      put(x, y, mz + z, sizeOf(own), own + time * 6, own + time * 5, this.m[k]!, 0, own & 3);
+      // (each is a smooth step, from 0 to 1)
+      const p = Math.min(1, u / 0.42);
+      const up = p * p * (3 - 2 * p);
+      const q = Math.max(0, (u - 0.52) / 0.48);
+      const down = q * q * (3 - 2 * q);
+      let wide = it.from + (far - it.from) * up;
+      wide += (it.to - wide) * down;
+      const fz = this.from[k * 3 + 2]!;
+      let z = fz + ((c * tx + s * ty) * far - fz) * up;
+      z += (at[k * 3 + 2]! * EDGE - z) * down;
+      const o = ROWS.n++ * 8;
+      f[o] = mx + c * wide;
+      f[o + 1] = my + s * wide;
+      f[o + 2] = mz + z;
+      f[o + 3] = sizeOf(own);
+      f[o + 4] = own + time * 6;
+      f[o + 5] = own + time * 5;
+      f[o + 6] = 0;
+      b[o + 7] = Swarm.paint(this.m[k]!, own & 3);
     }
   }
 
   /** What goes round it for good. */
-  private belt(put: Put, mz: number): void {
+  private belt(mz: number): void {
     const { time } = this.game;
+    const { x: mx, y: my, m, top } = this;
     const n = Math.min(BELT.most, Math.floor(Math.sqrt(this.n) * BELT.each));
     const way = this.k ? -1 : 1;
     const out = this.r * BELT.out + BELT.more;
+    const [tx, ty] = this.tilts;
+    for (let p = 0; p < BELT.paces; p++) {
+      const on = time * BELT.turns * way * (1.1 - ((p + 0.5) / BELT.paces) * 0.2);
+      PACES[p * 2] = Math.cos(on);
+      PACES[p * 2 + 1] = Math.sin(on);
+    }
+    const { floats: f, bytes: b } = ROWS;
     for (let i = 0; i < n; i++) {
-      const p = BELTED[i * 3]!;
-      const q = BELTED[i * 3 + 1]!;
-      const w = BELTED[i * 3 + 2]!;
+      const p = BELTED[i * 5]!;
+      const w = BELTED[i * 5 + 2]!;
       const far = out + (p - 0.5) * 2 * BELT.wide;
-      const b = i * 2.39996 + time * BELT.turns * way * (1.1 - p * 0.2);
-      const z = mz + this.tilts(b) * far + (q - 0.5) * 2 * BELT.high;
+      // where it began, and as far on as its pace has had it since
+      const pace = Math.floor(p * BELT.paces) * 2;
+      const [bc, bs, pc, ps] = [
+        BELTED[i * 5 + 3]!,
+        BELTED[i * 5 + 4]!,
+        PACES[pace]!,
+        PACES[pace + 1]!,
+      ];
+      const x = (bc * pc - bs * ps) * far;
+      const y = (bs * pc + bc * ps) * far;
       const lit = i % BELT.stones > 0;
-      const m = lit ? this.light : this.m[Math.floor(w * this.top)]! || M.stone;
-      const x = this.x + Math.cos(b) * far;
-      const y = this.y + Math.sin(b) * far;
-      const size = lit ? 2.4 + w * 1.4 : 2 + sq(w) * 4;
-      put(x, y, z, size, i + time * 2, i + time * 1.7, m, lit ? 0.6 : 0, i & 3);
+      const o = ROWS.n++ * 8;
+      f[o] = mx + x;
+      f[o + 1] = my + y;
+      f[o + 2] = mz + x * tx + y * ty + (BELTED[i * 5 + 1]! - 0.5) * 2 * BELT.high;
+      f[o + 3] = lit ? 2.4 + w * 1.4 : 2 + sq(w) * 4;
+      f[o + 4] = i + time * 2;
+      f[o + 5] = i + time * 1.7;
+      f[o + 6] = 0;
+      b[o + 7] = lit
+        ? (Swarm.paint(this.light, i & 3) | GLOWS) >>> 0
+        : Swarm.paint(m[Math.floor(w * top)]! || M.stone, i & 3);
     }
   }
 }
 
-/** Three dice for each that goes round it. */
-const BELTED = Float64Array.from({ length: BELT.most * 3 }, (_, i) =>
-  dice(Math.floor(i / 3), (i % 3) + 1, 7),
-);
+/** What one of them is to be drawn as, laid down here one after another: both write into the same. */
+const ROWS = new List();
+/** How far round each pace has come, the cosine and the sine of it. */
+const PACES = new Float64Array(BELT.paces * 2);
+/** So much the lights that go round it shine, as it stands in a colour. */
+const GLOWS = Math.floor(0.6 * 255) << 24;
 
-type Put = (
-  x: number,
-  y: number,
-  z: number,
-  size: number,
-  turn: number,
-  tip: number,
-  m: number,
-  glow: number,
-  tone: number,
-) => void;
+/** What is near to the eye is smaller, down to nothing. */
+function shrinks({ n, floats: f }: List, [ex, ey, ez]: Vec3): void {
+  for (let o = 0; o < n * 8; o += 8) {
+    const x = f[o]! - ex;
+    const y = f[o + 1]! - ey;
+    const z = f[o + 2]! - ez;
+    const far = Math.sqrt(x * x + y * y + z * z);
+    const big = f[o + 3]! * Math.min(1, (far - SEEN.near) / SEEN.more);
+    f[o + 3] = big > 0.3 ? big : 0;
+  }
+}
 
-const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
+/** Three dice for each that goes round it, and where on its way it begins: the cosine and the sine. */
+const BELTED = Float64Array.from({ length: BELT.most * 5 }, (_, i) => {
+  const [k, what] = [Math.floor(i / 5), i % 5];
+  if (what < 3) return dice(k, what + 1, 7);
+  return what === 3 ? Math.cos(k * 2.39996) : Math.sin(k * 2.39996);
+});
+
 const smooth = (k: number): number => {
   const t = Math.max(0, Math.min(1, k));
   return t * t * (3 - 2 * t);

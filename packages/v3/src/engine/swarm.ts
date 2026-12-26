@@ -40,10 +40,17 @@ const glows = Float32Array.from({ length: MATERIALS + 1 }, (_, m) =>
 export const SEEN = Uint8Array.of(0, 2, 4, 3, 0, 4, 0, 3, 5, 1, 0, 5, 0, 1, 6, 2, 0, 6);
 
 /** Some of them, as the chip gets them. */
-class List {
+export class List {
   n = 0;
   floats = new Float32Array(SIZE * 512);
   bytes = new Uint32Array(this.floats.buffer);
+
+  /** None at first, and room for so many. */
+  empties(room: number): this {
+    this.n = 0;
+    while (this.floats.length < room * SIZE) this.grow();
+    return this;
+  }
 
   grow(): void {
     const more = new Float32Array(this.floats.length * 2);
@@ -138,6 +145,30 @@ export class Swarm {
     f[o + 5] = tip;
     f[o + 6] = more;
     l.bytes[o + 7] = paint;
+  }
+
+  /** All of a list of them but what has no size, each as `put` lays it down: eight numbers one after
+   * another. That is for whoever has hundreds. A number with a fraction that is handed over by itself is
+   * a thing of its own to a browser, and has to be cleared up: two planets made seven megabytes of those
+   * a second. */
+  takes(list: List): void {
+    const { floats: from, bytes: raw } = list;
+    const end = list.n * SIZE;
+    for (let i = 0; i < end; i += SIZE) {
+      if (!from[i + 3]) continue;
+      const l = from[i + 2]! > HIGH || raw[i + 7]! >>> 24 > BURNS ? this.bare : this.casts;
+      const o = l.n++ * SIZE;
+      if (o === l.floats.length) l.grow();
+      const to = l.bytes;
+      to[o] = raw[i]!;
+      to[o + 1] = raw[i + 1]!;
+      to[o + 2] = raw[i + 2]!;
+      to[o + 3] = raw[i + 3]!;
+      to[o + 4] = raw[i + 4]!;
+      to[o + 5] = raw[i + 5]!;
+      to[o + 6] = raw[i + 6]!;
+      to[o + 7] = raw[i + 7]!;
+    }
   }
 
   /** How many there are. */

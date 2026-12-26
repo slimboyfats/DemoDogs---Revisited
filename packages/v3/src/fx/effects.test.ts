@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { M } from '../engine/materials';
-import type { Swarm } from '../engine/swarm';
+import { List } from '../engine/swarm';
 import { burns } from './arsenal';
 import type { Loose } from './cubes';
 import { Effects } from './effects';
@@ -50,13 +50,19 @@ test('a missile leaves a line in the colour of whoever let it go, and shuts nobo
 });
 
 test('one in six of what a magnet pulls says whose it is, but nothing right before the eye does', () => {
+  const all = {
+    vx: new Float32Array(240).fill(400),
+    vy: new Float32Array(240),
+    vz: new Float32Array(240),
+    own: Uint8Array.from({ length: 240 }, (_, i) => i),
+  };
   const lines = (far: number): number => {
-    let n = 0;
-    const add = (...a: number[]): void => void (a[6] === M.orange && n++);
-    const cubes = { add } as unknown as Swarm;
-    for (let own = 0; own < 240; own++)
-      pulled(cubes, 0, 0, 20, 400, 0, 0, 5, M.white, own, M.orange, far);
-    return n;
+    const to = new List().empties(480);
+    for (let i = 0; i < 240; i++) {
+      to.n++;
+      pulled(to, all, i, M.orange, far);
+    }
+    return to.n - 240;
   };
   expect(lines(400)).toBe(40);
   expect(lines(100)).toBe(0);

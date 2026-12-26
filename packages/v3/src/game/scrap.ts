@@ -1,6 +1,7 @@
 import { cube, pow, sq } from '../engine/exact';
 import type { Vec3 } from '../engine/math';
 import type { Camera, Renderer } from '../engine/renderer';
+import { List, Swarm } from '../engine/swarm';
 import { pulled } from '../fx/pulls';
 import type { Arena, Home } from '../world/pitch';
 import { EARTH, type Air } from '../world/air';
@@ -79,9 +80,9 @@ export class Scrap {
   readonly x = new Float32Array(MOST);
   readonly y = new Float32Array(MOST);
   readonly z = new Float32Array(MOST);
-  private readonly vx = new Float32Array(MOST);
-  private readonly vy = new Float32Array(MOST);
-  private readonly vz = new Float32Array(MOST);
+  readonly vx = new Float32Array(MOST);
+  readonly vy = new Float32Array(MOST);
+  readonly vz = new Float32Array(MOST);
   /** What it is made of, and a number of its own: how it lies and how light it is. */
   readonly m = new Uint8Array(MOST);
   readonly own = new Uint8Array(MOST);
@@ -257,13 +258,21 @@ export class Scrap {
     const told = this.along(s, vx, vy);
     const each = cube(s.model.scale);
     const per = this.per(s);
+    let { due } = s;
     for (let i = 0; i < cells.length; i++) {
       const m = cells[i]!;
       if (!m) continue;
       // where it was only matters to one that is worth a cube
-      if (s.due + each < per) s.due += each;
-      else told(...s.place(i), m);
+      if (due + each < per) {
+        due += each;
+        continue;
+      }
+      s.due = due;
+      const at = s.place(i);
+      told(at[0], at[1], at[2], m);
+      ({ due } = s);
     }
+    s.due = due;
   }
 
   /** One flies off that way, as high as it does in this world. */
@@ -962,35 +971,50 @@ export class Scrap {
 
   draw(r: Renderer, { at, heading = 0, away, tilt }: Camera): void {
     const { time, bout, vehicles } = this.game;
-    const hues = vehicles.map((v) => bout?.colour(v) ?? 0);
-    const { cubes } = r;
+    HUES.length = 0;
+    for (const v of vehicles) HUES.push(bout?.colour(v) ?? 0);
+    const ex = at[0];
+    const ey = at[1];
     const fx = Math.sin(heading);
     const fy = Math.cos(heading);
     // what is behind the eye need not be sent
     const back = -away * Math.cos(tilt) - 12;
-    for (let i = 0; i < MOST; i++) {
-      const is = this.is[i]!;
+    // (one of those that are pulled may have a line behind it)
+    const { floats: f, bytes: b } = ROWS.empties(this.n * 2);
+    const { x: xs, y: ys, z: zs, is: does, own: owns, m, since, by } = this;
+    let left = this.n;
+    for (let i = 0; i < MOST && left; i++) {
+      const is = does[i]!;
       if (is === Is.Gone) continue;
-      const x = this.x[i]!;
-      const y = this.y[i]!;
-      const far = (x - at[0]) * fx + (y - at[1]) * fy - back;
+      left--;
+      const x = xs[i]!;
+      const y = ys[i]!;
+      const far = (x - ex) * fx + (y - ey) * fy - back;
       if (far < 0) continue;
-      const own = this.own[i]!;
-      if (is === Is.Pulled) {
-        const [m, hue] = [this.m[i]!, hues[this.by[i]!]!];
-        const [vx, vy, vz] = [this.vx[i]!, this.vy[i]!, this.vz[i]!];
-        pulled(cubes, x, y, this.z[i]!, vx, vy, vz, sizeOf(own), m, own, hue, far);
-        continue;
-      }
+      const own = owns[i]!;
       const lies = is === Is.Lying;
-      const turn = lies ? (own - 128) * 0.0022 : own + time * (3 + (own & 3));
-      const tip = lies ? 0 : own + time * (4 + ((own >> 2) & 3));
-      const stays = lies ? this.since[i]! + STAYS.for - time : STAYS.fades;
-      const big = sizeOf(own) * Math.max(0.1, Math.min(1, stays / STAYS.fades));
-      cubes.add(x, y, this.z[i]!, big, turn, tip, this.m[i]!, 0, own & 3);
+      const o = ROWS.n++ * 8;
+      f[o] = x;
+      f[o + 1] = y;
+      f[o + 2] = zs[i]!;
+      f[o + 4] = lies ? (own - 128) * 0.0022 : own + time * (3 + (own & 3));
+      f[o + 5] = lies ? 0 : own + time * (4 + ((own >> 2) & 3));
+      f[o + 6] = 0;
+      b[o + 7] = Swarm.paint(m[i]!, own & 3);
+      const size = sizeOf(own);
+      if (lies) {
+        const stays = (since[i]! + STAYS.for - time) / STAYS.fades;
+        f[o + 3] = size * Math.max(0.1, Math.min(1, stays));
+      } else f[o + 3] = size;
+      if (is === Is.Pulled) pulled(ROWS, this, i, HUES[by[i]!]!, far);
     }
+    r.cubes.takes(ROWS);
   }
 }
+
+/** What they are to be drawn as, laid down here one after another, and the colour of each vehicle. */
+const ROWS = new List();
+const HUES: number[] = [];
 
 const REACH = sq(OWED.reach);
 
