@@ -452,7 +452,7 @@ export class Game {
   readonly starts = new Starts(this);
   private readonly owners = new WeakMap<Solid, Vehicle>();
   /** What everyone wears, and what the one here has done in this round to win more of it. */
-  readonly finery = new Finery(this);
+  readonly finery: Finery;
   /** What is whose, for all to see. */
   readonly sides = new Sides(this);
   readonly deeds = new Deeds();
@@ -505,6 +505,7 @@ export class Game {
     /** Whether they are lined up there and then: not if there is something else to be set before. */
     lines = true,
   ) {
+    this.finery = new Finery(this);
     this.fx = new Effects((x, y) => this.world.height(x, y));
     this.fx.dusts = worldOf(world.name).dust ?? PALE;
     this.shows = new Shows(this.fx, (x, y) => this.noise('burst', x, y, 0.3));

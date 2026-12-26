@@ -626,8 +626,10 @@ async function play(open: Site): Promise<void> {
     opening = null;
     game.drop = DROP;
     void dressing.readies(game.mark.make);
-    early?.ends();
+    // (what was tapped is done now, and not kept for later once more)
+    const was = early;
     early = null;
+    was?.ends();
   };
   /** On the way from one screen to another blocks fly by. */
   const wipe = new Wipe((comes) => sound?.tap(comes ? 'comes' : 'leaves'));
