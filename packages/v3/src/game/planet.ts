@@ -473,7 +473,7 @@ export class Planet implements Prey {
     const c = Math.cos(a);
     const s = Math.sin(a);
     const { swells } = this;
-    const paint = (Swarm.paint(this.light, 3) | (Math.floor(glow * 255) << 24)) >>> 0;
+    const paint = Swarm.lit(Swarm.paint(this.light, 3), Math.floor(glow * 255));
     const { floats: f, bytes: b } = ROWS;
     for (let k = 0; k < CORE.n; k++) {
       if (!this.open[k]) continue;
@@ -616,7 +616,7 @@ export class Planet implements Prey {
       f[o + 5] = i + time * 1.7;
       f[o + 6] = 0;
       b[o + 7] = lit
-        ? (Swarm.paint(this.light, i & 3) | GLOWS) >>> 0
+        ? Swarm.lit(Swarm.paint(this.light, i & 3), GLOWS)
         : Swarm.paint(tinted(dye, m[Math.floor(w * top)]! || M.stone), i & 3);
     }
   }
@@ -626,8 +626,8 @@ export class Planet implements Prey {
 const ROWS = new List();
 /** How far round each pace has come, the cosine and the sine of it. */
 const PACES = new Float64Array(BELT.paces * 2);
-/** So much the lights that go round it shine, as it stands in a colour. */
-const GLOWS = Math.floor(0.6 * 255) << 24;
+/** So much the lights that go round it shine, of 255. */
+const GLOWS = Math.floor(0.6 * 255);
 
 /** What is near to the eye is smaller, down to nothing. */
 function shrinks({ n, floats: f }: List, [ex, ey, ez]: Vec3): void {
