@@ -70,6 +70,20 @@ describe('what each of three rivals is there for', () => {
     expect(rests('thief')).toBeLessThan(even * 0.8);
   });
 
+  it('has the thief wait while something great is on for all of them, but not while the domes are down', () => {
+    const { game } = alone();
+    const { jobs, twists } = game.bout!;
+    const thief = game.vehicles.findIndex((v) => jobs.of(v) === 'thief');
+    const keen = (): number => jobs.likes(thief, 'planet', 0, 0);
+    const free = keen();
+    twists.on = 'boost';
+    expect(keen()).toBeLessThan(free / 5);
+    twists.on = 'raid';
+    expect(keen()).toBe(free);
+    twists.on = null;
+    expect(keen()).toBe(free);
+  });
+
   it('leaves one of two mates with whoever drives, and the other one at home', () => {
     const { game } = alone();
     const { me } = game;

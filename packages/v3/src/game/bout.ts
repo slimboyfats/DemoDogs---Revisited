@@ -17,7 +17,7 @@ import { Evens } from './evens';
 import { Fetcher } from './fetcher';
 import { Finish } from './finish';
 import type { Game } from './game';
-import { Leashes } from './leash';
+import { Leashes, LINES } from './leash';
 import { FULL, Load } from './load';
 import { Lure } from './lures';
 import type { Mind } from './minds';
@@ -570,7 +570,8 @@ export class Bout {
     this.sums.add('got', 1, back ? 'back' : stolen ? 'stolen' : raided ? 'raided' : null);
     game.did(v, 'got');
     if (stolen || raided) game.did(v, 'stolen');
-    if (game.time < this.clicked + CLICKS) return;
+    // (what a mate sends comes all the while: one sees that, and hears what one gets oneself)
+    if (from === LINES || game.time < this.clicked + CLICKS) return;
     this.clicked = game.time;
     // the longer it goes on, the higher
     const high = Math.min(1, this.sums.now('got') / STREAK);

@@ -4,6 +4,7 @@ import { Evens } from './evens';
 import type { Game } from './game';
 import { EVERYTHING } from './unpacks';
 import type { Vehicle } from './vehicle';
+import type { World } from '../world/worlds';
 
 /** A round that stands like this: how many cubes each side has, or each one if they are on their
  * own; the first of them is driven, or so many. */
@@ -11,13 +12,21 @@ function stands(
   has: readonly number[],
   teams: boolean,
   many = 1,
+  rivals: World['rivals'] = {},
 ): { evens: Evens; all: Vehicle[] } {
   const each = teams ? [0, 0, 0, 0, 1, 1, 1, 1] : has.map((_, i) => i);
   const all = each.map(
     (team, i) => ({ team, driven: i < many, alive: true, x: 0, y: 0 }) as Vehicle,
   );
   const people = all.slice(0, many);
-  const game = { time: 1, vehicles: all, people, skill: 1, box: EVERYTHING } as unknown as Game;
+  const game = {
+    time: 1,
+    vehicles: all,
+    people,
+    skill: 1,
+    box: EVERYTHING,
+    world: { rivals },
+  } as unknown as Game;
   const bout = {
     teams,
     rules: teams ? 'teams' : 'solo',
@@ -58,6 +67,32 @@ describe('in teams', () => {
     const { evens, all } = stands([3000, 200], true);
     expect(all.slice(1).map((v) => evens.hunts(v))).toEqual(Array(7).fill(1));
     expect(evens.hunts(all[0]!)).toBeGreaterThan(1.3);
+  });
+
+  it('those against people find the more the further they are behind, and nobody else does', () => {
+    const finds = (us: number, them: number): number[] => {
+      const { evens, all } = stands([us, them], true);
+      expect(all.slice(0, 4).map((v) => evens.finds(v))).toEqual(Array(4).fill(1));
+      return all.slice(4).map((v) => evens.finds(v));
+    };
+    const [behind, even, ahead] = [finds(3000, 500), finds(800, 800), finds(500, 3000)];
+    expect(Math.min(...behind)).toBeGreaterThan(Math.max(...even));
+    expect(Math.min(...even)).toBeGreaterThan(Math.max(...ahead));
+    // and with people on both sides it is nobody
+    const { evens, all } = stands([3000, 500], true, 5);
+    expect(all.map((v) => evens.finds(v))).toEqual(Array(8).fill(1));
+  });
+
+  it('an arena may have rivals who are slower, or who find more, and it is nobody else', () => {
+    const look = (rivals: World['rivals']): { pace: number[]; finds: number[] } => {
+      const { evens, all } = stands([800, 800], true, 1, rivals);
+      return { pace: all.map((v) => evens.pace(v)), finds: all.map((v) => evens.finds(v)) };
+    };
+    const [as, other] = [look({}), look({ pace: 0.9, finds: 1.5 })];
+    for (let i = 0; i < 8; i++) {
+      expect(other.pace[i]).toBeCloseTo(as.pace[i]! * (i < 4 ? 1 : 0.9));
+      expect(other.finds[i]).toBeCloseTo(as.finds[i]! * (i < 4 ? 1 : 1.5));
+    }
   });
 
   it('the more friends are on a side, the less a blow costs them as long as it is not ahead', () => {
