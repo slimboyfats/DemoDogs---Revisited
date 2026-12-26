@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ROUGHLY } from './digits';
+import { DOME_FS, DOME_VS } from './domes';
 import { ABOUT_VS, CALM_FS, lensFS } from './lens';
 import { MOTES_FS } from './motes';
 import { COAT_FS, coatVS, groundFS, groundVS } from './painter';
@@ -59,6 +60,7 @@ describe('what the shaders ask of a chip', () => {
       PUFF_FS,
       MOTES_FS,
       SKY_FS,
+      DOME_FS,
       lensFS('flies'),
     ])
       expect(
@@ -99,6 +101,7 @@ describe('what the shaders ask of a chip', () => {
       above: [S.ABOVE_VS, S.ABOVE_FS],
       sown: [SOWN_VS, SOWN_FS],
       blades: [BLADES_VS, BLADES_FS],
+      dome: [DOME_VS, DOME_FS],
     };
     for (const [program, [vs, fs]] of Object.entries(pairs)) {
       const [one, other] = [told(vs!), told(fs!)];
@@ -118,6 +121,7 @@ describe('what the shaders ask of a chip', () => {
       print: S.PRINT_VS,
       water: WATER_VS,
       coat: coatVS(8),
+      dome: DOME_VS,
     };
     for (const [name, vs] of Object.entries(all)) {
       const out = [

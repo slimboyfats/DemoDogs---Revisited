@@ -1005,6 +1005,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   that hole is enough to bring it down: the rules let it stand for .4 s yet, and by then one is long past. It is looks alone (`chance`, never `roll`): what there is to get, and
   when, goes by the rules, and a round is the same with and without. Crumbs, panes and ice are few and big (`CRUMBS`, `PANES`): small ones are grit. Judge it by films from
   where one sits, each .05 s: one's own vehicle in sight all the way, nothing big before the eye, and all of it gone within two seconds.
+- **The domes of V3's arenas are clear glass, and what is in them stands out before their far side** (engine/domes.ts, its numbers at the top). Of the side before the eye there is next to nothing; the far
+  side is darker, in its own colour; only edges past which one sees are drawn, and they are white. From far off its colour is stronger and its edges are weaker (`AFAR`), as it is what one finds one's way by. Each
+  block has one colour all over, worked out for its corners: a dome that fills the picture is paid for by the point. No light lies about a planet: from inside that was a mist over one's own car for as long as one
+  was home. Judge a change in all five arenas, by day and by evening, from 420, 800 and 2,600 blocks and coming home: `globes.mjs`, `homing.mjs`, `domecost.mjs`, `globeshim.mjs` (`tools/w/domes` of the shared folder).
 - **No GitHub Actions.** Checks run locally (`pnpm verify`); deploys run by hand.
 - **Determinism:** sim and content never use `Math.random`, `Date`, `performance`, timers or the DOM. Randomness
   comes from `world.rng`; scenery uses the venue's own seed. ESLint enforces this.

@@ -4,7 +4,7 @@ import type { Vec3 } from '../engine/math';
 /** The two sides: what they are called, what colour they are on the page, and that of their domes. */
 export const TEAMS = [
   { name: 'BLUE', color: '#2f7df0', dome: [0.06, 0.34, 0.95], trim: [1, 1, 1] },
-  { name: 'ORANGE', color: '#ff8a1c', dome: [1, 0.42, 0], trim: [0.07, 0.05, 0.05] },
+  { name: 'ORANGE', color: '#ff8a1c', dome: [1, 0.42, 0], trim: [1, 0.93, 0.78] },
 ] as const;
 /** How much of a dome is left where it stands before one's own vehicle, and within how many blocks of
  * its wall that begins. */
