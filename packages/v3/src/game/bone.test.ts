@@ -218,6 +218,27 @@ describe('the golden bone', () => {
   });
 });
 
+test('whoever drives is sent after one of the others with it only while they can stop them', () => {
+  lies();
+  const [{ me, game }, f] = [stage, foe()];
+  stage.put(f, 0, 700, 0);
+  goes(0.05, {}, [f]);
+  expect(bone().holder).toBe(f);
+  const home = game.bout!.home(f)!;
+  const way = Math.sign(home.x);
+  const calls = (x: number, y: number): boolean => {
+    stage.put(me, way * x, y, 0);
+    return bone().calls;
+  };
+  // right behind them, or somewhere on their way
+  expect([calls(-300, 700), calls(900, 0)]).toEqual([true, true]);
+  expect(calls(-900, 700)).toBe(false);
+  // as good as home
+  stage.put(f, home.x - way * 500, 0, 0);
+  expect(calls(0, 0)).toBe(false);
+  expect(calls(home.x * way - 700, 0)).toBe(true);
+});
+
 describe('those that nobody drives', () => {
   it('bring it straight home', () => {
     lies();

@@ -101,7 +101,7 @@ describe('who has never played', () => {
       begins(game);
       // (what there was no time to read is told once more, and does not count until then)
       const heard = listens(game, new Coach(game, new Set()), 95);
-      return heard.filter((t) => t.secs > 1.7).map((t) => t.says);
+      return heard.filter((t) => t.secs > 1.5).map((t) => t.says);
     };
     const [few, many] = [most(true), most(false)];
     game.calm = true;
