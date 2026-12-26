@@ -83,8 +83,6 @@ const REACH = SQUARE * 0.71 + 30;
 
 /** So many squares to a side are found by their place in a table. */
 const TABLE = 128;
-/** So many to a side are looked at together, whether any of them is in the picture. */
-const LOT = 4;
 
 const keyOf = (a: number, b: number): number => (a + 2048) * 4096 + b + 2048;
 const square = (v: number): number => Math.floor(v / SQUARE);
@@ -108,8 +106,8 @@ export class Land {
   /** Squares by the last bits of where they are: most questions are about one of a few. */
   private readonly recent: (Square | undefined)[] = new Array<undefined>(1024).fill(undefined);
   private built = 0;
-  /** Which lots of them (`LOT`) are in the picture, for the rows that are drawn just now. */
-  private readonly lots: boolean[] = [];
+  /** From where to where the row of them lies in the picture that is drawn just now. */
+  private readonly row = new Float64Array(2);
   /** Squares nobody has seen yet, built while the builders have nothing else to do. */
   private later: readonly (readonly [number, number])[] = [];
   private sooner = 0;
@@ -601,24 +599,14 @@ export class Land {
 
   /** Draw the squares that a stretch of the world touches, as far as they are in the picture. */
   draw({ x0, y0, x1, y1 }: Area): void {
-    const { r, lots } = this;
+    const { r, row } = this;
     const a0 = square(x0);
-    const b0 = square(y0);
     const a1 = square(x1);
     const b1 = square(y1);
-    const wide = SQUARE * LOT;
-    const reach = REACH + (wide - SQUARE) * Math.SQRT1_2;
-    for (let b = b0; b <= b1; b++) {
-      // a few of them at a time first: most of a big world lies behind the eye
-      if ((b - b0) % LOT === 0)
-        for (let a = a0, k = 0; a <= a1; a += LOT, k++)
-          lots[k] = r.sees(a * SQUARE + wide / 2, b * SQUARE + wide / 2, 0, reach);
-      for (let a = a0; a <= a1; a++) {
-        if (!lots[((a - a0) / LOT) | 0]) {
-          a += LOT - 1;
-          continue;
-        }
-        if (!r.sees((a + 0.5) * SQUARE, (b + 0.5) * SQUARE, 0, REACH)) continue;
+    for (let b = square(y0); b <= b1; b++) {
+      r.across((b + 0.5) * SQUARE, REACH, row);
+      const to = Math.min(a1, Math.floor(row[1]! / SQUARE - 0.5));
+      for (let a = Math.max(a0, Math.ceil(row[0]! / SQUARE - 0.5)); a <= to; a++) {
         const s = this.known(a, b);
         if (s?.h) r.ground(s.h, s.at, a, b);
       }

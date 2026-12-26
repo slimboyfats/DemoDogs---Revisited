@@ -1,4 +1,4 @@
-import { bind, colorTarget, corners, drop, Program, shows, type Target } from './gl';
+import { bind, colorTarget, corners, drop, Program, sets, shows, type Target } from './gl';
 import { lookAt, mul, perspective, type Mat4, type Vec3 } from './math';
 import { HEAD, SHEET_VS } from './shaders';
 
@@ -136,11 +136,11 @@ export class Mirror {
       const at: Vec3 = [eye[0] + way[0], eye[1] + way[1], eye[2] + way[2]];
       gl.bindFramebuffer(gl.FRAMEBUFFER, box.fbo);
       gl.viewport(0, 0, BOX, BOX);
-      gl.enable(gl.DEPTH_TEST);
+      sets(gl, gl.DEPTH_TEST, true);
       gl.depthMask(true);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       draws(mul(lens, lookAt(eye, at, over)), side, BOX);
-      for (const what of [gl.DEPTH_TEST, gl.BLEND, gl.CULL_FACE]) gl.disable(what);
+      for (const what of [gl.DEPTH_TEST, gl.BLEND, gl.CULL_FACE]) sets(gl, what, false);
       bind(gl, units.u_from, box.tex);
       const p = this.lays.use();
       gl.uniformMatrix3fv(p.u('u_side'), false, [...right, ...over, ...way]);

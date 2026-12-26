@@ -1,5 +1,5 @@
 import { sq } from './exact';
-import { corners, type Program } from './gl';
+import { corners, type Program, sets } from './gl';
 
 /** What it is that lies on the ground: rubber off a tyre, the tread of a track, bare earth; and with
  * `grass` added to it, grass that was pressed down by that, or with `ice` ice that it scratched. */
@@ -159,12 +159,11 @@ export class Marks {
   }
 
   /** Lay them over what has been drawn, with their own program at work, that is told which of them are
-   * meant. */
+   * meant; no depth is written meanwhile, and what they are laid over with stays on. */
   draw(gl: WebGL2RenderingContext, p: Program): void {
     const { on } = this;
     if (!this.n || !on) return;
-    gl.enable(gl.BLEND);
-    gl.depthMask(false);
+    sets(gl, gl.BLEND, true);
     gl.colorMask(true, true, true, false);
     corners(gl, on.vao);
     for (const icy of [false, true]) {
@@ -175,8 +174,6 @@ export class Marks {
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.n);
     }
     gl.colorMask(true, true, true, true);
-    gl.depthMask(true);
     gl.blendEquation(gl.FUNC_ADD);
-    gl.disable(gl.BLEND);
   }
 }

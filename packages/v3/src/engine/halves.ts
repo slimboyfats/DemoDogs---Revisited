@@ -5,6 +5,7 @@ import {
   corners,
   drop,
   type Program,
+  sets,
   shows,
   type Target,
   texture,
@@ -201,7 +202,7 @@ export class Halves {
   private works(way: Way, book: boolean): boolean {
     const { gl, unit, programs } = this;
     const { size, halves, color } = TRIED;
-    for (const what of [gl.SCISSOR_TEST, gl.DEPTH_TEST, gl.BLEND]) gl.disable(what);
+    for (const what of [gl.SCISSOR_TEST, gl.DEPTH_TEST, gl.BLEND]) sets(gl, what, false);
     corners(gl, this.empty);
     const from = this.sheet(size, size);
     gl.bindFramebuffer(gl.FRAMEBUFFER, from.fbo);

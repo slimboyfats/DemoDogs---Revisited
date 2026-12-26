@@ -1,6 +1,6 @@
 import { EXACTLY, ROUGHLY } from './digits';
 import { crossed, GIVEN, SHARED, TELLS } from './edges';
-import { colorTarget, corners, drop, Program, shows, type Target } from './gl';
+import { colorTarget, corners, drop, Program, sets, shows, type Target } from './gl';
 import { HEAD, SHEET_VS } from './shaders';
 
 /**
@@ -175,7 +175,7 @@ export class Lens {
     const { gl, place, w, h, wide, high, programs, units, tells } = this;
     if (!place) return;
     const { many, flat, down, up } = place;
-    for (const what of [gl.DEPTH_TEST, gl.BLEND, gl.CULL_FACE]) gl.disable(what);
+    for (const what of [gl.DEPTH_TEST, gl.BLEND, gl.CULL_FACE]) sets(gl, what, false);
     // nobody asks again how far off it all was: a phone need not carry that to its memory
     gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
     if (many) {
@@ -218,8 +218,8 @@ export class Lens {
     const box = through?.n && way !== 'bends' && !all ? boxOf(through, wide, high) : null;
     const ways: readonly Way[] = all ? WAYS : box ? [way, 'bends'] : [way];
     const only = (at: Box | null): void => {
-      if (!at) return gl.disable(gl.SCISSOR_TEST);
-      gl.enable(gl.SCISSOR_TEST);
+      if (!at) return sets(gl, gl.SCISSOR_TEST, false);
+      sets(gl, gl.SCISSOR_TEST, true);
       gl.scissor(...at);
     };
     /** What looks in between the points of the picture has to have its edges smoothed before. */
