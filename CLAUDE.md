@@ -245,7 +245,10 @@ An original top-down combat racer for phones, drawn by a voxel engine: everythin
   12,000 cost what 4,000 did. Fire and smoke (engine/puffs.ts) are still moved by the page, and cost the chip far more.
 - **A V3 world seen from behind the vehicle is seen whole** (`World.arena`; `Still.whole`): the ground near the eye is
   painted as anywhere (`reach`), the rest of it is one picture, a point as broad as four blocks (engine/plain.ts), and
-  one goes over into the other. A thing far off is drawn with bigger blocks (`Distant`, `Renderer.size`), beyond the
+  one goes over into the other. A thing far off is drawn with bigger blocks (`Distant`, `Renderer.size`), but on each of
+  their faces is what the four of its own small ones there have (`meshFiner`), and glass is glass there too: without that
+  signs and windows were smears until one was close, and a greenhouse a blue box ("things dont look good unless im close").
+  So a new thing is looked at from the start line as well, and just before and after it comes near. Beyond the
   world lies land in blocks (engine/afar.ts: none that no eye gets to see, `seenFrom`; mountains are world/ranges.ts) under
   a sky with clouds of blocks (engine/skies.ts), and all of it fades into the haze. Far
   things are lit as near ones are (`thrown` in shaders.ts: what the ground throws back at them), or all changes colour
