@@ -118,7 +118,14 @@ export class Cubes {
     return (this.dice >>> 8) / 0x7fffff;
   }
 
-  add(c: Loose): void {
+  /** In the middle of a round: whether smoke or dust that goes up somewhere is to be there, and how much of
+   * it (`Effects.left`). Fire is none of that. */
+  airs: ((c: Loose) => boolean) | null = null;
+
+  /** Something flies off; `sure`: it is to be there whatever it is of. */
+  add(c: Loose, sure = false): void {
+    const smoky = c.puff !== undefined && c.burnt === undefined && c.m !== M.fire;
+    if (smoky && !sure && this.airs?.(c) === false) return;
     // when it is full some of them make room, whichever
     const full = (most: number): number => Math.floor(this.roll() * most) % most;
     const slow = this.pull < 1 && (c.fall ?? 0) > 0;

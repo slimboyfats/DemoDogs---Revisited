@@ -22,7 +22,7 @@ export function gives(fx: Effects, x: number, y: number, r: number, a: number, m
   for (let i = 0; i < 44 * much; i++) {
     const side = half(fx) * 2;
     const out = 60 + some(fx) * 190;
-    fx.cubes.add({
+    fx.bit({
       x: x - c * r * 0.6 - s * side * r,
       y: y - s * r * 0.6 + c * side * r,
       z: 4 + some(fx) * 30,
@@ -58,7 +58,7 @@ export function comesDown(
     const out = (90 + some(fx) * 210) * Math.sign(side);
     // the top of it comes down the hardest
     const hard = 0.45 + (0.75 * on) / long;
-    fx.cubes.add({
+    fx.bit({
       x: x + c * on - s * side * wide * 0.7,
       y: y + s * on + c * side * wide * 0.7,
       z: 6 + some(fx) * wide,
@@ -78,7 +78,7 @@ export function comesDown(
     const side = i % 2 ? 1 : -1;
     const v = 150 + some(fx) * 240;
     const soft = i % 3 > 0;
-    fx.cubes.add({
+    fx.bit({
       x: x + c * on - s * side * wide * 0.6,
       y: y + s * on + c * side * wide * 0.6,
       z: 5 + some(fx) * 12,
@@ -104,7 +104,7 @@ export function comesUp(fx: Effects, x: number, y: number, r: number): void {
     const [c, s] = [Math.cos(a), Math.sin(a)];
     const soft = i === 2;
     const v = 40 + some(fx) * 120;
-    fx.cubes.add({
+    fx.bit({
       x: x + c * r,
       y: y + s * r,
       z: 2,

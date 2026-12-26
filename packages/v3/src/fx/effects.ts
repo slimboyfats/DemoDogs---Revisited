@@ -99,6 +99,7 @@ export class Effects {
 
   constructor(floor: (x: number, y: number) => number) {
     this.cubes = new Cubes(MOST, floor);
+    this.cubes.airs = (c) => this.left(c, LESS.air);
   }
 
   clear(): void {
@@ -155,23 +156,24 @@ export class Effects {
     return (this.matters?.(x, y) ?? ALL) < ALL;
   }
 
-  /** Some dust or smoke. */
-  private air(c: Loose): void {
-    this.less(c, LESS.air);
+  /** Some dust: single cubes of it (what goes up as a puff is asked about by the cubes themselves). */
+  air(c: Loose): void {
+    if (this.left(c, LESS.air)) this.cubes.add(c, true);
   }
 
-  /** A bit of something that is nobody's. */
-  private bit(c: Loose): void {
-    this.less(c, LESS.bits);
+  /** A bit of something, that nobody can have. */
+  bit(c: Loose): void {
+    if (this.left(c, LESS.bits)) this.cubes.add(c, true);
   }
 
-  private less(c: Loose, { some, life, big }: (typeof LESS)['air' | 'bits']): void {
-    if (this.brief(c.x, c.y)) {
-      if (this.p > some * this.much(c.x, c.y)) return;
-      c.life *= life;
-      c.size *= big;
-    }
-    this.cubes.add(c);
+  /** Whether something that is only for show is to be there at all: smaller and briefer, where there is
+   * something to follow. */
+  private left(c: Loose, { some, life, big }: (typeof LESS)['air' | 'bits']): boolean {
+    if (!this.brief(c.x, c.y)) return true;
+    if (this.p > some * this.much(c.x, c.y)) return false;
+    c.life *= life;
+    c.size *= big;
+    return true;
   }
 
   private get n(): number {
@@ -368,7 +370,8 @@ export class Effects {
         drag: soft ? 2.6 : 0.4,
         ...(soft ? { from: 0.4, puff: 0.9 } : {}),
       };
-      this.less(c, soft ? LESS.air : LESS.bits);
+      if (soft) this.air(c);
+      else this.bit(c);
     }
   }
 

@@ -186,7 +186,7 @@ function flags(x: number, y: number, roll: number, big = 26): number {
   const row = Math.floor(y / big);
   const u = x + dice(row, 5) * big * 2;
   const [a, b] = [((u % (big * 1.6)) + big * 1.6) % (big * 1.6), ((y % big) + big) % big];
-  if (a < 1.3 || b < 1.3) return of(M.rust2, 0.2 + roll * 0.3);
+  if (a < 1.3 || b < 1.3) return of(M.claretDark, 0.4 + roll * 0.3);
   const own = dice(Math.floor(u / (big * 1.6)), row, 6);
   return of(own > 0.7 ? M.sand : M.rust4, 0.2 + ((own * 1.4) % 1) * 0.5 + roll * 0.16);
 }
@@ -206,14 +206,14 @@ function floors(x: number, y: number, roll: number): number {
   const line = y > -30 ? Math.abs(Math.hypot(x - ARC.x, y - ARC.y) - ARC.r) : 99;
   const ring = Math.abs(Math.hypot(x - RING.x, y - RING.y) - RING.r);
   const by = Math.min(line, ring);
-  if (by < 44) return by > 37 ? of(M.rust1, 0.3 + roll * 0.4) : flags(x, y, roll);
+  if (by < 44) return by > 37 ? of(M.claretDark, 0.4 + roll * 0.3) : flags(x, y, roll);
   // the street: trodden earth with ruts in it
   let [u, v] = [x - STREET.x, y - STREET.y];
   const long = STREET.n * STREET.apart * 0.5 + 40;
   if (Math.abs(u) < long && Math.abs(v) < STREET.wide / 2) {
     const rut = Math.min(Math.abs(Math.abs(v) - 22), Math.abs(Math.abs(v) - 52));
     const wob = waves(u / 60, v / 40, 12) * 8;
-    return of(M.desertDark, (rut + wob < 9 ? 0.12 : 0.42) + roll * 0.3);
+    return of(M.saltDark, (rut + wob < 9 ? 0.3 : 0.6) + roll * 0.2);
   }
   // the rails out of the mine
   [u, v] = turned(x - MINE.x, y - MINE.y, MINE.a);
@@ -247,11 +247,11 @@ function turned(x: number, y: number, a: number): readonly [number, number] {
 /** Under the giant one: a sun, as somebody painted it on a rock long ago. */
 function sun(x: number, y: number, mid: number, roll: number): number {
   const tone = 0.3 + roll * 0.36;
-  if (mid > MIDDLE - 6) return of(M.rust1, tone);
+  if (mid > MIDDLE - 6) return of(M.claretDark, tone);
   const turn = (Math.atan2(y, x) / Math.PI + 1) * 9;
   const ray = Math.abs((turn % 1) - 0.5) * 2;
-  if (mid > 92) return (MIDDLE - mid) / 70 > ray ? of(M.rust1, tone) : of(M.rust4, tone);
-  return mid > 84 ? of(M.rust4, tone) : of(M.rustDark, tone);
+  if (mid > 92) return (MIDDLE - mid) / 70 > ray ? of(M.claretDark, tone) : of(M.rust4, tone);
+  return mid > 84 ? of(M.rust4, tone) : of(M.claretDark, tone);
 }
 
 const SUN = new Leans(GULCH_DAY);
@@ -294,8 +294,8 @@ function sandy(x: number, y: number, roll: number, edge: number): number {
   const is = STRATA[((Math.floor(at) % n) + n) % n]!;
   let light = band < pale ? is.pale * (1 - band * 0.32) : is.deep * (1 - (band - pale) * 0.36);
   // a pebble here and there, and its shade
-  if (dice(x >> 2, y >> 2, 36) > 0.9982) return of(M.rust1, 0.5);
-  if (dice((x - 3) >> 2, (y - 2) >> 2, 36) > 0.9982) light *= 0.6;
+  if (dice(x >> 2, y >> 2, 36) > 0.9988) return of(M.claretDark, 0.5);
+  if (dice((x - 3) >> 2, (y - 2) >> 2, 36) > 0.9988) light *= 0.7;
   const fast = Math.sqrt(gx * gx + gy * gy) + 1e-5;
   const since = Math.min(band, band < pale ? band + 1 : band - pale) / fast;
   let up = SUN.hills(x, y, 58, 25, 9) + SUN.hills(x, y, 13, 26, 1);
@@ -364,15 +364,15 @@ export const gulchFloor: Floor = (px, py) => {
     const f = by[k]!;
     // broken stones about a tower's foot, and bare rock where it stands
     const far = Math.hypot(x - f.x, y - f.y) + (waves(x / 7, y / 7, 31) - 0.5) * 22;
-    if (far < FOOT.bare) return of(M.rustDark, 0.3 + roll * 0.4);
+    if (far < FOOT.bare) return of(M.claretDark, 0.5 + roll * 0.3);
     if (far < FOOT.r)
-      return of(dice(x >> 2, y >> 2, 32) > 0.5 ? M.rust1 : M.rust2, 0.2 + roll * 0.5);
+      return of(dice(x >> 2, y >> 2, 32) > 0.3 ? M.claret : M.claretDark, 0.4 + roll * 0.3);
   }
   // what is the same in both halves, turned
   const made = x < 0 ? floors(-x, -y, roll) : floors(x, y, roll);
   if (made) return made;
   const salt = salted(x, y);
-  if (lined(x, y)) return of(salt > 0 ? M.rust1 : M.white, 0.35 + roll * 0.25);
+  if (lined(x, y)) return of(salt > 0 ? M.claretDark : M.white, 0.45 + roll * 0.25);
   if (salt > SALT.shore) return salty(x, y, roll);
   if (salt > 0) return of(M.rust4, 0.34 + (salt / SALT.shore) * 0.3 + roll * 0.16);
   return sandy(x, y, roll, out(x, y));
@@ -382,8 +382,8 @@ export const gulchGround = (): Ground => (x0, y0, p) => {
   const { n, top, shade } = p;
   p.height.fill(LEVEL);
   p.crust.fill(3);
-  p.under.fill(M.rust2);
-  p.deep.fill(M.rust1);
+  p.under.fill(M.claret);
+  p.deep.fill(M.claretDark);
   p.tall.fill(0);
   p.stem = p.root = M.desert;
   for (let j = 0, k = 0; j < n; j++)
