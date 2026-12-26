@@ -11,6 +11,7 @@ import { turn, type Stand } from '../world/course';
 import { airOf } from '../world/worlds';
 import type { Solid } from '../world/solid';
 import { eyeOf } from './chase';
+import { Dawdler } from './dawdles';
 import { Evens } from './evens';
 import { Fetcher } from './fetcher';
 import { Finish } from './finish';
@@ -21,6 +22,7 @@ import { Bone } from './bone';
 import { Pads } from './pads';
 import { finds } from './arms';
 import { LIGHTS, type Planet } from './planet';
+import { Present } from './present';
 import { EDGE, PLANETS, Scrap } from './scrap';
 import { Drops } from './drops';
 import { Below } from './below';
@@ -39,7 +41,7 @@ import { allOf } from './pair';
 import { wonderIn, type Wonder } from './wonder';
 
 /** Seconds a round goes on for. */
-const LASTS: Readonly<Record<Rules, number>> = { teams: 120, solo: 105 };
+export const LASTS: Readonly<Record<Rules, number>> = { teams: 120, solo: 105 };
 /** The last so many seconds are what a round is about: whatever is brought home then counts double. Where
  * there are no homes nothing does: that had whoever drove lose more often, and the lead change no more. */
 const FINALE = { left: 20, times: 2 } as const;
@@ -240,6 +242,8 @@ export class Bout {
   readonly stakes: Stakes;
   /** The one thing everybody is after, unless it is left out (`?bone=none`). */
   readonly bone: Bone | null;
+  /** What brings whoever is new here something new, if this round does (unpacks.ts). */
+  readonly present: Present | null;
   /** How it comes to its end. */
   readonly finish: Finish;
   /** What happens in this round and did not in the last one. */
@@ -304,6 +308,8 @@ export class Bout {
     this.left = lasts;
     this.brief = lasts / LASTS[rules];
     this.bone = game.boned ? new Bone(game, this) : null;
+    const { wraps } = game.box;
+    this.present = wraps ? new Present(game, this, wraps, this.starts(all - 1)) : null;
     this.knocks = arena.homes.map(() => []);
     this.flared = arena.homes.map(() => -9);
     [this.brings, this.gets, this.steals, this.hauls] = [0, 1, 2, 3].map(() =>
@@ -362,7 +368,10 @@ export class Bout {
   }
 
   mind(i: number): Mind {
-    return new Fetcher(this.game, this, i);
+    const { game } = this;
+    const mind = new Fetcher(game, this, i);
+    const first = game.vehicles.findIndex((v) => this.foes(v, game.me));
+    return game.box.prey && i === first ? new Dawdler(game, this, mind) : mind;
   }
 
   /** Whether something is only there to look at, or stands behind the edge, where nobody gets. */
@@ -582,6 +591,7 @@ export class Bout {
     this.great?.step(dt);
     if (tick % 2) this.throws.step(dt * 2);
     if (tick % 2) this.bone?.step(dt * 2);
+    this.present?.step(dt);
     if (this.over) {
       this.after += dt;
       return;
@@ -1259,6 +1269,7 @@ export class Bout {
       this.twists.draw(r);
       this.throws.draw(r);
       this.bone?.draw(r);
+      this.present?.draw(r);
       this.great?.draw(r);
       if (!game.waiting) this.below.draw(r);
     }
@@ -1302,6 +1313,7 @@ export class Bout {
     yield* this.debts.print();
     yield* this.throws.print();
     if (this.bone) yield* this.bone.print();
+    if (this.present) yield* this.present.print();
     for (const v of this.game.vehicles) yield v.load?.n ?? 0;
   }
 }

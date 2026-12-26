@@ -114,7 +114,8 @@ export class Evens {
     if (!this.on) return 0;
     const { rules, teams } = this.bout;
     const people = this.theirs.has(v.team);
-    const less = teams ? (people ? -gives : gives) : people ? 0 : ALONE;
+    const more = gives + this.game.box.gives;
+    const less = teams ? (people ? -more : more) : people ? 0 : ALONE;
     const own = this.game.feud?.lead(v);
     return held(own ?? (((this.ahead[v.team] ?? 0) + less) / FAR[rules]) * this.sharp);
   }

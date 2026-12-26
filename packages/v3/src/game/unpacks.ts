@@ -1,0 +1,55 @@
+/**
+ * The game unpacks itself. Whoever never played it has all of it at once before them otherwise: loose
+ * blocks, two domes, a bone, a trick, weapons, a cannon, and none of it was asked for. So the first round
+ * is about nothing but what all of it is about, smashing and bringing home, and each one after it brings
+ * one new thing, in a present that stands before one's nose (present.ts). Only for whoever plays alone:
+ * friends have to have one and the same round. The rules ask `Game.lacks`, and nothing else is another
+ * game for it.
+ */
+
+/** What there is to a round besides, in the order in which it comes: what one can do nothing without
+ * knowing it, or finds by oneself anyway, comes last. */
+export const NEWS = ['bone', 'trick', 'arms', 'throw', 'change'] as const;
+export type New = (typeof NEWS)[number];
+
+/** What a round is like besides what there is to it. */
+interface Eased {
+  /** How long it goes on, 1 being as long as they do; and how good the others are, beside what is set. */
+  readonly brief: number;
+  readonly rivals: number;
+  /** How many blocks more their side may be ahead before the others mind (`Evens`): more, and it is won by
+   * whoever does nothing for it. */
+  readonly gives: number;
+  /** Whether one of them is there to be smashed (dawdles.ts). */
+  readonly prey: boolean;
+}
+/** The first rounds, one after another. The very first is to be won, and over before one has had enough
+ * of it. */
+const EASY: readonly Eased[] = [
+  { brief: 0.62, rivals: 0.8, gives: 1700, prey: true },
+  { brief: 0.75, rivals: 0.88, gives: 1100, prey: false },
+  { brief: 0.88, rivals: 0.94, gives: 600, prey: false },
+];
+/** And all the others. */
+const USUAL: Eased = { brief: 1, rivals: 1, gives: 0, prey: false };
+
+/** From how many rounds on everything is unpacked: that many it takes, the first one among them. */
+export const UNPACKED = NEWS.length + 1;
+
+/** What somebody has unpacked who has played so many rounds to their end. */
+export interface Unpacked extends Eased {
+  /** What is not there yet, and what is in the present of this round, null: there is none. */
+  readonly lacks: ReadonlySet<New>;
+  readonly wraps: New | null;
+}
+
+export function unpacked(rounds: number): Unpacked {
+  return {
+    lacks: new Set(NEWS.slice(Math.max(0, rounds))),
+    wraps: (rounds < UNPACKED && NEWS[rounds - 1]) || null,
+    ...(EASY[rounds] ?? USUAL),
+  };
+}
+
+/** What there is for whoever has unpacked all of it. */
+export const EVERYTHING: Unpacked = unpacked(UNPACKED);

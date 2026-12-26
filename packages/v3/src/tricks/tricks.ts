@@ -105,7 +105,8 @@ export class Tricks {
 
   /** `?tricks=none` is for whoever plays by themselves: friends have to have one and the same round. */
   get none(): boolean {
-    return !this.game.tricks && !this.game.party;
+    const { game } = this;
+    return (!game.tricks || game.lacks('trick')) && !game.party;
   }
 
   /** What one has for a trick, if its make has one and they are not switched off. */

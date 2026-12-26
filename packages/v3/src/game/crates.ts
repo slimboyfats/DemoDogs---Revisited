@@ -139,6 +139,11 @@ export class Crates {
     this.rows = this.all.length;
   }
 
+  /** There are none in this round. */
+  none(): void {
+    this.all.length = this.rows = 0;
+  }
+
   /** All of them back in their places; in an arena with one after another of these in them. */
   reset(arms?: readonly Arm[]): void {
     if (this.spots) this.hang(this.spots, arms);

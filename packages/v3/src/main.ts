@@ -40,6 +40,7 @@ import { roundOf } from './ui/cups';
 import { $, shows } from './ui/dom';
 import { Dressing } from './ui/dressing';
 import { between, dare, dares } from './ui/feud';
+import { Firsts } from './ui/firsts';
 import { Hud } from './ui/hud';
 import { Ink } from './ui/ink';
 import { keep, kept, whoami, withBones } from './ui/keep';
@@ -289,6 +290,10 @@ async function play(open: Site): Promise<void> {
   if (game.crowd) game.lineUp(ride);
   // `?clear=none`: loose blocks, crumbs and blasts look as they did before
   game.clearer = query.get('clear') !== 'none';
+  // whoever is new here gets one thing after another (game/unpacks.ts)
+  const firsts = new Firsts(set, query);
+  game.unpacks = () => firsts.box;
+  if (firsts.on) game.lineUp(ride);
   // `?feud=none`: nobody has it in for whoever drives here
   if (!still && query.get('feud') !== 'none') game.grudges = new Grudges(set.feuds);
   if (still) {
@@ -959,6 +964,7 @@ async function play(open: Site): Promise<void> {
   /** It is over: the display makes room for how it went, and what was won is kept. */
   const ends = (): void => {
     $('#hud').hidden = $('#gear').hidden = true;
+    if (game.bout) firsts.passes();
     set.fine = Math.round(pace.scale * 100);
     const { mission, bout, world, mark } = game;
     dressing.ends();

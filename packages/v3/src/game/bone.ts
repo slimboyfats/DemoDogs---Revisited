@@ -1,4 +1,5 @@
 import { M } from '../engine/materials';
+import type { Vec3 } from '../engine/math';
 import type { Renderer } from '../engine/renderer';
 import { glints } from '../fx/arena';
 import { quake } from '../fx/cats';
@@ -207,6 +208,16 @@ export class Bone {
     game.noise('prize', game.me.x, game.me.y, 0.8);
     // the first one is told in words: from then on its light, that sound and the arrow say so
     if (!this.told.comes++) game.news.push({ text: 'GOLDEN BONE!', big: true, tone: 'good' });
+  }
+
+  /** Somebody who never saw one has it out of a present (present.ts): it leaps on to them from there. */
+  springs(from: Vec3, v: Vehicle): void {
+    if (this.out) return;
+    [this.x, this.y, this.z] = this.from = [...from];
+    [this.holder, this.pile, this.to, this.age, this.sore] = [null, null, v, 0, 0];
+    this.pays = WORTH.solo;
+    this.told.comes++;
+    this.now('flies');
   }
 
   /** By how many seconds those who drive are too late there, or too early: of each side the one that is the
