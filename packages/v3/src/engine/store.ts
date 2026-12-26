@@ -2,6 +2,7 @@ import { sidesOf, type Sides } from './facing';
 import { bind, corners, texture } from './gl';
 import type { Mat4, Vec3 } from './math';
 import type { Mesh } from './mesher';
+import { LINE, printed } from './prints';
 import { Room } from './room';
 
 /**
@@ -17,8 +18,10 @@ export interface Page {
   readonly quadAt: number;
   readonly faceAt: number;
   readonly quads: Room;
+  /** Lines of faces (engine/prints.ts) where they are printed. */
   readonly faces: Room;
-  /** What lies there is seen from afar alone: so all of that is in one call, or two. */
+  /** What lies there is seen from afar alone: so all of that is in one call, or two. Its faces are printed, and a
+   * program of its own draws it. */
   readonly far: boolean;
 }
 
@@ -88,7 +91,7 @@ export const ROW = 2048;
 /** Rows of a page's two tables. It is the faces that fill it: a square of ground is one rectangle and
  * four thousand of them. Each page more is one call more in every pass, and more yet of what is only far
  * off (engine/sites.ts): so all of an arena's finds room on one, though there are four faces to a block. */
-const PAGE = { quads: 64, faces: 512, far: 1536 } as const;
+export const PAGE = { quads: 64, faces: 512, far: 1536 } as const;
 
 /** So many pages are there from the start: a whole round takes four or five of them, and one in thirty
  * came to a seventh. */
@@ -119,7 +122,9 @@ export class Store {
 
   /** Put a mesh on the graphics chip. Its list of rectangles is made to fit, so it goes there once. */
   upload(mesh: Mesh, passes: number, of = '', far = passes === PASS.far): Handle {
-    const { quadCount: count, faceCount: faces, quads } = mesh;
+    const { quadCount: count, faceCount: faces, quads, faces: list } = far ? printed(mesh) : mesh;
+    const by = far ? LINE : 1;
+    const much = Math.ceil(faces / by) || 1;
     let page: Page | null = null;
     let first = 0;
     let base = 0;
@@ -127,7 +132,7 @@ export class Store {
       if (p.far !== far) continue;
       first = p.quads.take(count || 1);
       if (first < 0) continue;
-      base = p.faces.take(faces || 1);
+      base = p.faces.take(much);
       if (base >= 0) {
         page = p;
         break;
@@ -137,13 +142,15 @@ export class Store {
     if (!page) {
       page = this.page(count, faces, far);
       first = page.quads.take(count || 1);
-      base = page.faces.take(faces || 1);
+      base = page.faces.take(much);
     }
+    base *= by;
     const sides = sidesOf(quads);
     if (count) {
       for (let i = 2; i < count * 4; i += 4) quads[i] = quads[i]! + base;
-      this.write(page.quadAt, page.quadTex, first, quads, true);
-      this.write(page.faceAt, page.faceTex, base, mesh.faces, false);
+      const { RGBA, RGBA_INTEGER } = this.gl;
+      this.write(page.quadAt, page.quadTex, first, quads, RGBA_INTEGER);
+      this.write(page.faceAt, page.faceTex, base, list, far ? RGBA : RGBA_INTEGER);
       // taken back at once, for who hands the same mesh over again
       for (let i = 2; i < count * 4; i += 4) quads[i] = quads[i]! - base;
     }
@@ -173,8 +180,9 @@ export class Store {
 
   /** Forget a mesh: its place goes to the next one. Nothing may draw it after this. */
   release(h: Handle): void {
+    const by = h.page.far ? LINE : 1;
     h.page.quads.give(h.first, h.count || 1);
-    h.page.faces.give(h.base, h.faces || 1);
+    h.page.faces.give(h.base / by, Math.ceil(h.faces / by) || 1);
     if (h.glass) this.release(h.glass);
   }
 
@@ -200,10 +208,12 @@ export class Store {
     const { gl } = this;
     const quadRows = Math.max(PAGE.quads, Math.ceil(count / ROW));
     const faceRows = Math.max(far ? PAGE.far : PAGE.faces, Math.ceil(faces / ROW));
+    // (the program that draws them knows how high it is)
+    if (far && faceRows > PAGE.far) throw new Error(`${faces} faces are too many for one page`);
     const quadTex = texture(gl, gl.NEAREST);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, ROW, quadRows);
-    const faceTex = texture(gl, gl.NEAREST);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8UI, ROW, faceRows);
+    const faceTex = texture(gl, far ? gl.LINEAR : gl.NEAREST);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, far ? gl.RGBA8 : gl.RGBA8UI, ROW, faceRows);
     const id = this.pages.length;
     const at = this.free + id * 2;
     // those that come later share the first two
@@ -211,7 +221,7 @@ export class Store {
     const p = {
       ...{ id, quadTex, faceTex, quadAt, faceAt },
       quads: new Room(quadRows * ROW),
-      faces: new Room(faceRows * ROW),
+      faces: new Room((faceRows * ROW) / (far ? LINE : 1)),
       far,
     };
     this.pages.push(p);
@@ -224,10 +234,10 @@ export class Store {
     tex: WebGLTexture,
     at: number,
     data: Uint32Array | Uint8Array,
-    wide: boolean,
+    format: number,
   ): void {
     const { gl } = this;
-    const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_BYTE;
+    const type = data instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_BYTE;
     bind(gl, unit, tex);
     let from = 0;
     const n = data.length / 4;
@@ -237,7 +247,7 @@ export class Store {
       const whole = x === 0 ? Math.floor((n - from) / ROW) : 0;
       const w = whole ? ROW : Math.min(ROW - x, n - from);
       const h = whole || 1;
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA_INTEGER, type, data, from * 4);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, format, type, data, from * 4);
       from += w * h;
     }
   }

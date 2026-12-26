@@ -599,12 +599,14 @@ export class Batch implements Brush {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDE, rows, gl.RGBA, gl.FLOAT, this.things);
   }
 
-  /** Draw what was picked, with a program that is at work already. */
-  show(p: Program, calls: readonly Call[]): void {
+  /** Draw what was picked, with a program that is at work already; `far`: only that out of the pages of what is
+   * seen from afar alone, or only the rest. */
+  show(p: Program, calls: readonly Call[], far?: boolean): void {
     if (!calls.length) return;
     const { gl, tally } = this;
     corners(gl, this.store.corners);
     for (const { page, first, n, long } of calls) {
+      if (far !== undefined && page.far !== far) continue;
       const { quadAt, faceAt, quadTex, faceTex } = page;
       shows(gl, quadAt, quadTex);
       shows(gl, faceAt, faceTex);
