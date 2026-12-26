@@ -284,7 +284,13 @@ test('whoever knows all the rest is told of it once they could do it, until they
   me.boost = 0.2;
   expect(says()).toBe('');
   me.boost = 1;
+  // that is so of a sudden once there are cans up in the air right ahead, or late in the round
+  expect(says()).toBe('');
+  const foot = game.bout!.cans.rows.find((r) => r.high)!.cans[0]!;
+  const { x, y } = me;
+  stage.put(me, foot.x - 300, foot.y, 0, 300);
   expect(says()).toBe('JUMP, then hold BOOST: your blocks become a road');
+  stage.put(me, x, y, 0, 300);
   for (let i = 0; i < 40; i++) says();
   says({ jump: true });
   for (let i = 0; i < 20 && !knows.has('road'); i++) says({ boost: true });

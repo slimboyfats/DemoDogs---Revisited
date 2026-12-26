@@ -264,6 +264,8 @@ const LIST = {
   sweetPink: { color: '#ff6fb8', rough: 0.8, grain: 0.05 },
   sweetAqua: { color: '#3fe0d8', rough: 0.8, grain: 0.05 },
   sweetLime: { color: '#b6f03a', rough: 0.8, grain: 0.05 },
+  /** What fills the tank (models/gadgets.ts): yellow in the shade as well. */
+  charge: { color: '#ffd01c', rough: 0.6, glow: 0.15, grain: 0.05 },
   /** The golden bone: it is gold from wherever one looks, so nothing white lies over it as over polished gold, and
    * some of it is light of its own. */
   prize: { color: '#ffcb12', rough: 0.6, metal: 0.1, glow: 0.26, grain: 0.05, groove: 0.6 },
