@@ -113,7 +113,10 @@ export class Smash {
   /** A vehicle drives into something: whether that gave way. */
   through(v: Vehicle, s: Solid, t: Touch): boolean {
     const { hold, bursts, snaps, tough, launches } = s.model.kind;
-    if (launches) return this.bout.great?.rammed(v, t.v, s) ?? false;
+    if (launches) {
+      const { great, stage } = this.bout;
+      return stage.yields(v, launches) && (great?.rammed(v, t.v, s) ?? false);
+    }
     s.by = this.game.who(v);
     if (tough) return this.rams(v, s, t, tough);
     if (hold === 'soft' || (t.v < LEAST && !v.slams)) return false;

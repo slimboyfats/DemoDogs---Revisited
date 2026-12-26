@@ -37,6 +37,8 @@ export interface Mark {
   readonly r: number;
   readonly whose: number;
   readonly does: 'waits' | 'stands' | 'next' | 'loose' | 'gold';
+  /** The map says already where it is, by what it is after. */
+  readonly told?: boolean;
 }
 
 /** Something that goes along with it and that a thumb may mean: where, and how fast it goes. */
