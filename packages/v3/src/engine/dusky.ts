@@ -63,9 +63,8 @@ export class Dusky implements Shades {
     for (let j = 0; j <= rows; j++)
       for (let i = 0; i <= cols; i++) {
         if (!of.dusky((i0 + i + 0.5) * CELL, (j0 + j + 0.5) * CELL)) continue;
-        for (const b of [j - 1, j])
-          for (const a of [i - 1, i])
-            if (a >= 0 && b >= 0 && a < cols && b < rows) cells[a + b * cols] = 1;
+        for (let b = Math.max(0, j - 1); b <= j && b < rows; b++)
+          for (let a = Math.max(0, i - 1); a <= i && a < cols; a++) cells[a + b * cols] = 1;
       }
   }
 

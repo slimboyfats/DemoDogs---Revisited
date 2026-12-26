@@ -26,6 +26,9 @@ const GOLDEN = 1.35;
 const CHIP = { gap: 5, side: 6, over: 2, under: 3 } as const;
 /** How high a sign is that stands among the letters. */
 const SIGNS = { horns: 14, bone: 12 } as const;
+/** The crown stands on the box as on a head, its foot in the edge of that: so many times as big as it is
+ * made, and so high then. */
+const CROWNS = { big: 1.7, high: 20.4 } as const;
 const [white, navy, yellow, pink] = [WHITE, NAVY, YELLOW, PINK].map((c) => tint(c)) as [
   number,
   number,
@@ -48,8 +51,8 @@ export function light(color: string): boolean {
  * colour alone: round with a light edge is a friend, and what comes to a point and has a dark edge is
  * none. What more there is to be told is in it: who it is if that is a person, the horns of the one that
  * has it in for whoever plays here, and of one who is no friend what there is to be had. Whoever has the
- * golden bone has that in it, a golden edge and nothing else; and it is pink over somebody who has just
- * had what was one's own.
+ * most has a crown on top of it. Whoever has the golden bone has that in it, a golden edge and nothing
+ * else; and it is pink over somebody who has just had what was one's own.
  */
 export class Tag {
   private readonly color: number;
@@ -79,15 +82,17 @@ export class Tag {
     this.seen = this.tells = false;
   }
 
-  /** Its lower end there on the page, so big; `n`: how many they carry, if that is to be told. */
-  put(x: number, y: number, size: number, n: number, has: Has = null): void {
+  /** Its lower end there on the page, so big; `n`: how many they carry, if that is to be told; `leads`:
+   * whether they have the most of all. */
+  put(x: number, y: number, size: number, n: number, has: Has = null, leads = false): void {
     const { ink, name, friend } = this;
     const { signs } = ink;
     const bone = has === 'bone';
     const color = has === 'mine' ? pink : this.color;
     const big = size * ink.big * (bone ? GOLDEN : 1);
     signs.at(x, y, big);
-    const mark = bone ? ink.bone : this.foe ? ink.horns : null;
+    const sign = bone ? 'bone' : this.foe ? 'horns' : null;
+    const mark = sign && ink[sign];
     if (!mark && !name && !n) {
       if (friend) {
         const { r, edge } = ROUND;
@@ -97,19 +102,20 @@ export class Tag {
       return;
     }
     const { gap, side, over, under } = CHIP;
-    const room = bone ? MARKS.bone : MARKS.horns;
+    const room = sign ? MARKS[sign] : 0;
     const broad = n ? ink.broad(n, 'load') : 0;
-    const wide = [mark ? room : 0, name?.on ?? 0, broad].reduce(
+    const wide = [room, name?.on ?? 0, broad].reduce(
       (all, w) => (w ? all + w + gap : all),
       side * 2 - gap,
     );
     const tall = n ? highOf('load') : name ? highOf('name') : 0;
-    const high = Math.max(tall, mark ? SIGNS[bone ? 'bone' : 'horns'] : 0);
+    const high = Math.max(tall, sign ? SIGNS[sign] : 0);
     const foot = friend ? -ROUND.edge : -POINTED.box;
     const top = foot - under - high;
     const base = top + (high - tall) / 2 + STANDS * tall;
     const all = high + over + under;
-    this.takes(wide / 2 + EDGES.all, over - top + EDGES.all, big);
+    const crown = leads ? CROWNS.high : 0;
+    this.takes(wide / 2 + EDGES.all, over - top + EDGES.all + crown, big);
     if (friend) {
       const [l, t] = [-wide / 2, top - over];
       if (bone) signs.box(l, t, wide, all, all / 2, color, EDGES.line, navy);
@@ -122,6 +128,11 @@ export class Tag {
       if (bone) signs.stamp(ink.about.bone, u, v, navy);
       signs.stamp(mark, u, v, bone ? yellow : this.letters);
       at += room + gap;
+    }
+    if (leads) {
+      const v = top - over - crown / 2;
+      signs.stamp(ink.about.crown, 0, v, navy, CROWNS.big);
+      signs.stamp(ink.crown, 0, v, yellow, CROWNS.big);
     }
     if (name) {
       signs.stamp(name, at, base);

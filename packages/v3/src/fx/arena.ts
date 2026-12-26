@@ -101,7 +101,7 @@ export function touches(
   const n = Math.round(16 * fx.much(x, y));
   for (let i = 0; i < n; i++) {
     const side = i % 2 ? 1 : -1;
-    const on = (i / (n - 1) - 0.5) * 2 * long * 0.8;
+    const on = ((i + 0.5) / n - 0.5) * 2 * long * 0.8;
     const [px, py] = [x + c * on - s * side * wide, y + s * on + c * side * wide];
     if (!well) {
       fx.dust(px, py, z, M.puff, 9);

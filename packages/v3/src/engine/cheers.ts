@@ -22,15 +22,15 @@ export const HOPS = {
  * band behind whatever goes on before it, and never as loud as that. Only those behind a home are all in
  * its colour. Whoever is in a `jersey` is told by their number which of the first it is elsewhere. */
 export const SHIRTS = [
-  M.bench,
+  M.mint,
   M.white,
-  M.bench,
-  M.bench,
+  M.mint,
+  M.mint,
   M.cream,
-  M.bench,
+  M.mint,
   M.white,
-  M.bench,
-  M.bench,
+  M.mint,
+  M.mint,
 ] as const;
 export const HOLDS = [M.benchBlue, M.benchOrange] as const;
 /** So far along an arena from its middle, or further, they sit behind a home: at its ends, and in the

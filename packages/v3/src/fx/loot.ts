@@ -3,8 +3,8 @@ import { M, MATERIALS, materialOf } from '../engine/materials';
 /**
  * What lies about to be had is never taken for what only flies about for show: that is of the colour of
  * what it came off, small and gone at once (`Effects.matters`), while this is big, light and stays, in a few
- * colours nothing else in an arena has. None of them is a blue or an orange, as those say whose something
- * is, and gold is for what is worth a lot (game/scrap.ts).
+ * colours nothing else in an arena has: blue and orange say whose something is, white are the stripes of
+ * the blue ones and what goes up, red is danger, violet a weapon, and gold is worth a lot.
  */
 
 /** What becomes of each sort of stuff once it is loose: of what is light, dark, brown to yellow, red,
@@ -20,11 +20,11 @@ type Sweets = readonly [
 
 /** Which of them stand off the ground there is. */
 export const SWEETS = {
-  lawn: [M.sweetWhite, M.sweetPink, M.sweetCream, M.sweetRed, M.sweetMint, M.sweetAqua],
-  sand: [M.sweetAqua, M.sweetPink, M.sweetPink, M.sweetRed, M.sweetLime, M.sweetAqua],
-  rock: [M.sweetAqua, M.sweetPink, M.sweetPink, M.sweetRed, M.sweetLime, M.sweetAqua],
-  ice: [M.sweetPink, M.sweetRed, M.sweetPink, M.sweetRed, M.sweetLime, M.sweetLime],
-  moon: [M.sweetPink, M.sweetRed, M.sweetPink, M.sweetRed, M.sweetLime, M.sweetAqua],
+  lawn: [M.sweetAqua, M.sweetPink, M.sweetPink, M.sweetPink, M.sweetAqua, M.sweetAqua],
+  sand: [M.sweetAqua, M.sweetPink, M.sweetPink, M.sweetPink, M.sweetLime, M.sweetAqua],
+  rock: [M.sweetAqua, M.sweetPink, M.sweetPink, M.sweetPink, M.sweetLime, M.sweetAqua],
+  ice: [M.sweetPink, M.sweetPink, M.sweetPink, M.sweetPink, M.sweetLime, M.sweetLime],
+  moon: [M.sweetAqua, M.sweetPink, M.sweetPink, M.sweetPink, M.sweetLime, M.sweetAqua],
 } as const satisfies Record<string, Sweets>;
 export type Backdrop = keyof typeof SWEETS;
 

@@ -54,13 +54,13 @@ const LIVERIES: Readonly<Record<Make, Dye>> = {
   puffer: { pink: 'main', pinkDark: 'dark', petalYellow: 'trim', navy: 'dark' },
 };
 
-/** The same for each coat of paint one can win: its pattern is still to be seen, and the gold of the
- * golden one. */
+/** The same for each coat of paint one can win: its pattern is still to be seen, in two tones of the
+ * side's colour, as with much of the trim in it a car is half white; and the gold of the golden one. */
 const COATS: Readonly<Record<Paint, Dye>> = {
-  checkers: { black: 'main', redDark: 'dark', white: 'trim' },
+  checkers: { black: 'dark', redDark: 'dark', white: 'main' },
   galaxy: { codDark: 'dark', catDark: 'dark', cat: 'main', catShot: 'light' },
-  candy: { rinkRed: 'main', redDark: 'dark', white: 'trim', snowDeep: 'trim' },
-  flames: { black: 'main', seam: 'dark', red: 'dark', orange: 'light', yellow: 'trim' },
+  candy: { rinkRed: 'main', redDark: 'dark', white: 'light', snowDeep: 'light' },
+  flames: { black: 'main', seam: 'dark', red: 'dark', orange: 'light', yellow: 'light' },
   ice: { ice: 'main', iceLight: 'light', iceDeep: 'main', iceDark: 'dark', snow: 'light' },
   gold: { gold: 'main', foilDark: 'dark' },
   tiger: { cupOrange: 'main', orangeDark: 'dark', black: 'trim' },
