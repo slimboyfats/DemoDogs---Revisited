@@ -361,6 +361,13 @@ export class Scene implements Still {
     });
   }
 
+  /** It stands there now and did not before, so there is one more shadow. */
+  private shades(s: Solid): void {
+    const { plain, kept } = this.r;
+    const casts = this.sees && (s.distant ?? s.model.distant)?.casts;
+    if (casts) plain.darkens(kept.slope, kept.falls(s.floor, s.top), casts, s.m);
+  }
+
   /** What stood there throws another shadow now, or none. */
   private dims(s: Solid): void {
     if (!this.sees) return;
@@ -628,7 +635,7 @@ export class Scene implements Still {
     if (what.gone) return;
     this.spouts(what);
     what.spoil(this.r);
-    this.dims(what);
+    this.shades(what);
   };
 
   /** Whatever is still on its way up is there now: something stands before it, or a round begins. */
@@ -756,7 +763,7 @@ export class Scene implements Still {
     s.stood = true;
     this.things.add(s);
     s.spoil(this.r);
-    this.dims(s);
+    this.shades(s);
   }
 
   /** All that stands still over a stretch of the ground, and that itself where it is dug up. */

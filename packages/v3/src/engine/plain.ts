@@ -133,6 +133,9 @@ const TILE = 16;
  * More are joined then, as each is one more thing to ask of the chip; and no more than so many go one
  * by one in a picture. */
 const JOINED = { spare: 4096, most: 12 } as const;
+/** All its smaller copies are made anew each time any of it goes there, so what changes a little here and
+ * there does so in no more than one of so many pictures. */
+const EVERY = 12;
 
 const sizeOf = ({ x0, y0, x1, y1 }: Area): number => (x1 - x0) * (y1 - y0);
 const joined = (a: Area, b: Area): Area => ({
@@ -243,9 +246,11 @@ export class Plain {
   /** In which rows of them any is. */
   private some = new Uint8Array(0);
   /** What of it is not on the graphics chip yet, in points; and what only looks a little better there,
-   * and can wait: a stretch of that goes there with each picture. */
+   * and can wait: a stretch of that goes there at a time. */
   private readonly late: Area[] = [];
   private readonly finer: Area[] = [];
+  /** How many pictures ago the last of it went there. */
+  private ago: number = EVERY;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -270,6 +275,7 @@ export class Plain {
     const [wide, high] = whole ? pointsOf(whole) : [0, 0];
     this.whole = whole;
     this.late.length = this.finer.length = 0;
+    this.ago = EVERY;
     this.before.clear();
     // most are as big as each other: then it is the same room
     const same = wide === this.wide && high === this.high;
@@ -302,6 +308,7 @@ export class Plain {
     this.before.clear();
     this.late.length = this.finer.length = 0;
     this.changed(0, 0, wide, high);
+    this.ago = EVERY;
   }
 
   /** The points of a stretch have the colours again that they had before something burnt there. */
@@ -379,32 +386,54 @@ export class Plain {
   /** Work out the shadows on a stretch of it anew, or on all of it: `each` hands over what may
    * throw one there. */
   shade(slope: ArrayLike<number>, area: Area, each: (area: Area, to: Throws) => void): void {
-    const { whole, wide, high, points } = this;
-    if (!whole) return;
+    const on = this.within(area);
+    if (!on) return;
+    const { points, wide } = this;
+    const { x0, y0, x1, y1 } = on;
+    for (let j = y0; j < y1; j++) lighten(points, (x0 + j * wide) * 4, x1 - x0);
+    each(area, (casts, m) => this.throws(slope, on, casts, m));
+    this.changed(x0, y0, x1, y1);
+  }
+
+  /** Something stands there from now on: its shadow falls on that stretch as well. */
+  darkens(slope: ArrayLike<number>, area: Area, casts: Distant['casts'], m: Mat4): void {
+    const on = this.within(area);
+    if (!on) return;
+    this.throws(slope, on, casts, m);
+    this.changed(on.x0, on.y0, on.x1, on.y1);
+  }
+
+  /** Which points a stretch of the world is, if it is any. */
+  private within(area: Area): Area | null {
+    const { whole, wide, high } = this;
+    if (!whole) return null;
     const x0 = Math.max(0, Math.floor((area.x0 - whole.x0) / POINT));
     const y0 = Math.max(0, Math.floor((area.y0 - whole.y0) / POINT));
     const x1 = Math.min(wide, Math.ceil((area.x1 - whole.x0) / POINT));
     const y1 = Math.min(high, Math.ceil((area.y1 - whole.y0) / POINT));
-    if (x0 >= x1 || y0 >= y1) return;
-    for (let j = y0; j < y1; j++) lighten(points, (x0 + j * wide) * 4, x1 - x0);
+    return x0 < x1 && y0 < y1 ? { x0, y0, x1, y1 } : null;
+  }
+
+  /** The shadow of one thing on some of the points. */
+  private throws(slope: ArrayLike<number>, on: Area, casts: Distant['casts'], m: Mat4): void {
+    const { points, wide } = this;
+    const { x0, y0 } = this.whole!;
+    const { n, cells } = casts;
     const sx = slope[0]!;
     const sy = slope[1]!;
-    each(area, ({ n, cells }, m) => {
-      // its middle and its steps, right in points of the picture where the shadow of each falls
-      const to = (i: number): readonly [number, number] => [
-        (m[i]! - m[i + 2]! * sx) / POINT,
-        (m[i + 1]! - m[i + 2]! * sy) / POINT,
-      ];
-      const [ax, ay] = to(0);
-      const [bx, by] = to(4);
-      const [cx, cy] = to(8);
-      const [ox, oy] = to(12);
-      const into = { points, wide, x0, y0, x1, y1 };
-      const steps = { n, ax, ay, bx, by, cx, cy, ox, oy, x: whole.x0 / POINT, y: whole.y0 / POINT };
-      for (let i = 0; i < cells.length; i += SOME * 3)
-        darken(into, cells, i, Math.min(cells.length, i + SOME * 3), steps);
-    });
-    this.changed(x0, y0, x1, y1);
+    // its middle and its steps, right in points of the picture where the shadow of each falls
+    const to = (i: number): readonly [number, number] => [
+      (m[i]! - m[i + 2]! * sx) / POINT,
+      (m[i + 1]! - m[i + 2]! * sy) / POINT,
+    ];
+    const [ax, ay] = to(0);
+    const [bx, by] = to(4);
+    const [cx, cy] = to(8);
+    const [ox, oy] = to(12);
+    const into = { points, wide, ...on };
+    const steps = { n, ax, ay, bx, by, cx, cy, ox, oy, x: x0 / POINT, y: y0 / POINT };
+    for (let i = 0; i < cells.length; i += SOME * 3)
+      darken(into, cells, i, Math.min(cells.length, i + SOME * 3), steps);
   }
 
   /** Something burst on it: it is black there from now on, or a dark hole with white about it where
@@ -459,13 +488,15 @@ export class Plain {
     late[by] = next;
   }
 
-  /** Have the graphics chip know what changed. */
-  send(unit: number): void {
+  /** Have the graphics chip know what changed, with this picture or one of the next; `now`: with this. */
+  send(unit: number, now = false): void {
     const { gl, late, finer, tex } = this;
     if (!tex) return;
     bind(gl, unit, tex);
+    this.ago++;
+    if ((!late.length && !finer.length) || (this.ago < EVERY && !now)) return;
+    this.ago = 0;
     late.push(...finer.splice(0, 1));
-    if (!late.length) return;
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, this.wide);
     for (const { x0, y0, x1, y1 } of late.splice(0)) {
       gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x0);

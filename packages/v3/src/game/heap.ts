@@ -1,4 +1,3 @@
-import { sq } from '../engine/exact';
 import { identity, type Mat4 } from '../engine/math';
 import { Swarm } from '../engine/swarm';
 import { sizeOf } from './scrap';
@@ -6,21 +5,23 @@ import { tinted, type Dye } from './sides';
 import type { Vehicle } from './vehicle';
 
 /**
- * What a magnet holds gives. Each of these swings back to where it belongs: `pulls` is how hard (more:
- * sooner), `slows` how soon it comes to rest (less: it swings for longer).
+ * What a magnet holds gives a little, and no more: it stands on the vehicle as one with it, and goes the
+ * way that goes at the same moment. Whoever drives sees hardly anything else of what they steer, so a
+ * pile that swung about and pointed another way than the vehicle was as good as a wheel that does not
+ * answer. `pulls` is how hard each of these comes back to where it belongs (more: sooner), `slows` what
+ * keeps it from going on over to the other side: less than twice the root of `pulls` has it rock.
  */
 export const GIVES = {
   /** Up and down. In the air it comes apart by so much of its height (`air`); how fast one goes up or
    * comes down in that moment tells on it so much (`heavy`), and it is never pressed flatter than so. */
-  tall: { pulls: 130, slows: 8.5, air: 0.13, heavy: 0.03, least: 0.3 },
+  tall: { pulls: 150, slows: 21, air: 0.06, heavy: 0.045, least: 0.22 },
   /** Out to all sides, as one is struck: how fast by a hard blow, and never faster than so. */
-  apart: { pulls: 230, slows: 13, struck: 9, most: 10 },
-  /** Over to one side: against the way it is pushed, out of a bend, and away from a blow. */
-  lean: { pulls: 170, slows: 8.5, push: 0.0005, side: 0.0004, most: 0.36, struck: 3.4 },
-  /** Round, after the vehicle: the higher the later. */
-  twist: { pulls: 90, slows: 9, spin: 0.055, most: 0.2 },
+  apart: { pulls: 230, slows: 26, struck: 9, most: 10 },
+  /** Over to one side, by so much for each block of height: against the way it is pushed, out of a bend,
+   * and away from a blow. */
+  lean: { pulls: 200, slows: 28, push: 0.00012, side: 0.0001, most: 0.05, struck: 4.4 },
   /** Wider for a moment with each one that lands on it. */
-  puff: { pulls: 420, slows: 17, each: 0.16, most: 1.3 },
+  puff: { pulls: 420, slows: 34, each: 0.2, most: 1.6 },
 } as const;
 /** For so many seconds whoever was struck is white, and not again before so many more are over. */
 const FLASH = { lasts: 0.13, rests: 0.7 } as const;
@@ -37,21 +38,28 @@ const GAPS = 0.09;
 
 const clamp = (n: number, by: number): number => Math.max(-by, Math.min(by, n));
 
-/** One number that swings. */
+/** One number that is pulled back to where it belongs. */
 class Swing {
   x = 0;
   v = 0;
+  /** How fast it will be in its next step, if nothing happens to it until then. */
+  private goes = 0;
 
   constructor(private readonly by: { readonly pulls: number; readonly slows: number }) {}
 
   step(to: number, dt: number): void {
-    this.v += ((to - this.x) * this.by.pulls - this.v * this.by.slows) * dt;
+    this.v = this.next(to, dt);
     this.x += this.v * dt;
+    this.goes = this.next(to, dt);
   }
 
-  /** Where it is so many seconds after its last step. */
+  private next(to: number, dt: number): number {
+    return this.v + ((to - this.x) * this.by.pulls - this.v * this.by.slows) * dt;
+  }
+
+  /** Where it is so many seconds after its last step: on the way to where the next one has it. */
   after(on: number): number {
-    return this.x + this.v * on;
+    return this.x + this.goes * on;
   }
 }
 
@@ -77,7 +85,7 @@ export interface Piled {
 
 /**
  * How what is piled up on a vehicle moves, and what it looks like: loose stuff that a magnet holds. It
- * comes after wherever the vehicle goes, lifts and comes apart in the air, slams together as one comes
+ * goes wherever the vehicle goes, lifts and comes apart a little in the air, slams together as one comes
  * down, and bursts and is pulled back in when one is struck. No rule asks for any of it.
  */
 export class Heap {
@@ -93,7 +101,6 @@ export class Heap {
   private readonly apart = new Swing(GIVES.apart);
   private readonly ahead = new Swing(GIVES.lean);
   private readonly aside = new Swing(GIVES.lean);
-  private readonly twist = new Swing(GIVES.twist);
   private readonly puff = new Swing(GIVES.puff);
   /** How fast it went before, ahead and up. */
   private u = 0;
@@ -120,13 +127,12 @@ export class Heap {
   }
 
   step(v: Vehicle, dt: number): void {
-    const { tall, lean, twist } = GIVES;
+    const { tall, lean } = GIVES;
     // it stays behind when the vehicle pulls away, and leans out of a bend
     const push = (v.ahead - this.u) / dt;
     this.u = v.ahead;
     this.ahead.step(clamp(-push * lean.push, lean.most), dt);
     this.aside.step(clamp(-v.spin * v.ahead * lean.side, lean.most), dt);
-    this.twist.step(clamp(-v.spin * twist.spin, twist.most), dt);
     // thrown up it is late, and it is not done coming down when the vehicle is
     this.tall.v -= clamp(v.vz - this.w, 260) * tall.heavy;
     this.w = v.vz;
@@ -141,7 +147,7 @@ export class Heap {
     this.flash = Math.max(0, this.flash - dt / FLASH.lasts);
   }
 
-  /** How much taller than it is, how much wider, and by how much one leans that is 30 blocks up. */
+  /** How much taller than it is, and how much wider. */
   private get up(): number {
     return this.tall.after(this.on) + this.apart.after(this.on) * 0.8;
   }
@@ -153,9 +159,8 @@ export class Heap {
 
   /** Where something goes, seen from the vehicle, that stands on it so high up. */
   carries(v: Vehicle, z: number): readonly [x: number, y: number, z: number] {
-    const [over, { on }] = [sq(z / 30) * 14, this];
-    const up = Math.max(0, z - foot(v)) * this.up;
-    return [this.ahead.after(on) * over, this.aside.after(on) * over, up];
+    const { on } = this;
+    return [this.ahead.after(on) * z, this.aside.after(on) * z, Math.max(0, z - foot(v)) * this.up];
   }
 
   draw(to: Swarm, v: Vehicle, c: Piled): void {
@@ -170,8 +175,7 @@ export class Heap {
     if (!n) return;
     const { up, out, flash, shine, on } = this;
     const wide = 1 + this.puff.after(on);
-    const [lx, ly] = [this.ahead.after(on) * 14, this.aside.after(on) * 14];
-    const round = this.twist.after(on) / 40;
+    const [lx, ly] = [this.ahead.after(on), this.aside.after(on)];
     const open = up > GAPS || out > GAPS;
     const lit = dye ? DYED : LIT;
     const level = (LIT.length - 0.01) / Math.max(c.top, 1);
@@ -185,13 +189,9 @@ export class Heap {
       // each goes its own way, some further than others
       const loose = 0.45 + (own & 63) * 0.0175;
       const far = wide * (1 + (out > 0 ? out * loose : out));
-      const bx = at[o]! * far;
-      const by = at[o + 1]! * far;
       let z = at[o + 2]!;
-      const lean = (z * z) / 900;
-      const spun = round * z;
-      let x = bx - by * spun + lx * lean;
-      let y = by + bx * spun + ly * lean;
+      let x = at[o]! * far + lx * z;
+      let y = at[o + 1]! * far + ly * z;
       if (z > foot) z += (z - foot) * (up > 0 ? up * loose : up);
       let size = sizeOf(own) * wide;
       let spin = (own - 128) * (0.0016 + (out > 0 ? out * 0.02 : 0));
