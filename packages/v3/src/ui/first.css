@@ -327,6 +327,11 @@
   }
 }
 
+/* ---- where one picks: there is nothing to put on yet, as nothing was to be won until now */
+.unpacks #dress {
+  display: none;
+}
+
 /* ---- in the settings: the game as somebody has it who never saw it (ui/guest.ts) */
 #settings #fresh {
   --fill: #ffffff26;

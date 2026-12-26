@@ -489,6 +489,7 @@ async function play(open: Site): Promise<void> {
     // whoever never saw it has nothing to pick by, unless somebody waits for them
     poster.open = firsts.fresh && !online && !own && !roomOf(location);
     picker.open = !poster.open;
+    document.body.classList.toggle('unpacks', firsts.on && !online);
   };
   const drives = (): void => {
     if (game.bout) set.rounds++;
@@ -667,6 +668,7 @@ async function play(open: Site): Promise<void> {
       pick();
     },
   });
+  picker.plain = () => !online && firsts.box.lacks.has('trick');
   const poster = new Poster(() => void wipe.over(() => start(game.mark.make)));
   const gifts = new Gifts(pool);
   /** What the podium is built of is sculpted by the builders. */
